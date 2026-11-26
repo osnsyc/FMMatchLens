@@ -16,6 +16,10 @@ internal static class GamePluginBuildCatalog
             "e499d2bddbe90568eae0b86fa39f64ec0b13f96ae5ddd0c94ffb7fc0ba861920",
             0x043831C0),
         new(
+            "steam-26797085",
+            "4781439443abfb4b8197de03f1bed5b76063c862d014cfe01c5f54d83c9875ee",
+            0x47C5350),
+        new(
             "steam-26620374",
             "d12202dd01c3911d4c4e55e778f37b2251ffb10f9cf8cecc3b9ec08ece622c6b",
             0x47B46F0),
