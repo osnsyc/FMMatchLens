@@ -202,6 +202,11 @@ After its first successful load, the plugin creates:
 Close the game before editing this file with Notepad or another plain-text editor. The repository also includes a [complete configuration example](config/com.fmmatchlens.plugin.cfg.example):
 
 ```ini
+[Capture]
+CaptureNonFirstTeams = false
+CaptureNonLiveMatches = false
+CaptureDetailedMatches = false
+
 [Logging]
 Mode = release
 
@@ -214,7 +219,10 @@ QueueCapacity = 8
 
 | Setting | Default | Description |
 | --- | --- | --- |
-| `Logging.Mode` | `release` | `release` writes only key status messages, warnings, and errors; `debug` also writes Hook and frame diagnostics. |
+| `Capture.CaptureNonFirstTeams` | `false` | Additionally archive mode 0 non-first-team matches, including reserves and youth. |
+| `Capture.CaptureNonLiveMatches` | `false` | Additionally archive mode 0 first-team matches outside live viewing. |
+| `Capture.CaptureDetailedMatches` | `false` | Additionally archive mode 1 matches simulated at full detail. |
+| `Logging.Mode` | `release` | `release` writes key status messages, memory thresholds, warnings and errors; `debug` also writes Hook and frame diagnostics. |
 | `Archive.Compression` | `Fast` | `Fast` uses independent zlib-wrapped Deflate chunks; `None` disables chunk compression. |
 | `Archive.ChunkTicks` | `2400` | Maximum captured ticks in one independently recoverable chunk. With the default capture rate of about 4 ticks per second, this is roughly 10 in-game minutes. The chunk is submitted when this limit or `MaxChunkLatencyMs` is reached, whichever comes first. |
 | `Archive.MaxChunkLatencyMs` | `60000` | Maximum delay in milliseconds before submitting a partial chunk. The default 60 seconds is mainly a fallback for pauses or unusually slow tick production; during a normal match, `ChunkTicks` usually triggers first. |

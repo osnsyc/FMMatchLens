@@ -5,13 +5,26 @@ This file records the project's important changes. Version numbers follow [Seman
 
 ## [Unreleased]
 
+## [0.9.0-exp.fullcap.1]
+
+Experimental Windows x64 build for background match capture and performance testing.
+
+### Added
+
+- Independent capture options for mode 0 non-first-team matches, mode 0 non-live first-team matches, and mode 1 full-detail matches. Live paired capture remains enabled.
+
 ### Changed
 
+- Group new archives by competition, recursively list them and resolve replays from subdirectories.
 - Resolve player portraits, club badges, and competition logos on demand through the game's local resource index.
 
 ### Removed
 
 - Removed the `Graphics.GraphicsPath` setting, plugin-side graphics XML scanning, and graphics index cache generation. Existing directory settings and `graphics-index-cache.json` files are no longer used.
+
+### Known limitations
+
+- Inline mode 1 stage 5 remains unhooked; missing ticks are recorded without backfilling and affected archives remain marked incomplete in JSON.
 
 ## [0.8.0] - 2026-11-20
 
