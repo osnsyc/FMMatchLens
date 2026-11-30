@@ -153,6 +153,14 @@ internal static class GamePluginBuildCatalog
     {
         if (MacNative.IsMacOS) return MacNative.IsFunctionEntry(moduleHandle, rva);
 
+        return TryGetFunctionRange(moduleHandle, rva, out var begin, out _) && begin == rva;
+    }
+
+    internal static bool TryGetFunctionRange(nint moduleHandle, int rva, out int begin, out int end)
+    {
+        begin = end = 0;
+        if (rva < 0 || MacNative.IsMacOS) return false;
+
         var address = (ulong)(moduleHandle + rva);
         var functionEntry = RtlLookupFunctionEntry(address, out var imageBase, default);
         if (functionEntry == default || imageBase != (ulong)moduleHandle)
@@ -161,7 +169,9 @@ internal static class GamePluginBuildCatalog
         }
 
         // RUNTIME_FUNCTION starts with the function's BeginAddress RVA.
-        return Marshal.ReadInt32(functionEntry) == rva;
+        begin = Marshal.ReadInt32(functionEntry);
+        end = Marshal.ReadInt32(functionEntry, 4);
+        return begin >= 0 && end > begin && rva >= begin && rva < end;
     }
 
     private static string GetModulePath(nint moduleHandle)

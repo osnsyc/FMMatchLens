@@ -50,6 +50,8 @@ internal sealed class RealtimeMatchTimeline
 
     internal RealtimeMatchTimeline CreateBackgroundMatchTimeline() => new(_archives.CreateBackgroundMatchStore(), _graphicsAssets, false);
 
+    internal RealtimeMatchTimeline CreateMode1MatchTimeline() => new(_archives.CreateMode1MatchStore(), _graphicsAssets, false);
+
     internal void DiscardBackgroundMatch()
     {
         if (_retainFrames) throw new InvalidOperationException("Cannot discard the live timeline.");

@@ -11,6 +11,8 @@ internal sealed class PluginOptions
             "Restart required. Additionally archive native mode 0 non-first-team matches, including your reserves/youth. Independent of CaptureNonLiveMatches. Live paired capture always remains enabled.");
         CaptureNonLiveMatches = config.Bind("Capture", "CaptureNonLiveMatches", false,
             "Restart required. Additionally archive native mode 0 first-team matches outside live paired capture: holiday, quick skips and upcoming opponents. Non-first-team mode 0 matches use CaptureNonFirstTeams.");
+        CaptureDetailedMatches = config.Bind("Capture", "CaptureDetailedMatches", false,
+            "Restart required. Additionally archive all native mode 1 matches from competitions simulated at full detail, regardless of team type or the other two switches. Requires Windows x64 and validated stage signatures inside an identified advance function.");
         LogMode = config.Bind(
             "Logging",
             "Mode",
@@ -45,7 +47,8 @@ internal sealed class PluginOptions
     public ConfigEntry<string> LogMode { get; }
     public ConfigEntry<bool> CaptureNonFirstTeams { get; }
     public ConfigEntry<bool> CaptureNonLiveMatches { get; }
-    public MatchCaptureOptions GetCaptureOptions() => new(CaptureNonFirstTeams.Value, CaptureNonLiveMatches.Value);
+    public ConfigEntry<bool> CaptureDetailedMatches { get; }
+    public MatchCaptureOptions GetCaptureOptions() => new(CaptureNonFirstTeams.Value, CaptureNonLiveMatches.Value, CaptureDetailedMatches.Value);
 
     public ConfigEntry<string> ArchiveCompression { get; }
 
