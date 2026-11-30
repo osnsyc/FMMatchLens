@@ -27,6 +27,7 @@ export function presentArchive(
     ArchiveSummary,
     | "matchId"
     | "fileName"
+    | "competitionFolder"
     | "matchDate"
     | "homeGoals"
     | "awayGoals"
@@ -88,15 +89,20 @@ export function presentArchive(
     result,
     playerResult,
     competitionUid: archive.competitionUid ?? metadata?.competition?.uid,
-    competitionName: archive.competitionName ?? metadata?.competition?.name,
+    competitionName:
+      archive.competitionName ??
+      metadata?.competition?.name ??
+      archive.competitionFolder,
     competitionLogoPath:
       archive.competitionLogoPath ?? metadata?.competition?.logoPath,
     competitionPrimaryColour:
       archive.competitionPrimaryColour ?? metadata?.competition?.primaryColour,
     competitionSecondaryColour:
-      archive.competitionSecondaryColour ?? metadata?.competition?.secondaryColour,
+      archive.competitionSecondaryColour ??
+      metadata?.competition?.secondaryColour,
     competitionTertiaryColour:
-      archive.competitionTertiaryColour ?? metadata?.competition?.tertiaryColour,
+      archive.competitionTertiaryColour ??
+      metadata?.competition?.tertiaryColour,
   }
 }
 
