@@ -12,7 +12,7 @@ using Tactics = FMMatchLens.Plugin.Memory.Offsets.Tactics;
 
 namespace FMMatchLens.Plugin.Memory;
 
-internal sealed class GameMatchTickHook : IDisposable
+internal sealed partial class GameMatchTickHook : IDisposable
 {
     private const int CandidateRealtimeMaxTicksPerSecond = 240;
     private const int CandidatePaceObservationSeconds = 2;
@@ -113,6 +113,8 @@ internal sealed class GameMatchTickHook : IDisposable
     private bool _started;
     private bool _buildRejected;
     private int _activeHookCalls;
+
+    [ThreadStatic] private static HookPerformanceSample _hookPerformance;
 
     public GameMatchTickHook(RealtimeMatchTimeline timeline)
     {
@@ -301,6 +303,16 @@ internal sealed class GameMatchTickHook : IDisposable
 
     private void MatchUpdateHook(nint match, uint mode, int targetTick)
     {
+        var previousPerformance = _hookPerformance;
+        _hookPerformance = new HookPerformanceSample
+        {
+            Active = true,
+            Entry = Stopwatch.GetTimestamp(),
+            AllocationStart = GC.GetAllocatedBytesForCurrentThread(),
+            // Background capture will populate these phases; live appends run on the drain thread.
+            MetadataTicks = 0,
+            AppendTicks = 0
+        };
         Interlocked.Increment(ref _activeHookCalls);
         try
         {
@@ -309,8 +321,12 @@ internal sealed class GameMatchTickHook : IDisposable
             // Preserve Original+capture serialization for the selected instance.
             if (_activeSession is { } session && session.Animated == match)
             {
+                var waitStarted = Stopwatch.GetTimestamp();
                 lock (session.CaptureGate)
+                {
+                    _hookPerformance.GateWaitTicks += Stopwatch.GetTimestamp() - waitStarted;
                     InvokeOriginalAndCapture(original, match, mode, targetTick);
+                }
             }
             else InvokeOriginalAndCapture(original, match, mode, targetTick);
         }
@@ -321,7 +337,18 @@ internal sealed class GameMatchTickHook : IDisposable
         }
         finally
         {
-            Interlocked.Decrement(ref _activeHookCalls);
+            try
+            {
+                _hookPerformance.Exit = Stopwatch.GetTimestamp();
+                _hookPerformance.AllocatedBytes = Math.Max(0, GC.GetAllocatedBytesForCurrentThread() - _hookPerformance.AllocationStart);
+                RecordHookPerformance(match, _hookPerformance);
+            }
+            catch { /* Profiling must never escape the native hook. */ }
+            finally
+            {
+                _hookPerformance = previousPerformance;
+                Interlocked.Decrement(ref _activeHookCalls);
+            }
         }
     }
 
@@ -329,21 +356,35 @@ internal sealed class GameMatchTickHook : IDisposable
         MatchUpdateDelegate original, nint match, uint mode, int targetTick)
     {
         VirtualMemory.InvalidateActiveReadScopes();
+        var startedAtUtc = DateTimeOffset.UtcNow;
+        var startedTimestamp = Stopwatch.GetTimestamp();
         original(match, mode, targetTick);
+        var timing = new AdvanceCallTiming(startedTimestamp, Stopwatch.GetTimestamp(), startedAtUtc);
+        _hookPerformance.NativeTicks += timing.NativeTicks;
         using var memoryScope = VirtualMemory.BeginReadScope();
         Interlocked.Exchange(ref _lastMatch, (long)match);
         Interlocked.Exchange(ref _lastParam2, mode);
         Interlocked.Exchange(ref _lastTargetTick, targetTick);
         Interlocked.Increment(ref _callCount);
-        CaptureUpdatedMatch(match, mode);
+        CaptureUpdatedMatch(match, mode, targetTick, timing);
     }
 
-    private void CaptureUpdatedMatch(nint match, uint mode)
+    private void CaptureUpdatedMatch(nint match, uint mode, int targetTick, in AdvanceCallTiming timing)
     {
+        var identityStarted = Stopwatch.GetTimestamp();
         var captured = TryCaptureTickRecord(match, mode, out var record, out var homeValues, out var awayValues);
-        if (!captured) return;
+        if (!captured)
+        {
+            ObserveAdvanceDiagnostic(match, mode, targetTick, null, timing);
+            _hookPerformance.IdentityTicks += Stopwatch.GetTimestamp() - identityStarted;
+            return;
+        }
         var observation = ObserveInstanceIdentity(record);
         record = record with { InstanceGeneration = observation.Generation, Identity = observation.Identity };
+        _hookPerformance.Generation = record.InstanceGeneration;
+        _hookPerformance.Finished = record.FinishedByFlags;
+        ObserveAdvanceDiagnostic(match, mode, targetTick, record, timing);
+        _hookPerformance.IdentityTicks += Stopwatch.GetTimestamp() - identityStarted;
         var capture = _activeSession;
         var hasCapture = capture is not null && capture.Animated == match;
         if (hasCapture && capture!.Generation != record.InstanceGeneration) capture.Invalidated = true;
@@ -507,6 +548,7 @@ internal sealed class GameMatchTickHook : IDisposable
         }
 
         var published = false;
+        var readStarted = Stopwatch.GetTimestamp();
         try
         {
             frame.Sequence = record.Sequence;
@@ -544,6 +586,7 @@ internal sealed class GameMatchTickHook : IDisposable
             CaptureBallPosition(record.MatchAddress, frame);
             frame.Home = ReadTeamFrame(homeValues);
             frame.Away = ReadTeamFrame(awayValues);
+            var phaseStarted = Stopwatch.GetTimestamp();
             NativeMomentumSource momentumSource;
             if (_activeSession is { Invalidated: false } session && session.Animated == record.MatchAddress &&
                 session.Generation == record.InstanceGeneration) session.Momentum.Capture(
@@ -556,6 +599,8 @@ internal sealed class GameMatchTickHook : IDisposable
             else NativeMomentumSource.TryRead(record.MatchAddress, out momentumSource);
             CaptureNativeMomentumEvents(record.MatchAddress, frame, momentumSource);
 
+            _hookPerformance.EventsTicks += Stopwatch.GetTimestamp() - phaseStarted;
+            phaseStarted = Stopwatch.GetTimestamp();
             Span<nint> capturedMatchPlayers = stackalloc nint[RawRealtimeTickFrame.MaxPlayers];
             var uidCapture = _playerUids.Begin(record.MatchAddress, record.HomeTeam, record.AwayTeam, record.Tick, Stopwatch.GetTimestamp());
             CaptureTeamPlayerFrames(
@@ -577,10 +622,15 @@ internal sealed class GameMatchTickHook : IDisposable
                 uidCapture,
                 capturedMatchPlayers);
 
+            _hookPerformance.PlayersTicks += Stopwatch.GetTimestamp() - phaseStarted;
+            phaseStarted = Stopwatch.GetTimestamp();
             CaptureRatingFrameData(record.MatchAddress, record.Tick, frame, capturedMatchPlayers);
+            _hookPerformance.RatingTicks += Stopwatch.GetTimestamp() - phaseStarted;
+            phaseStarted = Stopwatch.GetTimestamp();
             frame.Tactics = GetTacticalSampler(record.MatchAddress, record.InstanceGeneration)?.Capture(
                 record.HomeTeam, record.AwayTeam, frame, capturedMatchPlayers);
 
+            _hookPerformance.TacticsTicks += Stopwatch.GetTimestamp() - phaseStarted;
             ResolveDerivedTeamStats(frame);
             ResolveMomentumEventPlayerIds(
                 frame,
@@ -595,6 +645,7 @@ internal sealed class GameMatchTickHook : IDisposable
         }
         finally
         {
+            _hookPerformance.FrameTicks += Stopwatch.GetTimestamp() - readStarted;
             if (!published)
             {
                 _realtimeFrames.ReleaseUnpublished(frame);
@@ -2168,6 +2219,7 @@ internal sealed class GameMatchTickHook : IDisposable
             PruneIdentityObservations();
 
             Volatile.Write(ref _drainStage, (int)DrainStage.Diagnostics);
+            ReportAdvanceDiagnostics(diagnosticTimestamp);
             ReportCandidateSummary(classification, diagnosticTimestamp);
             ReportLockHealth(diagnosticTimestamp);
             ReportDroppedRecords();
@@ -3076,7 +3128,11 @@ internal sealed class GameMatchTickHook : IDisposable
                     HomeFirstPlayer = observation.Identity.HomeFirstPlayer ?? current.HomeFirstPlayer,
                     AwayFirstPlayer = observation.Identity.AwayFirstPlayer ?? current.AwayFirstPlayer,
                     HomeFirstPlayerUid = observation.Identity.HomeFirstPlayerUid ?? current.HomeFirstPlayerUid,
-                    AwayFirstPlayerUid = observation.Identity.AwayFirstPlayerUid ?? current.AwayFirstPlayerUid
+                    AwayFirstPlayerUid = observation.Identity.AwayFirstPlayerUid ?? current.AwayFirstPlayerUid,
+                    HomeTeamType = current.HomeTeamType ?? observation.Identity.HomeTeamType,
+                    AwayTeamType = current.AwayTeamType ?? observation.Identity.AwayTeamType,
+                    HomeIsHuman = current.HomeIsHuman ?? observation.Identity.HomeIsHuman,
+                    AwayIsHuman = current.AwayIsHuman ?? observation.Identity.AwayIsHuman
                 };
                 observation.RefreshAt = record.CapturedTimestamp + Stopwatch.Frequency;
             }
@@ -3089,12 +3145,21 @@ internal sealed class GameMatchTickHook : IDisposable
     {
         uint? homeUid = TryReadDbTeamUid(home, out var h) ? h : null;
         uint? awayUid = TryReadDbTeamUid(away, out var a) ? a : null;
-        TryReadManagerIdentity(home, out _, out _, out _, out var homeManager);
-        TryReadManagerIdentity(away, out _, out _, out _, out var awayManager);
+        TryReadManagerIdentity(home, out _, out _, out var homeKind, out var homeManager);
+        TryReadManagerIdentity(away, out _, out _, out var awayKind, out var awayManager);
         var homePlayer = FirstPlayer(home);
         var awayPlayer = FirstPlayer(away);
-        return new(homeUid, awayUid, homeManager, awayManager, homePlayer.Name, awayPlayer.Name, homePlayer.Uid, awayPlayer.Uid);
+        return new(homeUid, awayUid, homeManager, awayManager, homePlayer.Name, awayPlayer.Name, homePlayer.Uid, awayPlayer.Uid)
+        {
+            HomeTeamType = ReadDbTeamType(home), AwayTeamType = ReadDbTeamType(away),
+            HomeIsHuman = Human(homeKind), AwayIsHuman = Human(awayKind)
+        };
+        static bool? Human(ManagerKind kind) => kind == ManagerKind.Human ? true : kind == ManagerKind.Staff ? false : null;
     }
+
+    private byte? ReadDbTeamType(nint team) => team != 0 &&
+        _memoryReader.TryReadPointer(team + Offsets.Team.DbTeam, out var dbTeam) && dbTeam != 0 &&
+        _memoryReader.TryReadByte(dbTeam + Offsets.DbTeam.Type, out var type) ? type : null;
 
     private (uint? Uid, string? Name) FirstPlayer(nint team)
     {

@@ -231,6 +231,10 @@ internal static class Offsets
     public static class DbTeam
     {
         public const int Uid = 0x0C;
+        // Database TEAM_TYPE byte (not runtime MATCH_TEAM). steam-26797085:
+        // FUN_18069BF80 reads [[object + 0xB0] + 0x28] as a byte;
+        // FUN_1811C58C0 branches on the database team's +0x28 type byte.
+        public const int Type = 0x28;
         public const int Club = 0x30;
         public const int Competition = 0x50;
         public const int Stadium = 0x78;

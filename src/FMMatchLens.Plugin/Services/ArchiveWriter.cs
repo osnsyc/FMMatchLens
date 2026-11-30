@@ -1,3 +1,4 @@
+using FMMatchLens.Plugin.Diagnostics;
 using FMMatchLens.Plugin.Domain;
 using System.Collections.Concurrent;
 using System.Diagnostics;
@@ -59,6 +60,7 @@ internal sealed class ArchiveWriter : IDisposable
     private bool _homeManagerArchived;
     private bool _awayManagerArchived;
     private int _maxQueueDepth;
+    private long _queueWaitTicks, _encodeTicks, _compressTicks, _writeTicks, _encodedChunks;
     private bool _accepting = true;
     private bool _completed;
     private bool _disposed;
@@ -96,6 +98,14 @@ internal sealed class ArchiveWriter : IDisposable
     }
 
     public bool HasFailed => _failure is not null;
+
+    internal ArchivePerformanceSnapshot GetPerformance()
+    {
+        var scale = 1000d / Stopwatch.Frequency;
+        return new(Interlocked.Read(ref _queueWaitTicks) * scale, Interlocked.Read(ref _encodeTicks) * scale,
+            Interlocked.Read(ref _compressTicks) * scale, Interlocked.Read(ref _writeTicks) * scale,
+            Interlocked.Read(ref _encodedChunks), Volatile.Read(ref _maxQueueDepth));
+    }
 
     public void Append(RealtimeTickFrame frame)
     {
@@ -247,7 +257,11 @@ internal sealed class ArchiveWriter : IDisposable
     private void EnqueueLocked(WorkItem item)
     {
         if (_failure is not null) return;
-        if (_queue.TryAdd(item, millisecondsTimeout: 100))
+        var enqueueStarted = Stopwatch.GetTimestamp();
+        bool added;
+        try { added = _queue.TryAdd(item, millisecondsTimeout: 100); }
+        finally { Interlocked.Add(ref _queueWaitTicks, Stopwatch.GetTimestamp() - enqueueStarted); }
+        if (added)
         {
             var depth = _queue.Count;
             while (true)
@@ -271,8 +285,6 @@ internal sealed class ArchiveWriter : IDisposable
         var lastTick = -1;
         var homeGoals = 0;
         var awayGoals = 0;
-        var encodeTimes = new List<double>();
-        var compressionTimes = new List<double>();
         var ratingModelMetadataWritten = false;
         try
         {
@@ -283,8 +295,10 @@ internal sealed class ArchiveWriter : IDisposable
                 switch (item)
                 {
                     case MetadataWorkItem metadata:
+                        var metadataWriteStarted = Stopwatch.GetTimestamp();
                         ArchiveBinary.WriteLengthPrefixedRecord(writer, metadata.RecordType, metadata.Payload);
                         writer.Flush();
+                        Interlocked.Add(ref _writeTicks, Stopwatch.GetTimestamp() - metadataWriteStarted);
                         break;
                     case ChunkWorkItem chunk:
                         if (!ratingModelMetadataWritten)
@@ -301,14 +315,17 @@ internal sealed class ArchiveWriter : IDisposable
                         var stopwatch = Stopwatch.StartNew();
                         var raw = ArchiveFrameCodec.Encode(chunk.Frames);
                         var encodeMilliseconds = stopwatch.Elapsed.TotalMilliseconds;
+                        Interlocked.Add(ref _encodeTicks, stopwatch.ElapsedTicks);
                         stopwatch.Restart();
                         var compressed = Compress(raw, _options.Compression);
                         var compressionMilliseconds = stopwatch.Elapsed.TotalMilliseconds;
-                        encodeTimes.Add(encodeMilliseconds);
-                        compressionTimes.Add(compressionMilliseconds);
+                        Interlocked.Add(ref _compressTicks, stopwatch.ElapsedTicks);
+                        Interlocked.Increment(ref _encodedChunks);
                         var offset = stream.Position;
+                        var chunkWriteStarted = Stopwatch.GetTimestamp();
                         WriteChunk(writer, chunk.Frames, raw, compressed, _options.Compression);
                         writer.Flush();
+                        Interlocked.Add(ref _writeTicks, Stopwatch.GetTimestamp() - chunkWriteStarted);
                         var first = chunk.Frames[0];
                         var last = chunk.Frames[^1];
                         index.Add(new ArchiveBlockIndexEntry(first.Tick, last.Tick, offset, compressed.Length, chunk.Frames.Length));
@@ -320,6 +337,7 @@ internal sealed class ArchiveWriter : IDisposable
                         ArchiveDiagnostics.Debug($"Archive chunk {first.Tick}-{last.Tick}: {raw.Length} -> {compressed.Length} bytes, encode {encodeMilliseconds:F1} ms, compress {compressionMilliseconds:F1} ms, queue {_queue.Count}.");
                         break;
                     case CompleteWorkItem complete:
+                        var completeWriteStarted = Stopwatch.GetTimestamp();
                         var finalIndex = EncodeFinalIndex(index, totalFrames, firstTick, lastTick, homeGoals, awayGoals);
                         ArchiveBinary.WriteLengthPrefixedRecord(writer, FinalIndexRecord, finalIndex);
                         using (var endStream = new MemoryStream())
@@ -330,11 +348,8 @@ internal sealed class ArchiveWriter : IDisposable
                         }
                         writer.Flush();
                         stream.Flush(flushToDisk: true);
-                        ArchiveDiagnostics.Debug(
-                            $"Archive completed: {totalFrames} frames, {index.Count} chunks, " +
-                            $"encode avg/P95/max {Average(encodeTimes):F1}/{Percentile95(encodeTimes):F1}/{Maximum(encodeTimes):F1} ms, " +
-                            $"compress avg/P95/max {Average(compressionTimes):F1}/{Percentile95(compressionTimes):F1}/{Maximum(compressionTimes):F1} ms, " +
-                            $"max queue depth {Volatile.Read(ref _maxQueueDepth)}.");
+                        Interlocked.Add(ref _writeTicks, Stopwatch.GetTimestamp() - completeWriteStarted);
+                        ArchiveDiagnostics.Debug($"Archive completed: {totalFrames} frames, {index.Count} chunks, performance={System.Text.Json.JsonSerializer.Serialize(GetPerformance())}.");
                         break;
                 }
             }
@@ -443,17 +458,6 @@ internal sealed class ArchiveWriter : IDisposable
             ArchiveBinary.WriteVarUInt64(writer, checked((ulong)entry.FrameCount));
         }
         return stream.ToArray();
-    }
-
-    private static double Average(IReadOnlyList<double> values) => values.Count == 0 ? 0 : values.Average();
-
-    private static double Maximum(IReadOnlyList<double> values) => values.Count == 0 ? 0 : values.Max();
-
-    private static double Percentile95(IReadOnlyList<double> values)
-    {
-        if (values.Count == 0) return 0;
-        var ordered = values.OrderBy(value => value).ToArray();
-        return ordered[(int)Math.Ceiling(ordered.Length * 0.95) - 1];
     }
 
     private abstract record WorkItem;
