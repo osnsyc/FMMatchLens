@@ -8,6 +8,7 @@ import {
 } from "react"
 import { useTranslation } from "react-i18next"
 import {
+  FullScreenIcon,
   ArrowDown01Icon,
   ArrowLeft01Icon,
   ArrowRight01Icon,
@@ -50,8 +51,12 @@ import {
 } from "@/components/ui/hover-card"
 import { cn } from "@/lib/utils"
 import { exploreTourCloseOverlaysEventName } from "@/features/explore-tour/exploreTourEvents"
+import { MatchLibraryDialog } from "@/components/match-library/MatchLibraryDialog"
+import { createLibraryRepository } from "@/components/match-library/repository"
 
 type ArchivePickerProps = {
+  apiBase: string
+  localConnectionEnabled: boolean
   archives: ArchiveSummary[]
   page: number
   pageCount: number
@@ -67,7 +72,7 @@ type ArchivePickerProps = {
   archiveError?: string
   locale: string
   onSelectLive: () => void
-  onSelectArchive: (matchId: string) => void
+  onSelectArchive: (matchId: string, compactPage?: number) => void
   onSelectLocalArchive: () => void
   onOpenLocalFile: () => void
   onDropLocalFile: (file: File) => void
@@ -76,6 +81,8 @@ type ArchivePickerProps = {
 }
 
 export function ArchivePicker({
+  apiBase,
+  localConnectionEnabled,
   archives,
   page,
   pageCount,
@@ -100,13 +107,45 @@ export function ArchivePicker({
 }: ArchivePickerProps) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
+  const [detailed, setDetailed] = useState(() => {
+    try {
+      return localStorage.getItem("fmmatchlens.archiveView") === "details"
+    } catch {
+      return false
+    }
+  })
+  const [libraryOpen, setLibraryOpen] = useState(false)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const repository = useMemo(
+    () => createLibraryRepository(apiBase, localConnectionEnabled),
+    [apiBase, localConnectionEnabled]
+  )
+  const switchView = (details: boolean) => {
+    if (!details && selectedId && !selectedId.startsWith("local:"))
+      onPageChange(selectedArchivePage)
+    setDetailed(details)
+    try {
+      localStorage.setItem(
+        "fmmatchlens.archiveView",
+        details ? "details" : "compact"
+      )
+    } catch {
+      /* Optional preference. */
+    }
+    setOpen(!details)
+    setLibraryOpen(details)
+  }
   const [dragging, setDragging] = useState(false)
   const wheelPageChangedAtRef = useRef(0)
 
   useEffect(() => {
-    const close = () => setOpen(false)
+    const close = () => {
+      setOpen(false)
+      setLibraryOpen(false)
+    }
     window.addEventListener(exploreTourCloseOverlaysEventName, close)
-    return () => window.removeEventListener(exploreTourCloseOverlaysEventName, close)
+    return () =>
+      window.removeEventListener(exploreTourCloseOverlaysEventName, close)
   }, [])
 
   const selectedPresentation = useMemo(() => {
@@ -168,6 +207,10 @@ export function ArchivePicker({
   }
 
   const handleOpenChange = (nextOpen: boolean) => {
+    if (nextOpen && detailed) {
+      setLibraryOpen(true)
+      return
+    }
     if (nextOpen && selectedId && !selectedId.startsWith("local:")) {
       changePage(selectedArchivePage)
     }
@@ -175,197 +218,227 @@ export function ArchivePicker({
   }
 
   return (
-    <Popover open={open} onOpenChange={handleOpenChange}>
-      <PopoverTrigger
-        data-tour="archive-picker"
-        data-tour-state={open ? "open" : "closed"}
-        type="button"
-        className={cn(
-          "group flex h-8 w-full min-w-0 items-center gap-2 rounded-md border border-border bg-background px-2 text-xs shadow-xs transition-colors outline-none hover:bg-input/50 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30",
-          dragging && "border-primary bg-primary/10 ring-2 ring-primary/20"
-        )}
-        aria-label={t("timeline.sourceLabel")}
-        title={t("timeline.openArchiveHint")}
-        onDragEnter={(event) => {
-          event.preventDefault()
-          setDragging(true)
-        }}
-        onDragOver={(event) => event.preventDefault()}
-        onDragLeave={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget as Node | null))
-            setDragging(false)
-        }}
-        onDrop={handleDrop}
-      >
-        {busy ? (
-          <HugeiconsIcon
-            icon={Loading03Icon}
-            className="size-3.5 shrink-0 animate-spin text-primary"
-          />
-        ) : selectedId ? (
-          <HugeiconsIcon
-            icon={FolderArchiveIcon}
-            className="size-3.5 shrink-0 text-primary"
-          />
-        ) : (
-          <span className="size-2 shrink-0 rounded-full bg-primary ring-2 ring-primary/20" />
-        )}
-        <span className="min-w-0 flex-1 truncate text-left">
-          {dragging
-            ? t("timeline.dropArchive")
-            : selectedPresentation
-              ? `${selectedPresentation.date} · ${selectedPresentation.home} ${selectedPresentation.homeGoals}:${selectedPresentation.awayGoals} ${selectedPresentation.away}`
-              : t("timeline.liveMatch")}
-        </span>
-        <HugeiconsIcon
-          icon={ArrowDown01Icon}
+    <>
+      <MatchLibraryDialog
+        returnFocusRef={triggerRef}
+        open={libraryOpen}
+        onOpenChange={setLibraryOpen}
+        repository={repository}
+        selectedId={selectedId}
+        liveClock={`${liveMinute}:${String(liveSecond).padStart(2, "0")}`}
+        onSelectArchive={onSelectArchive}
+        onSelectLive={onSelectLive}
+        onOpenLocalFile={onOpenLocalFile}
+        onSelectLocalArchive={onSelectLocalArchive}
+        localArchiveName={localArchive?.summary.fileName}
+        onCompact={() => switchView(false)}
+        onRefresh={onRefresh}
+      />
+      <Popover open={open} onOpenChange={handleOpenChange}>
+        <PopoverTrigger
+          ref={triggerRef}
+          data-tour="archive-picker"
+          data-tour-state={open || libraryOpen ? "open" : "closed"}
+          type="button"
           className={cn(
-            "size-3.5 shrink-0 text-muted-foreground transition-transform",
-            open && "rotate-180"
+            "group flex h-8 w-full min-w-0 items-center gap-2 rounded-md border border-border bg-background px-2 text-xs shadow-xs transition-colors outline-none hover:bg-input/50 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30",
+            dragging && "border-primary bg-primary/10 ring-2 ring-primary/20"
           )}
-        />
-      </PopoverTrigger>
-
-      <PopoverContent
-        data-tour="archive-popover"
-        side="top"
-        align="start"
-        sideOffset={8}
-        className="max-h-[min(34rem,calc(100svh-1rem))] w-[21.5rem] max-w-[calc(100vw-1rem)] gap-0 overflow-hidden p-0 shadow-2xl ring-1 ring-primary/25"
-      >
-        <div className="flex shrink-0 items-center gap-3 border-b border-border/70 bg-muted/35 px-3 py-2.5">
-          <div className="flex min-w-0 flex-1 items-baseline gap-2">
-            <h2 className="shrink-0 text-sm font-semibold">
-              {t("timeline.archiveLibrary")}
-            </h2>
-            <p className="truncate text-[10px] text-muted-foreground">
-              {t("timeline.archiveCount", { count: totalCount })}
-            </p>
-          </div>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            disabled={refreshing}
-            aria-label={
-              refreshing ? t("timeline.refreshing") : t("timeline.refresh")
-            }
-            title={
-              refreshing ? t("timeline.refreshing") : t("timeline.refresh")
-            }
-            onClick={onRefresh}
-          >
-            <HugeiconsIcon
-              icon={RefreshIcon}
-              className={cn(refreshing && "animate-spin")}
-            />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label={t("timeline.openLocalArchive")}
-            title={t("timeline.openLocalArchive")}
-            onClick={onOpenLocalFile}
-          >
-            <HugeiconsIcon icon={FileUploadIcon} />
-          </Button>
-        </div>
-
-        <div className="shrink-0 space-y-1.5 border-b border-border/70 p-2">
-          <SourceButton
-            selected={!selectedId}
-            icon={RadioIcon}
-            title={t("timeline.liveMatch")}
-            subtitle={t("timeline.liveClock", {
-              time: `${liveMinute}:${String(liveSecond).padStart(2, "0")}`,
-            })}
-            onClick={() => choose(onSelectLive)}
-          />
-          {localArchive ? (
-            <ArchiveButton
-              archive={localArchive.summary}
-              metadata={localArchive.metadata}
-              locale={locale}
-              selected={selectedId.startsWith("local:")}
-              sourceLabel={t("timeline.localArchive")}
-              indexLabel="L"
-              onClick={() => choose(onSelectLocalArchive)}
-            />
-          ) : null}
-        </div>
-
-        <div
-          className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 py-1.5"
-          onWheel={handleListWheel}
+          aria-label={t("timeline.sourceLabel")}
+          title={t("timeline.openArchiveHint")}
+          onDragEnter={(event) => {
+            event.preventDefault()
+            setDragging(true)
+          }}
+          onDragOver={(event) => event.preventDefault()}
+          onDragLeave={(event) => {
+            if (
+              !event.currentTarget.contains(event.relatedTarget as Node | null)
+            )
+              setDragging(false)
+          }}
+          onDrop={handleDrop}
         >
-          {archives.length ? (
-            archives.map((archive, index) => (
-              <ArchiveButton
-                key={archive.matchId}
-                archive={archive}
-                locale={locale}
-                indexLabel={String(page * ARCHIVE_PAGE_SIZE + index + 1)}
-                selected={selectedId === archive.matchId}
-                onClick={() => choose(() => onSelectArchive(archive.matchId))}
-              />
-            ))
+          {busy ? (
+            <HugeiconsIcon
+              icon={Loading03Icon}
+              className="size-3.5 shrink-0 animate-spin text-primary"
+            />
+          ) : selectedId ? (
+            <HugeiconsIcon
+              icon={FolderArchiveIcon}
+              className="size-3.5 shrink-0 text-primary"
+            />
           ) : (
-            <div className="px-3 py-7 text-center">
-              <p className="font-medium text-foreground">
-                {t("timeline.noArchives")}
-              </p>
-              <p className="mt-1 text-[10px] text-muted-foreground">
-                {t("timeline.noArchivesHint")}
+            <span className="size-2 shrink-0 rounded-full bg-primary ring-2 ring-primary/20" />
+          )}
+          <span className="min-w-0 flex-1 truncate text-left">
+            {dragging
+              ? t("timeline.dropArchive")
+              : selectedPresentation
+                ? `${selectedPresentation.date} · ${selectedPresentation.home} ${selectedPresentation.homeGoals}:${selectedPresentation.awayGoals} ${selectedPresentation.away}`
+                : t("timeline.liveMatch")}
+          </span>
+          <HugeiconsIcon
+            icon={ArrowDown01Icon}
+            className={cn(
+              "size-3.5 shrink-0 text-muted-foreground transition-transform",
+              open && "rotate-180"
+            )}
+          />
+        </PopoverTrigger>
+
+        <PopoverContent
+          finalFocus={detailed ? false : triggerRef}
+          data-tour="archive-popover"
+          side="top"
+          align="start"
+          sideOffset={8}
+          className="max-h-[min(34rem,calc(100svh-1rem))] w-[21.5rem] max-w-[calc(100vw-1rem)] gap-0 overflow-hidden p-0 shadow-2xl ring-1 ring-primary/25"
+        >
+          <div className="flex shrink-0 items-center gap-3 border-b border-border/70 bg-muted/35 px-3 py-2.5">
+            <div className="flex min-w-0 flex-1 items-baseline gap-2">
+              <h2 className="shrink-0 text-sm font-semibold">
+                {t("timeline.archiveLibrary")}
+              </h2>
+              <p className="truncate text-[10px] text-muted-foreground">
+                {t("timeline.archiveCount", { count: totalCount })}
               </p>
             </div>
-          )}
-        </div>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={t("matchLibrary.details")}
+              title={t("matchLibrary.details")}
+              onClick={() => switchView(true)}
+            >
+              <HugeiconsIcon icon={FullScreenIcon} />
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              disabled={refreshing}
+              aria-label={
+                refreshing ? t("timeline.refreshing") : t("timeline.refresh")
+              }
+              title={
+                refreshing ? t("timeline.refreshing") : t("timeline.refresh")
+              }
+              onClick={onRefresh}
+            >
+              <HugeiconsIcon
+                icon={RefreshIcon}
+                className={cn(refreshing && "animate-spin")}
+              />
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label={t("timeline.openLocalArchive")}
+              title={t("timeline.openLocalArchive")}
+              onClick={onOpenLocalFile}
+            >
+              <HugeiconsIcon icon={FileUploadIcon} />
+            </Button>
+          </div>
 
-        {archiveError ? (
-          <p
-            role="alert"
-            className="shrink-0 border-t border-destructive/20 bg-destructive/5 px-3 py-1.5 text-[10px] text-destructive"
-          >
-            {archiveError}
-          </p>
-        ) : null}
+          <div className="shrink-0 space-y-1.5 border-b border-border/70 p-2">
+            <SourceButton
+              selected={!selectedId}
+              icon={RadioIcon}
+              title={t("timeline.liveMatch")}
+              subtitle={t("timeline.liveClock", {
+                time: `${liveMinute}:${String(liveSecond).padStart(2, "0")}`,
+              })}
+              onClick={() => choose(onSelectLive)}
+            />
+            {localArchive ? (
+              <ArchiveButton
+                archive={localArchive.summary}
+                metadata={localArchive.metadata}
+                locale={locale}
+                selected={selectedId.startsWith("local:")}
+                sourceLabel={t("timeline.localArchive")}
+                indexLabel="L"
+                onClick={() => choose(onSelectLocalArchive)}
+              />
+            ) : null}
+          </div>
 
-        <div className="flex shrink-0 items-center gap-2 border-t border-border/70 bg-muted/25 px-3 py-2 text-[10px] text-muted-foreground tabular-nums">
-          <span>
-            {rangeStart}–{rangeEnd} / {totalCount}
-          </span>
-          <span className="ml-auto">
-            {t("timeline.pageStatus", {
-              page: page + 1,
-              total: pageCount,
-            })}
-          </span>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            disabled={page === 0 || refreshing}
-            aria-label={t("timeline.previousPage")}
-            title={t("timeline.previousPage")}
-            onClick={() => changePage(page - 1)}
+          <div
+            className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 py-1.5"
+            onWheel={handleListWheel}
           >
-            <HugeiconsIcon icon={ArrowLeft01Icon} className="size-4" />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            disabled={page >= pageCount - 1 || refreshing}
-            aria-label={t("timeline.nextPage")}
-            title={t("timeline.nextPage")}
-            onClick={() => changePage(page + 1)}
-          >
-            <HugeiconsIcon icon={ArrowRight01Icon} className="size-4" />
-          </Button>
-        </div>
-      </PopoverContent>
-    </Popover>
+            {archives.length ? (
+              archives.map((archive, index) => (
+                <ArchiveButton
+                  key={archive.matchId}
+                  archive={archive}
+                  locale={locale}
+                  indexLabel={String(page * ARCHIVE_PAGE_SIZE + index + 1)}
+                  selected={selectedId === archive.matchId}
+                  onClick={() => choose(() => onSelectArchive(archive.matchId))}
+                />
+              ))
+            ) : (
+              <div className="px-3 py-7 text-center">
+                <p className="font-medium text-foreground">
+                  {t("timeline.noArchives")}
+                </p>
+                <p className="mt-1 text-[10px] text-muted-foreground">
+                  {t("timeline.noArchivesHint")}
+                </p>
+              </div>
+            )}
+          </div>
+
+          {archiveError ? (
+            <p
+              role="alert"
+              className="shrink-0 border-t border-destructive/20 bg-destructive/5 px-3 py-1.5 text-[10px] text-destructive"
+            >
+              {archiveError}
+            </p>
+          ) : null}
+
+          <div className="flex shrink-0 items-center gap-2 border-t border-border/70 bg-muted/25 px-3 py-2 text-[10px] text-muted-foreground tabular-nums">
+            <span>
+              {rangeStart}–{rangeEnd} / {totalCount}
+            </span>
+            <span className="ml-auto">
+              {t("timeline.pageStatus", {
+                page: page + 1,
+                total: pageCount,
+              })}
+            </span>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              disabled={page === 0 || refreshing}
+              aria-label={t("timeline.previousPage")}
+              title={t("timeline.previousPage")}
+              onClick={() => changePage(page - 1)}
+            >
+              <HugeiconsIcon icon={ArrowLeft01Icon} className="size-4" />
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              disabled={page >= pageCount - 1 || refreshing}
+              aria-label={t("timeline.nextPage")}
+              title={t("timeline.nextPage")}
+              onClick={() => changePage(page + 1)}
+            >
+              <HugeiconsIcon icon={ArrowRight01Icon} className="size-4" />
+            </Button>
+          </div>
+        </PopoverContent>
+      </Popover>
+    </>
   )
 }
 
@@ -509,20 +582,20 @@ function ArchiveButton({
       {item.competitionName ? (
         <HoverCard>
           <HoverCardTrigger
-            render={(
+            render={
               <span
                 className="relative flex size-7 items-center justify-center justify-self-center overflow-hidden text-[10px] font-bold"
                 style={{ color: competitionPrimary ?? "var(--foreground)" }}
                 aria-label={item.competitionName}
               />
-            )}
+            }
           >
             {competitionLogoContent}
           </HoverCardTrigger>
           <HoverCardContent
             side="top"
             sideOffset={6}
-            className="w-auto whitespace-nowrap px-2.5 py-1.5 font-medium"
+            className="w-auto px-2.5 py-1.5 font-medium whitespace-nowrap"
           >
             {item.competitionName}
           </HoverCardContent>

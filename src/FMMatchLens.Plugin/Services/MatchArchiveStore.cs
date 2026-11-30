@@ -364,6 +364,8 @@ internal sealed record MatchArchiveSummary(
 {
     public string? RelativePath { get; init; }
     public string? CompetitionFolder { get; init; }
+    public uint? HomeClubUid { get; init; }
+    public uint? AwayClubUid { get; init; }
 }
 
 internal enum ArchivePlayerResult

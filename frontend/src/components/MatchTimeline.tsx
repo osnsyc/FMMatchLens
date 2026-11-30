@@ -1,4 +1,7 @@
-import { buildTimelineEvents, type TimelineEvent } from "@/lib/matchTimelineEvents"
+import {
+  buildTimelineEvents,
+  type TimelineEvent,
+} from "@/lib/matchTimelineEvents"
 import { TimelineEventIcon } from "@/components/TimelineEventIcon"
 import {
   memo,
@@ -411,7 +414,7 @@ export function MatchTimeline({
       window.removeEventListener(exploreTourTimelineSeekEventName, seekToMinute)
   }, [busy, frames, replaying, seekFrameIndex])
 
-  const selectSource = (matchId: string) => {
+  const selectSource = (matchId: string, compactPage?: number) => {
     localArchiveRequestRef.current += 1
     if (localArchive && matchId === localArchiveId(localArchive)) {
       setFrames(localArchive.frames)
@@ -438,8 +441,9 @@ export function MatchTimeline({
       return
     }
 
+    if (compactPage != null) setSelectedArchivePage(compactPage)
     if (matchId === selectedId) return
-    setSelectedArchivePage(archivePage.page)
+    setSelectedArchivePage(compactPage ?? archivePage.page)
     setLoading(true)
     setPendingSourceId(matchId)
   }
@@ -493,6 +497,8 @@ export function MatchTimeline({
       <section className="flex h-full min-h-0 items-center gap-2 overflow-hidden py-1 md:grid md:grid-cols-[minmax(260px,1fr)_minmax(0,6fr)_minmax(260px,1fr)]">
         <div className="flex w-64 shrink-0 flex-col gap-1.5 px-2 md:w-auto">
           <ArchivePicker
+            apiBase={apiBase}
+            localConnectionEnabled={localConnectionEnabled}
             archives={archives}
             page={archivePage.page}
             pageCount={archivePage.pageCount}
