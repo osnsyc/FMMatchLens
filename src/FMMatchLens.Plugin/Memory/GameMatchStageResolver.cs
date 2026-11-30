@@ -20,8 +20,9 @@ internal sealed record GameMatchStageResolution(int AdvanceRva, int Stage1CallRv
 /// <summary>Resolve only within an already identified Windows x64 advance function.</summary>
 internal static class GameMatchStageResolver
 {
-    // Register allocation and GAME_MATCH offsets are intentional compatibility guards.
-    // Wildcard rel32s, not opcodes, stage numbers, argument moves or state offsets.
+    // Keep opcodes, stage numbers, argument registers and GAME_MATCH offsets fixed.
+    // Wildcard relative addresses and stack displacements; stage1 XMM spill registers
+    // also vary between Steam and XGP, with their addressing form checked below.
     private static readonly byte?[] Stage1 = Pattern(
         "41 80 F8 01 0F 85 ? ? ? ? 48 89 F9 89 DA E8 ? ? ? ? 88 87 6B 55 01 00");
     private static readonly byte?[] Dispatch = Pattern(
@@ -31,7 +32,9 @@ internal static class GameMatchStageResolver
         "8B 87 EC 54 01 00 39 87 C4 52 01 00 0F 8E ? ? ? ? FF 87 64 54 01 00 FF C0 89 87 EC 54 01 00");
     private static readonly byte?[][] Entries =
     {
-        Pattern("41 57 41 56 41 55 41 54 56 57 55 53 B8 ? ? ? ? E8 ? ? ? ? 48 29 C4 44 0F 29 AC 24 ? ? ? ? 44 0F 29 A4 24 ? ? ? ?"),
+        // Stage1 saves XMM13/12 on Steam and XMM12/11 on XGP; validate the
+        // wildcarded ModRM addressing bits separately below.
+        Pattern("41 57 41 56 41 55 41 54 56 57 55 53 B8 ? ? ? ? E8 ? ? ? ? 48 29 C4 44 0F 29 ? 24 ? ? ? ? 44 0F 29 ? 24 ? ? ? ?"),
         Pattern("41 57 41 56 41 55 41 54 56 57 55 53 B8 ? ? ? ? E8 ? ? ? ? 48 29 C4 0F 29 B4 24 ? ? ? ? 48 89 CE 48 8B 05 ? ? ? ? 48 31 E0"),
         Pattern("41 57 41 56 56 57 53 48 83 EC 50 48 89 CE 48 8B 05 ? ? ? ? 48 31 E0 48 89 44 24 48 4C 8D B1 B0 52 01 00"),
         Pattern("41 57 41 56 56 57 53 48 83 EC 60 0F 29 74 24 50 48 89 CE 48 8B 05 ? ? ? ? 48 31 E0 48 89 44 24 48 48 8B 89 E0 2E 01 00")
@@ -110,6 +113,10 @@ internal static class GameMatchStageResolver
                 var entry = image.Read(target, Entries[i].Length);
                 if (targetEnd - target < Entries[i].Length || entry is null || !Matches(entry, Entries[i]))
                 { failure = $"stage{i + 1} target 0x{target:X} entry signature differs (ABI/order guard)"; return false; }
+                // Only the ModRM register bits may vary: retain mod=10 and r/m=100
+                // for both [rsp + disp32] spills (the fixed SIB byte is 0x24).
+                if (i == 0 && ((entry[28] & 0xC7) != 0x84 || (entry[37] & 0xC7) != 0x84))
+                { failure = $"stage1 target 0x{target:X} XMM spill addressing differs"; return false; }
             }
             resolution = new(begin, begin + first + 15, begin + dispatch, tableRva, targets, branches[3]);
             failure = string.Empty;
