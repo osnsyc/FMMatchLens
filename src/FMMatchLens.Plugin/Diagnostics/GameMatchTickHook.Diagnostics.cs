@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using FMMatchLens.Plugin.Diagnostics;
 
 namespace FMMatchLens.Plugin.Memory;
@@ -52,6 +53,7 @@ internal sealed partial class GameMatchTickHook
                     state.Calls = state.Mode0 = state.Mode1 = state.Mode2 = state.OtherModes = state.TargetUnlimited = 0;
                     state.Generation = incoming.InstanceGeneration;
                     state.Metadata = "unknown";
+                    state.CaptureSidecarPath = null;
                     state.RefreshAt = 0;
                     state.LastRecord = state.LastActiveRecord = null;
                     state.FirstTimestamp = state.NativeTotalTicks = state.NativeMaxTicks = 0;
@@ -122,6 +124,7 @@ internal sealed partial class GameMatchTickHook
     private void QueueAdvanceDiagnosticEvent(nint match, AdvanceDiagnostic state, long now, string reason)
     {
         if (!PluginLogger.IsDebugEnabled) return;
+        if (reason == "performance_finished" && state.CaptureSidecarPath is not null) return;
         if (Interlocked.Increment(ref _advanceDiagnosticEventCount) > AdvanceDiagnosticCapacity)
         {
             Interlocked.Decrement(ref _advanceDiagnosticEventCount);
@@ -165,6 +168,8 @@ internal sealed partial class GameMatchTickHook
     private void RecordHookPerformance(nint match, in HookPerformanceSample sample)
     {
         if (!_advanceDiagnostics.TryGetValue(match, out var state)) return;
+        string? sidecar = null;
+        HookPerformanceSnapshot? completed = null;
         lock (state)
         {
             if (state.Generation != sample.Generation || state.CompletedPerformance is not null) return;
@@ -172,11 +177,39 @@ internal sealed partial class GameMatchTickHook
             if (sample.Finished)
             {
                 state.CompletedPerformance = state.Performance.Snapshot();
+                sidecar = state.CaptureSidecarPath;
+                completed = state.CompletedPerformance;
                 // The native finished event precedes final managed capture. This
                 // second event contains the complete last callback's profile.
                 QueueAdvanceDiagnosticEvent(match, state, sample.Exit, "performance_finished");
             }
         }
+        if (sidecar is not null && completed is not null) SaveAdvancePerformance(sidecar, completed);
+    }
+
+    private void RegisterCaptureSidecar(nint match, long generation, string archivePath)
+    {
+        if (!_advanceDiagnostics.TryGetValue(match, out var state)) return;
+        HookPerformanceSnapshot? completed;
+        var path = archivePath + ".capture.json";
+        lock (state)
+        {
+            if (state.Generation != generation) return;
+            state.CaptureSidecarPath = path;
+            completed = state.CompletedPerformance;
+        }
+        if (completed is not null) SaveAdvancePerformance(path, completed);
+    }
+
+    private static void SaveAdvancePerformance(string path, HookPerformanceSnapshot performance)
+    {
+        try
+        {
+            var json = JsonNode.Parse(File.ReadAllText(path))!;
+            json["CapturePerformance"] = JsonSerializer.SerializeToNode(performance);
+            File.WriteAllText(path, json.ToJsonString());
+        }
+        catch (Exception ex) { PluginLogger.Warning($"Unable to save final advance performance: path={path}, reason={ex.Message}"); }
     }
 
     private static AdvanceTimingSnapshot BuildAdvanceTiming(AdvanceDiagnostic state, long end, DateTimeOffset? finishedAtUtc)
@@ -244,7 +277,7 @@ internal sealed partial class GameMatchTickHook
                     && candidate.Generation == state.Generation ? GetEligibilityReason(candidate, now) : "not_a_candidate";
                 // Already on the drain thread: avoid overflowing the bounded native-hook
                 // diagnostic queue when the inventory has more than 256 addresses.
-                if (PluginLogger.IsDebugEnabled)
+                if (PluginLogger.IsDebugEnabled && state.CaptureSidecarPath is null)
                     snapshot = $"[Advance] GAME_MATCH advance progress: generation={state.Generation}, mode={state.Mode}, status={state.Status}, tick={state.LastRecord?.Tick}, calls={state.Calls}, lastActiveScore={state.LastActiveRecord?.HomeGoals}-{state.LastActiveRecord?.AwayGoals}, role={role}, eligibility={eligibility}.";
                 // Pausing a live match must not reset its start time and totals.
                 // Retire completed/invalid entries; active generations survive silence.
@@ -270,7 +303,7 @@ internal sealed partial class GameMatchTickHook
         public uint Mode;
         public int TargetTick;
         public string Status = "unknown", Metadata = "unknown";
-        public string? LastReportedSnapshot;
+        public string? CaptureSidecarPath, LastReportedSnapshot;
         public GameMatchTickRecord? LastRecord;
         public GameMatchTickRecord? LastActiveRecord;
     }

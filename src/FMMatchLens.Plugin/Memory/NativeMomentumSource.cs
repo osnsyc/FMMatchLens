@@ -7,6 +7,17 @@ internal readonly record struct NativeMomentumSource(
     nint Address, nint Begin, nint End, int Count, int Tick, float HalfWidth, float HalfLength,
     uint FirstEnd, uint FullEnd, uint ExtraFirstEnd, byte ExtraFlag, bool HasCalculationData)
 {
+    internal static bool TryReadPitch(nint match, out float halfWidth, out float halfLength)
+    {
+        halfWidth = halfLength = 0;
+        if (match == 0 || !VirtualMemory.IsReadable(match + Offsets.GameMatch.MomentumEventSource, IntPtr.Size)) return false;
+        var source = Marshal.ReadIntPtr(match + Offsets.GameMatch.MomentumEventSource);
+        if (!VirtualMemory.IsReadable(source, Offsets.MomentumEventSource.HalfPitchLength + sizeof(float))) return false;
+        halfWidth = ReadFloat(source + Offsets.MomentumEventSource.HalfPitchWidth);
+        halfLength = ReadFloat(source + Offsets.MomentumEventSource.HalfPitchLength);
+        return float.IsFinite(halfWidth) && float.IsFinite(halfLength) && halfWidth > 0 && halfLength > 0;
+    }
+
     public static bool TryRead(nint match, out NativeMomentumSource value)
     {
         value = default;

@@ -59,7 +59,8 @@ public sealed class Plugin : BasePlugin
         _apiServer = new LocalApiServer(realtimeTimeline, _archiveStore, _graphicsAssets);
 
         _apiServer.Start();
-        _gameMatchTickHook = new GameMatchTickHook(realtimeTimeline);
+        _gameMatchTickHook = new GameMatchTickHook(realtimeTimeline, options.GetCaptureOptions());
+        PluginLogger.Info($"Match capture options: {options.GetCaptureOptions()}; realtime dashboard uses live paired instances.");
         if (!_gameMatchTickHook.Start())
         {
             if (_gameMatchTickHook.ShouldRetry)

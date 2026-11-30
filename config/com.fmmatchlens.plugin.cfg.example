@@ -21,3 +21,12 @@ ChunkTicks = 2400
 ## 60000 ms is a fallback for pauses or unusually slow tick production.
 MaxChunkLatencyMs = 60000
 QueueCapacity = 8
+
+[Capture]
+
+## Archive mode 0 reserves/youth and other non-first-team matches.
+CaptureNonFirstTeams = false
+
+## Archive mode 0 first-team matches outside live paired capture.
+## Independent of CaptureNonFirstTeams; live paired capture always remains enabled.
+CaptureNonLiveMatches = false

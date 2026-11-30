@@ -163,4 +163,39 @@ internal sealed class RawRealtimeTickFrame
     public MomentumTickData[] Momentum { get; }
     public MomentumTickData[] RollingMomentum { get; }
     public NativeMomentumEventData[] MomentumEvents { get; }
+
+    internal void CopyTo(RawRealtimeTickFrame destination)
+    {
+        destination.Sequence = Sequence;
+        destination.InstanceGeneration = InstanceGeneration;
+        destination.Tactics = Tactics;
+        destination.LegacyFormation = LegacyFormation;
+        destination.FinishedByFlags = FinishedByFlags;
+        destination.PomUid = PomUid;
+        destination.CapturedTimestamp = CapturedTimestamp;
+        destination.MatchAddress = MatchAddress;
+        destination.Tick = Tick;
+        destination.DisplayTick = DisplayTick;
+        destination.Period = Period;
+        destination.PlayerCount = PlayerCount;
+        destination.PossessionTeam = PossessionTeam;
+        destination.BallHolderPlayerId = BallHolderPlayerId;
+        destination.BallXCentimeters = BallXCentimeters;
+        destination.BallYCentimeters = BallYCentimeters;
+        destination.BallZCentimeters = BallZCentimeters;
+        destination.HalfPitchWidth = HalfPitchWidth;
+        destination.HalfPitchLength = HalfPitchLength;
+        destination.MomentumEventCount = MomentumEventCount;
+        destination.MomentumCount = MomentumCount;
+        destination.RollingMomentumCount = RollingMomentumCount;
+        destination.MomentumNativeTailChanges = MomentumNativeTailChanges;
+        destination.MomentumMaxBackfillDepth = MomentumMaxBackfillDepth;
+        destination.Home = Home;
+        destination.Away = Away;
+        destination.RatingResearch = RatingResearch;
+        Array.Copy(Players, destination.Players, PlayerCount);
+        Array.Copy(Momentum, destination.Momentum, MomentumCount);
+        Array.Copy(RollingMomentum, destination.RollingMomentum, RollingMomentumCount);
+        Array.Copy(MomentumEvents, destination.MomentumEvents, MomentumEventCount);
+    }
 }
