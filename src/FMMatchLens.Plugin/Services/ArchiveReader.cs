@@ -1,3 +1,4 @@
+using FMMatchLens.Plugin.Diagnostics;
 using FMMatchLens.Plugin.Domain;
 using System.IO.Compression;
 using System.Text;

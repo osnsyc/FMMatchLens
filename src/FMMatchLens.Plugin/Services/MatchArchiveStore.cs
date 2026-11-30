@@ -1,3 +1,4 @@
+using FMMatchLens.Plugin.Diagnostics;
 using FMMatchLens.Plugin.Domain;
 
 namespace FMMatchLens.Plugin.Services;

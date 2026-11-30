@@ -18,6 +18,7 @@ public sealed class Plugin : BasePlugin
     private GameGraphicsResolver? _graphicsAssets;
     private GraphicsPump? _graphicsPump;
     private Timer? _hookRetryTimer;
+    private MemoryUsageMonitor? _memoryUsageMonitor;
     private int _isInstallingHook;
 
     internal static ManualLogSource PluginLog { get; private set; } = null!;
@@ -33,6 +34,7 @@ public sealed class Plugin : BasePlugin
                 "Use 'release' or 'debug' in com.fmmatchlens.plugin.cfg.");
         }
         ArchiveDiagnostics.Configure(PluginLogger.Debug, PluginLogger.Warning, PluginLogger.Info);
+        _memoryUsageMonitor = new MemoryUsageMonitor(PluginLogger.Info);
 
         PluginLogger.Info(
             $"{ProjectMetadata.Name} {ProjectMetadata.Version} loaded " +
@@ -74,6 +76,8 @@ public sealed class Plugin : BasePlugin
 
     public override bool Unload()
     {
+        _memoryUsageMonitor?.Dispose();
+        _memoryUsageMonitor = null;
         _hookRetryTimer?.Dispose();
         _hookRetryTimer = null;
         _gameMatchTickHook?.Stop();

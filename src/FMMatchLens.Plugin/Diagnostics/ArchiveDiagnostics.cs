@@ -1,4 +1,4 @@
-namespace FMMatchLens.Plugin.Services;
+namespace FMMatchLens.Plugin.Diagnostics;
 
 internal static class ArchiveDiagnostics
 {

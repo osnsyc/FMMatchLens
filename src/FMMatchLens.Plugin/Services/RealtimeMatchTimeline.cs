@@ -1,6 +1,7 @@
 using FMMatchLens.Plugin.Domain;
 using FMMatchLens.Plugin.Diagnostics;
 using FMMatchLens.Plugin.Memory;
+using System.Diagnostics;
 
 namespace FMMatchLens.Plugin.Services;
 
@@ -14,6 +15,7 @@ internal sealed class RealtimeMatchTimeline
     private const int DefaultQueryLimit = 2_400;
     private const long MetadataRefreshIntervalMilliseconds = 1_000;
     private readonly object _gate = new();
+    private long _appendTicks, _appendCalls, _appendMaxTicks;
     private readonly MatchArchiveStore _archives;
     private readonly GameGraphicsResolver _graphicsAssets;
     private readonly List<RealtimeTickFrame[]> _chunks = new();
@@ -41,6 +43,13 @@ internal sealed class RealtimeMatchTimeline
         _archives = archives;
         _graphicsAssets = graphicsAssets;
     }
+
+    internal object AppendPerformance => new
+    {
+        AppendCalls = Interlocked.Read(ref _appendCalls),
+        AppendTotalMs = Interlocked.Read(ref _appendTicks) * (1000d / Stopwatch.Frequency),
+        AppendMaxMs = Volatile.Read(ref _appendMaxTicks) * (1000d / Stopwatch.Frequency)
+    };
 
     public bool NeedsPlayerMetadata
     {
@@ -80,6 +89,21 @@ internal sealed class RealtimeMatchTimeline
     }
 
     public bool Append(RawRealtimeTickFrame raw)
+    {
+        var started = Stopwatch.GetTimestamp();
+        try { return AppendCore(raw); }
+        finally
+        {
+            var ticks = Stopwatch.GetTimestamp() - started;
+            Interlocked.Add(ref _appendTicks, ticks);
+            Interlocked.Increment(ref _appendCalls);
+            long previous;
+            do { previous = Volatile.Read(ref _appendMaxTicks); }
+            while (ticks > previous && Interlocked.CompareExchange(ref _appendMaxTicks, ticks, previous) != previous);
+        }
+    }
+
+    private bool AppendCore(RawRealtimeTickFrame raw)
     {
         lock (_gate)
         {
@@ -282,6 +306,7 @@ internal sealed class RealtimeMatchTimeline
                 if (_matchId is not null)
                 {
                     _archives.Complete(_matchId);
+                    PluginLogger.Debug($"Live timeline append performance: {System.Text.Json.JsonSerializer.Serialize(AppendPerformance)}.");
                 }
             }
         }
@@ -415,6 +440,7 @@ internal sealed class RealtimeMatchTimeline
     private void ResetLocked()
     {
         _chunks.Clear();
+        _appendTicks = _appendCalls = _appendMaxTicks = 0;
         _lastChunkCount = 0;
         _frameCount = 0;
         _lastTick = -1;

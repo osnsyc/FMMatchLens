@@ -6,6 +6,10 @@ internal sealed record MatchInstanceIdentity(
     string? HomeFirstPlayer, string? AwayFirstPlayer,
     uint? HomeFirstPlayerUid = null, uint? AwayFirstPlayerUid = null)
 {
+    public byte? HomeTeamType { get; init; }
+    public byte? AwayTeamType { get; init; }
+    public bool? HomeIsHuman { get; init; }
+    public bool? AwayIsHuman { get; init; }
     public bool HasTeams => HomeUid is > 0 && AwayUid is > 0 && HomeUid != AwayUid;
 
     public bool DiffersFrom(MatchInstanceIdentity other)
