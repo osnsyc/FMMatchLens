@@ -42,6 +42,8 @@ internal sealed partial class MatchArchiveStore : IDisposable
 
     internal MatchArchiveStore CreateBackgroundMatchStore() => new(_directory, _options) { _retainArchiveNotice = false };
 
+    internal MatchArchiveStore CreateMode1MatchStore() => new(_directory, _options) { _retainArchiveNotice = false };
+
     internal void DiscardCurrent()
     {
         lock (_gate)

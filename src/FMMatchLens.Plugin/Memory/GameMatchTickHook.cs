@@ -232,6 +232,7 @@ internal sealed partial class GameMatchTickHook : IDisposable
             stage = "detour_apply";
             _detour.Apply();
             LogStage("detour_applied");
+            InstallMode1MatchHooks(moduleBase, modulePath, build, supportedBuild);
             _started = true;
             StartCaptureWorkers();
             LogStage("capture_started");
@@ -283,6 +284,7 @@ internal sealed partial class GameMatchTickHook : IDisposable
         _detour?.Dispose();
         _detour = null;
         SpinWait.SpinUntil(() => Volatile.Read(ref _activeHookCalls) == 0);
+        StopMode1MatchHooks();
         _original = null;
         _started = false;
         _diagnosticsTimer?.DisposeAsync().AsTask().GetAwaiter().GetResult();
@@ -377,8 +379,9 @@ internal sealed partial class GameMatchTickHook : IDisposable
         VirtualMemory.InvalidateActiveReadScopes();
         var startedAtUtc = DateTimeOffset.UtcNow;
         var startedTimestamp = Stopwatch.GetTimestamp();
-        original(match, mode, targetTick);
-        var timing = new AdvanceCallTiming(startedTimestamp, Stopwatch.GetTimestamp(), startedAtUtc);
+        var nativeReturn = InvokeWithMode1MatchScope(original, match, mode, targetTick, startedAtUtc);
+        var timing = new AdvanceCallTiming(startedTimestamp, nativeReturn.ReturnedTimestamp, startedAtUtc)
+            { InnerManagedTicks = nativeReturn.InnerManagedTicks };
         _hookPerformance.NativeTicks += timing.NativeTicks;
         using var memoryScope = VirtualMemory.BeginReadScope();
         Interlocked.Exchange(ref _lastMatch, (long)match);
@@ -404,6 +407,12 @@ internal sealed partial class GameMatchTickHook : IDisposable
         _hookPerformance.Finished = record.FinishedByFlags;
         ObserveAdvanceDiagnostic(match, mode, targetTick, record, timing);
         _hookPerformance.IdentityTicks += Stopwatch.GetTimestamp() - identityStarted;
+        if (mode == 1)
+        {
+            if (_mode0Instances.TryGetValue(match, out var priorMode0) && priorMode0.Session is not null)
+                CloseMode0Stream(priorMode0, false, "mode1_transition");
+            return; // Mode1Match has its own archive; never feeds the live pairing/cache pipeline.
+        }
         var capture = _activeSession;
         var hasCapture = capture is not null && capture.Animated == match;
         if (hasCapture && capture!.Generation != record.InstanceGeneration) capture.Invalidated = true;
@@ -456,6 +465,7 @@ internal sealed partial class GameMatchTickHook : IDisposable
             }
 
             FlushPendingDiagnostics();
+            ReportMode1MatchProgress();
             ReportDrainHealth(Stopwatch.GetTimestamp());
         }
         catch (Exception ex)
@@ -526,12 +536,17 @@ internal sealed partial class GameMatchTickHook : IDisposable
         // Lifecycle, identity, tick and player pointers remain per-call safety
         // reads. Only the background payload statistics are downsampled.
         var backgroundState = GetMode0State(match, false);
+        var mode1MatchState = param2 == 1 && _mode1MatchScope is { Owner: var mode1MatchOwner } scope && ReferenceEquals(mode1MatchOwner, this)
+            && scope.Match == match ? scope.State : null;
+        var reuseMode1MatchValues = tick > PreLockCaptureMaxTick && !finishedByFlags &&
+            mode1MatchState is { Closed: false, Session: not null } && mode1MatchState.HomeTeam == homeTeam && mode1MatchState.AwayTeam == awayTeam &&
+            !mode1MatchState.Sampler.ShouldSample(tick, false, false);
         var reuseTeamValues = param2 == 0 && tick > PreLockCaptureMaxTick && !finishedByFlags &&
             backgroundState is { Closed: false, Session: not null } && !backgroundState.Policy.IsLive &&
             backgroundState.SnapshotHomeTeam == homeTeam && backgroundState.SnapshotAwayTeam == awayTeam &&
             !backgroundState.Sampler.ShouldSample(tick, false, false);
-        homeValues = reuseTeamValues ? backgroundState!.HomeValues : TeamTickSnapshot.Read(_memoryReader, homeTeam);
-        awayValues = reuseTeamValues ? backgroundState!.AwayValues : TeamTickSnapshot.Read(_memoryReader, awayTeam);
+        homeValues = reuseMode1MatchValues ? mode1MatchState!.Home : reuseTeamValues ? backgroundState!.HomeValues : TeamTickSnapshot.Read(_memoryReader, homeTeam);
+        awayValues = reuseMode1MatchValues ? mode1MatchState!.Away : reuseTeamValues ? backgroundState!.AwayValues : TeamTickSnapshot.Read(_memoryReader, awayTeam);
         if (param2 == 0 && backgroundState is not null && !reuseTeamValues)
         {
             backgroundState.HomeValues = homeValues;
@@ -3290,6 +3305,7 @@ internal sealed partial class GameMatchTickHook : IDisposable
         foreach (var pair in _instanceIdentities.OrderBy(pair => pair.Value.LastSeen).Take(64))
         {
             if (_activeSession?.Animated == pair.Key) continue;
+            if (_mode1MatchInstances.TryGetValue(pair.Key, out var mode1) && Volatile.Read(ref mode1.Session) is not null) continue;
             RemoveIdentityObservation(pair.Key, pair.Value);
             _candidates.Remove(pair.Key);
             ReleasePreLockFrameCache(pair.Key);
