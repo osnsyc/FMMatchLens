@@ -31,12 +31,28 @@ internal sealed class MatchArchiveStore : IDisposable
     }
 
     public string DirectoryPath => _directory;
+    internal string? LastCompletedPath { get; private set; }
+    internal ArchivePerformanceSnapshot? LastArchivePerformance { get; private set; }
+    private bool _retainArchiveNotice = true;
+    internal MatchArchiveStore CreateBackgroundMatchStore() => new(_directory, _options) { _retainArchiveNotice = false };
+    internal void DiscardCurrent()
+    {
+        lock (_gate)
+        {
+            var path = _currentPath;
+            CloseWriterLocked();
+            LastCompletedPath = null;
+            if (path is not null && File.Exists(path)) File.Delete(path);
+        }
+    }
 
     public void Begin(string matchId, long startedUnixMilliseconds)
     {
         lock (_gate)
         {
             CloseWriterLocked();
+            LastCompletedPath = null;
+            LastArchivePerformance = null;
             try
             {
                 var path = GetAvailablePath(GetPath(matchId));
@@ -112,7 +128,8 @@ internal sealed class MatchArchiveStore : IDisposable
 
             if (!finalized) return;
             path = TrySetFinalFileName(path, matchId, matchDate, homeName, awayName, homeGoals, awayGoals);
-            ArchiveDiagnostics.Info($"GAME_MATCH archive finalized and closed: {path}.");
+            LastCompletedPath = path;
+            if (_retainArchiveNotice) ArchiveDiagnostics.Info($"GAME_MATCH archive finalized and closed: {path}.");
         }
     }
 
@@ -132,6 +149,7 @@ internal sealed class MatchArchiveStore : IDisposable
             var existingPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var path in Directory.EnumerateFiles(_directory, "*.fmlens", SearchOption.TopDirectoryOnly))
             {
+                if (Path.GetFileName(path).StartsWith("pending-background-", StringComparison.Ordinal)) continue;
                 existingPaths.Add(path);
                 var info = new FileInfo(path);
                 if (_summaryCache.TryGetValue(path, out var cached) &&
@@ -265,6 +283,7 @@ internal sealed class MatchArchiveStore : IDisposable
     private void CloseWriterLocked()
     {
         _archiveWriter?.Dispose();
+        if (_archiveWriter is not null) LastArchivePerformance = _archiveWriter.GetPerformance();
         _archiveWriter = null;
         _currentMatchId = null;
         _currentPath = null;

@@ -15,9 +15,12 @@ internal sealed class RealtimeMatchTimeline
     private const int DefaultQueryLimit = 2_400;
     private const long MetadataRefreshIntervalMilliseconds = 1_000;
     private readonly object _gate = new();
-    private long _appendTicks, _appendCalls, _appendMaxTicks;
     private readonly MatchArchiveStore _archives;
     private readonly GameGraphicsResolver _graphicsAssets;
+    private readonly bool _retainFrames;
+    private readonly List<RealtimeTickFrame> _pendingPitchFrames = new();
+    private float _archiveHalfWidth, _archiveHalfLength;
+    private long _appendTicks, _appendCalls, _appendMaxTicks;
     private readonly List<RealtimeTickFrame[]> _chunks = new();
     private readonly MomentumEventReconciler _momentumEventReconciler = new(PluginLogger.Warning);
     private int _lastChunkCount;
@@ -38,12 +41,24 @@ internal sealed class RealtimeMatchTimeline
     private bool _pomRecorded;
     private long _lastMetadataRefreshTimestamp;
 
-    public RealtimeMatchTimeline(MatchArchiveStore archives, GameGraphicsResolver graphicsAssets)
+    public RealtimeMatchTimeline(MatchArchiveStore archives, GameGraphicsResolver graphicsAssets, bool retainFrames = true)
     {
         _archives = archives;
         _graphicsAssets = graphicsAssets;
+        _retainFrames = retainFrames;
     }
 
+    internal RealtimeMatchTimeline CreateBackgroundMatchTimeline() => new(_archives.CreateBackgroundMatchStore(), _graphicsAssets, false);
+
+    internal void DiscardBackgroundMatch()
+    {
+        if (_retainFrames) throw new InvalidOperationException("Cannot discard the live timeline.");
+        lock (_gate) { _archives.DiscardCurrent(); _archives.Dispose(); ResetLocked(); _status = "interrupted"; }
+    }
+
+    internal void CloseBackgroundMatch() { if (!_retainFrames) _archives.Dispose(); }
+    internal string? CompletedArchivePath => _archives.LastCompletedPath;
+    internal ArchivePerformanceSnapshot? CompletedArchivePerformance => _archives.LastArchivePerformance;
     internal object AppendPerformance => new
     {
         AppendCalls = Interlocked.Read(ref _appendCalls),
@@ -82,7 +97,7 @@ internal sealed class RealtimeMatchTimeline
             ResetLocked();
             _sourceMatchAddress = sourceMatchAddress;
             _startedUnixMilliseconds = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-            _matchId = $"match-{_startedUnixMilliseconds}";
+            _matchId = _retainFrames ? $"match-{_startedUnixMilliseconds}" : $"pending-background-{Guid.NewGuid():N}";
             _status = "live";
             _archives.Begin(_matchId, _startedUnixMilliseconds);
         }
@@ -189,16 +204,19 @@ internal sealed class RealtimeMatchTimeline
                     MomentumEventUpdates = (_current.MomentumEventUpdates ?? Array.Empty<MomentumEventUpdate>())
                         .Concat(frame.MomentumEventUpdates ?? Array.Empty<MomentumEventUpdate>()).ToArray()
                 };
-                _chunks[^1][_lastChunkCount - 1] = frame;
+                if (_retainFrames) _chunks[^1][_lastChunkCount - 1] = frame;
             }
             else
             {
-                if (_chunks.Count == 0 || _lastChunkCount == ChunkSize)
+                if (_retainFrames)
                 {
-                    _chunks.Add(new RealtimeTickFrame[ChunkSize]);
-                    _lastChunkCount = 0;
+                    if (_chunks.Count == 0 || _lastChunkCount == ChunkSize)
+                    {
+                        _chunks.Add(new RealtimeTickFrame[ChunkSize]);
+                        _lastChunkCount = 0;
+                    }
+                    _chunks[^1][_lastChunkCount++] = frame;
                 }
-                _chunks[^1][_lastChunkCount++] = frame;
                 _frameCount++;
             }
             _lastTick = frame.Tick;
@@ -250,10 +268,31 @@ internal sealed class RealtimeMatchTimeline
                 _archives.WriteMetadata(_metadata);
             }
 
-            _archives.Append(frame);
+            AppendArchiveFrame(frame);
 
             return true;
         }
+    }
+
+    private void AppendArchiveFrame(RealtimeTickFrame frame)
+    {
+        if (_retainFrames) { _archives.Append(frame); return; }
+        if (ValidPitchHalf(frame.HalfPitchWidth).HasValue && ValidPitchHalf(frame.HalfPitchLength).HasValue)
+        {
+            _archiveHalfWidth = frame.HalfPitchWidth;
+            _archiveHalfLength = frame.HalfPitchLength;
+        }
+        if (_archiveHalfWidth <= 0 || _archiveHalfLength <= 0)
+        {
+            // Same leading-pitch backfill as live capture, with an explicit bound.
+            if (_pendingPitchFrames.Count >= 2049) throw new InvalidDataException("Background pitch dimensions unavailable for 2049 frames.");
+            _pendingPitchFrames.Add(frame);
+            return;
+        }
+        foreach (var pending in _pendingPitchFrames)
+            _archives.Append(pending with { HalfPitchWidth = _archiveHalfWidth, HalfPitchLength = _archiveHalfLength });
+        _pendingPitchFrames.Clear();
+        _archives.Append(frame with { HalfPitchWidth = _archiveHalfWidth, HalfPitchLength = _archiveHalfLength });
     }
 
     public void SetMetadata(
@@ -300,6 +339,8 @@ internal sealed class RealtimeMatchTimeline
         {
             if (_status == "live" && sourceMatchAddress == _sourceMatchAddress)
             {
+                if (!_retainFrames && _pendingPitchFrames.Count != 0)
+                    throw new InvalidDataException("Cannot finalize background archive without pitch dimensions.");
                 // Include any completed lookups before sealing the archive.
                 RefreshAssetPaths();
                 _status = "ended";
@@ -440,6 +481,8 @@ internal sealed class RealtimeMatchTimeline
     private void ResetLocked()
     {
         _chunks.Clear();
+        _pendingPitchFrames.Clear();
+        _archiveHalfWidth = _archiveHalfLength = 0;
         _appendTicks = _appendCalls = _appendMaxTicks = 0;
         _lastChunkCount = 0;
         _frameCount = 0;
@@ -604,6 +647,7 @@ internal sealed class RealtimeMatchTimeline
 
     private RealtimeMatchMetadata AddAssetPaths(RealtimeMatchMetadata metadata)
     {
+        if (!_retainFrames) return metadata;
         var players = metadata.Players.Select(player => player with
         {
             PortraitPath = ResolveAssetPath("person", player.Uid, "portrait") ?? player.PortraitPath

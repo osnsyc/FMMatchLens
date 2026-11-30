@@ -1,4 +1,5 @@
 using BepInEx.Configuration;
+using FMMatchLens.Plugin.Memory;
 
 namespace FMMatchLens.Plugin.Services;
 
@@ -6,11 +7,15 @@ internal sealed class PluginOptions
 {
     public PluginOptions(ConfigFile config)
     {
+        CaptureNonFirstTeams = config.Bind("Capture", "CaptureNonFirstTeams", false,
+            "Restart required. Additionally archive native mode 0 non-first-team matches, including your reserves/youth. Independent of CaptureNonLiveMatches. Live paired capture always remains enabled.");
+        CaptureNonLiveMatches = config.Bind("Capture", "CaptureNonLiveMatches", false,
+            "Restart required. Additionally archive native mode 0 first-team matches outside live paired capture: holiday, quick skips and upcoming opponents. Non-first-team mode 0 matches use CaptureNonFirstTeams.");
         LogMode = config.Bind(
             "Logging",
             "Mode",
             "release",
-            "Log output mode: release writes only key lifecycle data and warnings/errors; debug also writes detailed diagnostics.");
+            "Log output mode: release writes startup/archive notices, memory threshold notifications and warnings/errors; debug additionally writes instance and frame diagnostics. Background capture performance is stored in capture.json.");
 
         ArchiveCompression = config.Bind(
             "Archive",
@@ -38,6 +43,9 @@ internal sealed class PluginOptions
     }
 
     public ConfigEntry<string> LogMode { get; }
+    public ConfigEntry<bool> CaptureNonFirstTeams { get; }
+    public ConfigEntry<bool> CaptureNonLiveMatches { get; }
+    public MatchCaptureOptions GetCaptureOptions() => new(CaptureNonFirstTeams.Value, CaptureNonLiveMatches.Value);
 
     public ConfigEntry<string> ArchiveCompression { get; }
 
