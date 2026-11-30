@@ -2,7 +2,7 @@
   <PropertyGroup>
     <!-- Repository-wide metadata: update values here instead of hard-coding them in source files. -->
     <ProductName>FMMatchLens</ProductName>
-    <ProjectVersion>0.8.0</ProjectVersion>
+    <ProjectVersion>0.9.0-exp.fullcap.1</ProjectVersion>
     <PluginId>com.fmmatchlens.plugin</PluginId>
     <GameName>Football Manager</GameName>
     <GameVersion>27.0</GameVersion>
@@ -23,9 +23,10 @@
     <BepInExBuildSha256>2A7CBF74D26ABE4765C3E662DB1721B923BAC39849EBFEF2CA5DC7DE7E2D9B7F</BepInExBuildSha256>
 
     <Version>$(ProjectVersion)</Version>
-    <VersionPrefix>$(ProjectVersion)</VersionPrefix>
-    <AssemblyVersion>$(ProjectVersion).0</AssemblyVersion>
-    <FileVersion>$(ProjectVersion).0</FileVersion>
+    <!-- CLR assembly/file versions must remain numeric for prerelease builds. -->
+    <VersionPrefix>$([System.Text.RegularExpressions.Regex]::Replace('$(ProjectVersion)', '-.*$', ''))</VersionPrefix>
+    <AssemblyVersion>$(VersionPrefix).0</AssemblyVersion>
+    <FileVersion>$(VersionPrefix).0</FileVersion>
     <InformationalVersion>$(ProjectVersion)</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Product>$(ProductName)</Product>

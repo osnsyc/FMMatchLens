@@ -203,6 +203,11 @@ Football Manager 2026/
 请先关闭游戏，再使用记事本或其他纯文本编辑器修改该文件。仓库同时提供了可直接参考的 [完整配置示例](config/com.fmmatchlens.plugin.cfg.example)：
 
 ```ini
+[Capture]
+CaptureNonFirstTeams = false
+CaptureNonLiveMatches = false
+CaptureDetailedMatches = false
+
 [Logging]
 Mode = release
 
@@ -215,7 +220,10 @@ QueueCapacity = 8
 
 | 配置项 | 默认值 | 说明 |
 | --- | --- | --- |
-| `Logging.Mode` | `release` | `release` 仅输出关键状态、警告和错误；`debug` 额外输出 Hook 与帧诊断信息。 |
+| `Capture.CaptureNonFirstTeams` | `false` | 额外采集 mode 0 非一线队比赛，包括青年队和预备队。 |
+| `Capture.CaptureNonLiveMatches` | `false` | 额外采集实时直播配对以外的 mode 0 一线队比赛。 |
+| `Capture.CaptureDetailedMatches` | `false` | 独立采集全细节模拟的 mode 1 比赛。 |
+| `Logging.Mode` | `release` | `release` 输出关键状态、内存阈值通知、警告和错误；`debug` 额外输出 Hook 与帧诊断信息。 |
 | `Archive.Compression` | `Fast` | `Fast` 使用独立的 zlib 封装 Deflate 块；`None` 禁用数据块压缩。 |
 | `Archive.ChunkTicks` | `2400` | 单个可独立恢复数据块的最大 Tick 数。按默认每秒约 4 个 Tick 计算，约对应比赛内 10 分钟。达到此数量或达到 `MaxChunkLatencyMs` 时，哪个条件先满足就先提交。 |
 | `Archive.MaxChunkLatencyMs` | `60000` | 未达到 Tick 上限时，提交部分数据块的最大等待时间（毫秒）。默认 60 秒主要用于应对暂停或 Tick 产生异常缓慢的情况；正常比赛中通常会先达到 `ChunkTicks`。 |
