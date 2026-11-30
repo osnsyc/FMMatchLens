@@ -187,7 +187,11 @@ internal static class ArchiveReader
                     totalFrames, firstTick, lastTick, homeName, awayName, metadata?.MatchDate ?? fileMatchDate, homeGoals, awayGoals,
                     metadata?.Home.Manager?.IsHumanControlled, metadata?.Away.Manager?.IsHumanControlled, playerResult, info.Length,
                     metadata?.Competition?.Uid, metadata?.Competition?.Name, metadata?.Competition?.LogoPath,
-                    metadata?.Competition?.PrimaryColour, metadata?.Competition?.SecondaryColour, metadata?.Competition?.TertiaryColour),
+                    metadata?.Competition?.PrimaryColour, metadata?.Competition?.SecondaryColour, metadata?.Competition?.TertiaryColour)
+                {
+                    HomeClubUid = metadata?.Home.ClubUid ?? metadata?.Home.Uid,
+                    AwayClubUid = metadata?.Away.ClubUid ?? metadata?.Away.Uid
+                },
                 metadata,
                 metadataTimeline.ToArray(),
                 frames);

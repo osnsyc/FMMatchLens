@@ -5,6 +5,10 @@ This file records the project's important changes. Version numbers follow [Seman
 
 ## [Unreleased]
 
+### Added
+
+- Detailed match archive library with competition, season and date filters, search, sorting, local favorites, recently viewed matches, and previews from archived match data. Switch between the library and the existing compact picker with the title-bar Details / Compact buttons; the view preference is remembered.
+
 ## [0.9.0-exp.fullcap.1]
 
 Experimental Windows x64 build for background match capture and performance testing.

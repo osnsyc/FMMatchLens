@@ -1061,3 +1061,45 @@
     }
   }
 }
+
+/* Shared day-picker theme adapter. */
+.calendar.rdp-root {
+  --rdp-accent-color: var(--primary);
+  --rdp-accent-background-color: var(--accent);
+  --rdp-day-width: 34px;
+  --rdp-day-height: 34px;
+  --rdp-day_button-width: 32px;
+  --rdp-day_button-height: 32px;
+  --rdp-day_button-border-radius: var(--radius-control, 4px);
+  --rdp-range_middle-background-color: var(--accent);
+  --rdp-range_middle-color: var(--accent-foreground);
+  --rdp-range_start-color: var(--primary-foreground);
+  --rdp-range_end-color: var(--primary-foreground);
+  --rdp-today-color: var(--primary);
+  --rdp-selected-border: 2px solid var(--primary);
+  --rdp-nav_button-disabled-opacity: var(--disabled-opacity, 0.5);
+  --rdp-range_start-date-background-color: var(--primary);
+  --rdp-range_end-date-background-color: var(--primary);
+  font-size: 12px;
+  color: var(--foreground);
+}
+.calendar .rdp-month_caption {
+  font-size: 13px;
+  font-weight: 600;
+}
+.calendar .rdp-selected {
+  font-size: 12px;
+}
+.calendar .rdp-chevron {
+  fill: none;
+  color: var(--foreground);
+}
+.calendar .rdp-day_button:hover {
+  background: var(--accent);
+}
+@media (max-width: 650px) {
+  .calendar .rdp-months {
+    max-height: 55dvh;
+    overflow: auto;
+  }
+}

@@ -10,6 +10,8 @@ export type ArchiveSummary = {
   lastTick: number
   homeName?: string
   awayName?: string
+  homeClubUid?: number
+  awayClubUid?: number
   matchDate?: string
   homeGoals: number
   awayGoals: number
