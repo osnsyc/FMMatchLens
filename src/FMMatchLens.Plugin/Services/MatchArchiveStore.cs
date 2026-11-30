@@ -1,5 +1,6 @@
 using FMMatchLens.Plugin.Diagnostics;
 using FMMatchLens.Plugin.Domain;
+using System.Diagnostics;
 
 namespace FMMatchLens.Plugin.Services;
 
@@ -7,7 +8,7 @@ namespace FMMatchLens.Plugin.Services;
 /// Owns the single supported append-only archive writer and reader.
 /// Complete chunks remain readable after an abnormal shutdown.
 /// </summary>
-internal sealed class MatchArchiveStore : IDisposable
+internal sealed partial class MatchArchiveStore : IDisposable
 {
     private readonly object _gate = new();
     private readonly string _directory;
@@ -21,6 +22,11 @@ internal sealed class MatchArchiveStore : IDisposable
     private string? _currentMatchDate;
     private int _currentHomeGoals;
     private int _currentAwayGoals;
+    private uint? _currentCompetitionUid;
+    private string? _currentCompetitionName;
+    private int _firstTick = -1, _lastTick = -1;
+    private long _missingTicks;
+    private bool _retainArchiveNotice = true;
 
     public MatchArchiveStore(string directory, ArchiveWriteOptions? options = null)
     {
@@ -33,8 +39,9 @@ internal sealed class MatchArchiveStore : IDisposable
     public string DirectoryPath => _directory;
     internal string? LastCompletedPath { get; private set; }
     internal ArchivePerformanceSnapshot? LastArchivePerformance { get; private set; }
-    private bool _retainArchiveNotice = true;
+
     internal MatchArchiveStore CreateBackgroundMatchStore() => new(_directory, _options) { _retainArchiveNotice = false };
+
     internal void DiscardCurrent()
     {
         lock (_gate)
@@ -50,12 +57,13 @@ internal sealed class MatchArchiveStore : IDisposable
     {
         lock (_gate)
         {
-            CloseWriterLocked();
+            CloseIncompleteLocked();
             LastCompletedPath = null;
             LastArchivePerformance = null;
             try
             {
                 var path = GetAvailablePath(GetPath(matchId));
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
                 _archiveWriter = new ArchiveWriter(path, matchId, startedUnixMilliseconds, _options);
                 _currentMatchId = matchId;
                 _currentPath = path;
@@ -64,6 +72,9 @@ internal sealed class MatchArchiveStore : IDisposable
                 _currentMatchDate = null;
                 _currentHomeGoals = 0;
                 _currentAwayGoals = 0;
+                _currentCompetitionUid = null;
+                _currentCompetitionName = null;
+                _firstTick = _lastTick = -1; _missingTicks = 0;
                 ArchiveDiagnostics.Debug($"GAME_MATCH archive opened: {path}.");
             }
             catch (Exception ex)
@@ -80,6 +91,9 @@ internal sealed class MatchArchiveStore : IDisposable
         {
             if (_archiveWriter is null || frame.MatchId != _currentMatchId) return;
             _archiveWriter.Append(frame);
+            if (_firstTick < 0) { _firstTick = frame.Tick; _missingTicks += Math.Max(0, frame.Tick - 1); }
+            else if (frame.Tick > _lastTick + 1) _missingTicks += (long)frame.Tick - _lastTick - 1;
+            _lastTick = Math.Max(_lastTick, frame.Tick);
             _currentHomeGoals = frame.Home.Goals;
             _currentAwayGoals = frame.Away.Goals;
         }
@@ -96,6 +110,8 @@ internal sealed class MatchArchiveStore : IDisposable
                 _currentAwayName = metadata.Away.Name;
             if (!string.IsNullOrWhiteSpace(metadata.MatchDate))
                 _currentMatchDate = metadata.MatchDate;
+            _currentCompetitionUid = metadata.Competition?.Uid ?? _currentCompetitionUid;
+            _currentCompetitionName = metadata.Competition?.Name ?? _currentCompetitionName;
             _archiveWriter.WriteMetadata(metadata);
         }
     }
@@ -105,12 +121,16 @@ internal sealed class MatchArchiveStore : IDisposable
         lock (_gate)
         {
             if (_archiveWriter is null || matchId != _currentMatchId) return;
+            var finalizeStarted = Stopwatch.GetTimestamp();
             var path = _currentPath ?? GetPath(matchId);
             var homeName = _currentHomeName;
             var awayName = _currentAwayName;
             var matchDate = _currentMatchDate;
             var homeGoals = _currentHomeGoals;
             var awayGoals = _currentAwayGoals;
+            var competitionUid = _currentCompetitionUid;
+            var competitionName = _currentCompetitionName;
+            var firstTick = _firstTick; var lastTick = _lastTick; var missingTicks = _missingTicks;
             var finalized = false;
             try
             {
@@ -127,9 +147,14 @@ internal sealed class MatchArchiveStore : IDisposable
             }
 
             if (!finalized) return;
-            path = TrySetFinalFileName(path, matchId, matchDate, homeName, awayName, homeGoals, awayGoals);
+            path = TrySetFinalFileName(path, matchId, matchDate, homeName, awayName, homeGoals, awayGoals, competitionUid, competitionName);
+            var finalizeMs = (Stopwatch.GetTimestamp() - finalizeStarted) * 1000d / Stopwatch.Frequency;
+            WriteCaptureStatus(path, firstTick >= 0 && firstTick <= 1 && missingTicks == 0, true,
+                firstTick, lastTick, missingTicks, competitionUid, competitionName, finalizeMs);
             LastCompletedPath = path;
-            if (_retainArchiveNotice) ArchiveDiagnostics.Info($"GAME_MATCH archive finalized and closed: {path}.");
+            // Detailed capture paths log once at their owner. The live store has
+            // no such owner, so retain its single archive-path notification.
+            if (_retainArchiveNotice) ArchiveDiagnostics.Info($"GAME_MATCH archive saved: path={path}.");
         }
     }
 
@@ -137,7 +162,7 @@ internal sealed class MatchArchiveStore : IDisposable
     {
         lock (_gate)
         {
-            if (matchId == _currentMatchId) CloseWriterLocked();
+            if (matchId == _currentMatchId) CloseIncompleteLocked();
         }
     }
 
@@ -147,21 +172,26 @@ internal sealed class MatchArchiveStore : IDisposable
         {
             var result = new List<MatchArchiveSummary>();
             var existingPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var path in Directory.EnumerateFiles(_directory, "*.fmlens", SearchOption.TopDirectoryOnly))
+            foreach (var path in EnumerateArchivePaths())
             {
-                if (Path.GetFileName(path).StartsWith("pending-background-", StringComparison.Ordinal)) continue;
                 existingPaths.Add(path);
-                var info = new FileInfo(path);
-                if (_summaryCache.TryGetValue(path, out var cached) &&
-                    cached.Length == info.Length &&
-                    cached.LastWriteTimeUtc == info.LastWriteTimeUtc)
+                try
                 {
-                    result.Add(cached.Summary);
-                    continue;
+                    var info = new FileInfo(path);
+                    if (_summaryCache.TryGetValue(path, out var cached) &&
+                        cached.Length == info.Length &&
+                        cached.LastWriteTimeUtc == info.LastWriteTimeUtc)
+                    {
+                        result.Add(cached.Summary);
+                        continue;
+                    }
+                    if (!ArchiveReader.TryScan(path, 0, null, 1, 0, materialize: false, out var scan)) continue;
+                    var summary = WithLocation(scan.Summary, path);
+                    result.Add(summary);
+                    _summaryCache[path] = new CachedArchiveSummary(info.Length, info.LastWriteTimeUtc, summary);
                 }
-                if (!ArchiveReader.TryScan(path, 0, null, 1, 0, materialize: false, out var scan)) continue;
-                result.Add(scan.Summary);
-                _summaryCache[path] = new CachedArchiveSummary(info.Length, info.LastWriteTimeUtc, scan.Summary);
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                { ArchiveDiagnostics.Warning($"Unable to list archive {path}: {ex.Message}"); }
             }
             foreach (var stalePath in _summaryCache.Keys.Where(path => !existingPaths.Contains(path)).ToArray())
                 _summaryCache.Remove(stalePath);
@@ -182,9 +212,10 @@ internal sealed class MatchArchiveStore : IDisposable
         {
             stride = Math.Clamp(stride, 1, 1_000);
             limit = Math.Clamp(limit, 1, 10_000);
-            if (!ArchiveReader.TryScan(FindPath(matchId), fromTick, toTick, stride, limit, materialize: true, out var scan))
+            var path = FindPath(matchId);
+            if (!ArchiveReader.TryScan(path, fromTick, toTick, stride, limit, materialize: true, out var scan))
                 return false;
-            slice = new ArchivedFrameSlice(scan.Summary, scan.Metadata, scan.MetadataTimeline, scan.Frames);
+            slice = new ArchivedFrameSlice(WithLocation(scan.Summary, path), scan.Metadata, scan.MetadataTimeline, scan.Frames);
             return true;
         }
     }
@@ -193,22 +224,18 @@ internal sealed class MatchArchiveStore : IDisposable
     {
         lock (_gate)
         {
-            CloseWriterLocked();
+            CloseIncompleteLocked();
         }
     }
 
-    private string GetPath(string matchId) => Path.Combine(_directory, $"{matchId}.fmlens");
+    private string GetPath(string matchId) => Path.Combine(_directory, ".pending", $"{matchId}.fmlens");
 
     private string FindPath(string matchId)
     {
-        var original = GetPath(matchId);
-        if (File.Exists(original)) return original;
-        var legacy = Directory.EnumerateFiles(_directory, $"{matchId}-*.fmlens", SearchOption.TopDirectoryOnly)
-            .OrderByDescending(File.GetLastWriteTimeUtc)
-            .FirstOrDefault();
-        if (legacy is not null) return legacy;
+        foreach (var cached in _summaryCache)
+            if (cached.Value.Summary.MatchId == matchId && File.Exists(cached.Key)) return cached.Key;
 
-        foreach (var path in Directory.EnumerateFiles(_directory, "*.fmlens", SearchOption.TopDirectoryOnly)
+        foreach (var path in EnumerateArchivePaths()
                      .OrderByDescending(File.GetLastWriteTimeUtc))
         {
             try
@@ -222,7 +249,7 @@ internal sealed class MatchArchiveStore : IDisposable
             }
         }
 
-        return original;
+        return GetPath(matchId);
     }
 
     private string TrySetFinalFileName(
@@ -232,18 +259,26 @@ internal sealed class MatchArchiveStore : IDisposable
         string? homeName,
         string? awayName,
         int homeGoals,
-        int awayGoals)
+        int awayGoals,
+        uint? competitionUid,
+        string? competitionName)
     {
-        if (string.IsNullOrWhiteSpace(homeName) || string.IsNullOrWhiteSpace(awayName)) return path;
         try
         {
-            var fileName = string.IsNullOrWhiteSpace(matchDate)
+            var fileName = string.IsNullOrWhiteSpace(homeName) || string.IsNullOrWhiteSpace(awayName)
+                ? $"{matchId}.fmlens"
+                : string.IsNullOrWhiteSpace(matchDate)
                 ? $"{matchId}-{SafeFileNamePart(homeName)}-vs-{SafeFileNamePart(awayName)}.fmlens"
                 : $"{SafeFileNamePart(matchDate)}-{SafeFileNamePart(homeName)}-vs-{SafeFileNamePart(awayName)}-{homeGoals}-{awayGoals}.fmlens";
-            var renamedPath = Path.Combine(_directory, fileName);
+            var folder = Path.Combine(_directory, CompetitionArchiveNames.GetFolder(competitionUid, competitionName));
+            Directory.CreateDirectory(folder);
+            var renamedPath = Path.Combine(folder, fileName);
             if (string.Equals(path, renamedPath, StringComparison.OrdinalIgnoreCase)) return path;
-            renamedPath = GetAvailablePath(renamedPath);
-            File.Move(path, renamedPath);
+            lock (ArchiveMoveGate)
+            {
+                renamedPath = GetAvailablePath(renamedPath);
+                File.Move(path, renamedPath);
+            }
             return renamedPath;
         }
         catch (Exception ex)
@@ -265,7 +300,7 @@ internal sealed class MatchArchiveStore : IDisposable
 
     private static string GetAvailablePath(string path)
     {
-        if (!File.Exists(path)) return path;
+        if (!File.Exists(path) && !File.Exists(path + ".capture.json")) return path;
 
         var directory = Path.GetDirectoryName(path) ?? string.Empty;
         var stem = Path.GetFileNameWithoutExtension(path);
@@ -273,7 +308,7 @@ internal sealed class MatchArchiveStore : IDisposable
         for (var suffix = 1; ; suffix++)
         {
             var candidate = Path.Combine(directory, $"{stem}_{suffix}{extension}");
-            if (!File.Exists(candidate)) return candidate;
+            if (!File.Exists(candidate) && !File.Exists(candidate + ".capture.json")) return candidate;
         }
     }
 
@@ -282,8 +317,11 @@ internal sealed class MatchArchiveStore : IDisposable
 
     private void CloseWriterLocked()
     {
-        _archiveWriter?.Dispose();
-        if (_archiveWriter is not null) LastArchivePerformance = _archiveWriter.GetPerformance();
+        if (_archiveWriter is { } writer)
+        {
+            writer.Dispose();
+            LastArchivePerformance = writer.GetPerformance();
+        }
         _archiveWriter = null;
         _currentMatchId = null;
         _currentPath = null;
@@ -292,6 +330,8 @@ internal sealed class MatchArchiveStore : IDisposable
         _currentMatchDate = null;
         _currentHomeGoals = 0;
         _currentAwayGoals = 0;
+        _currentCompetitionUid = null;
+        _currentCompetitionName = null;
     }
 }
 
@@ -318,7 +358,11 @@ internal sealed record MatchArchiveSummary(
     string? CompetitionLogoPath,
     uint? CompetitionPrimaryColour,
     uint? CompetitionSecondaryColour,
-    uint? CompetitionTertiaryColour);
+    uint? CompetitionTertiaryColour)
+{
+    public string? RelativePath { get; init; }
+    public string? CompetitionFolder { get; init; }
+}
 
 internal enum ArchivePlayerResult
 {

@@ -347,7 +347,7 @@ internal sealed class RealtimeMatchTimeline
                 if (_matchId is not null)
                 {
                     _archives.Complete(_matchId);
-                    PluginLogger.Debug($"Live timeline append performance: {System.Text.Json.JsonSerializer.Serialize(AppendPerformance)}.");
+                    _archives.SaveLiveTimelinePerformance(AppendPerformance);
                 }
             }
         }

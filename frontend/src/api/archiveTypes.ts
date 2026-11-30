@@ -1,6 +1,8 @@
 export type ArchiveSummary = {
   matchId: string
   fileName?: string
+  relativePath?: string
+  competitionFolder?: string
   startedUnixMilliseconds: number
   ended: boolean
   frameCount: number
