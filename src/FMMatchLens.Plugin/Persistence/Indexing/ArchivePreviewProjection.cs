@@ -5,7 +5,7 @@ internal static class ArchivePreviewProjection
 {
     // h/a: xG, possession, shots, on-target, chances, passes, completions, corners, fouls,
     // progressive passes, final-third passes, crosses, completed crosses.
-    // p: UID, isHome (0/1), rating. No names or resource paths are persisted.
+    // p: UID, isHome (0/1), rating. s: stage, round, leg (nullable strings).
     internal static object Create(ArchiveScanResult scan)
     {
         var frame = scan.Frames.LastOrDefault();
@@ -15,6 +15,7 @@ internal static class ArchivePreviewProjection
         var player = frame?.Players.Where(p => pom.Any(m => m.PlayerId == p.PlayerId)).Take(1).ToArray()
             ?? Array.Empty<PlayerTickData>();
         return new {
+            s = new[] { metadata?.StageName, metadata?.RoundName, metadata?.LegName },
             h = frame is null ? null : Statistics(frame.Home),
             a = frame is null ? null : Statistics(frame.Away),
             p = pom.Length == 0 || player.Length == 0 ? null : new double[]

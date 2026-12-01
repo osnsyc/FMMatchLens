@@ -302,7 +302,10 @@ internal sealed class RealtimeMatchTimeline
         RealtimeTeamMetadata away,
         IReadOnlyList<RealtimePlayerMetadata> players,
         string? matchDate,
-        RealtimeCompetitionMetadata? competition)
+        RealtimeCompetitionMetadata? competition,
+        string? stageName = null,
+        string? roundName = null,
+        string? legName = null)
     {
         lock (_gate)
         {
@@ -322,7 +325,7 @@ internal sealed class RealtimeMatchTimeline
                 matchDate,
                 ValidPitchHalf(_current?.HalfPitchWidth),
                 ValidPitchHalf(_current?.HalfPitchLength),
-                competition));
+                competition, StageName: stageName, RoundName: roundName, LegName: legName));
             var candidate = _metadata is null ? incoming : MergeMetadata(_metadata, incoming);
             if (_metadata is not null && MetadataContentEquals(_metadata, candidate))
             {
@@ -552,7 +555,10 @@ internal sealed class RealtimeMatchTimeline
             incoming.HalfPitchWidth ?? current.HalfPitchWidth,
             incoming.HalfPitchLength ?? current.HalfPitchLength,
             MergeCompetitionMetadata(current.Competition, incoming.Competition),
-            current.PomUid);
+            current.PomUid,
+            incoming.StageName ?? current.StageName,
+            incoming.RoundName ?? current.RoundName,
+            incoming.LegName ?? current.LegName);
     }
 
     private static RealtimeCompetitionMetadata? MergeCompetitionMetadata(
@@ -727,6 +733,9 @@ internal sealed class RealtimeMatchTimeline
     private static bool MetadataContentEquals(RealtimeMatchMetadata left, RealtimeMatchMetadata right)
     {
         if (left.MatchDate != right.MatchDate ||
+            left.StageName != right.StageName ||
+            left.RoundName != right.RoundName ||
+            left.LegName != right.LegName ||
             left.HalfPitchWidth != right.HalfPitchWidth ||
             left.HalfPitchLength != right.HalfPitchLength ||
             left.Competition != right.Competition ||

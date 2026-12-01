@@ -444,6 +444,15 @@ export function MatchLibraryDialog({
       ),
     },
     {
+      id: "stage",
+      header: () => t("matchLibrary.stage"),
+      cell: ({ row: { original: m } }) => (
+        <span className="block truncate text-[11px] whitespace-nowrap">
+          {[m.stageName, m.roundName, m.legName].filter(Boolean).join(" ") || "—"}
+        </span>
+      ),
+    },
+    {
       id: "match",
       header: () => (
         <div className="flex justify-start">
@@ -902,11 +911,12 @@ export function MatchLibraryDialog({
               className="relative min-h-0 flex-1 [scrollbar-width:thin] [scrollbar-color:var(--border)_transparent] overflow-auto px-2"
               aria-busy={busy}
             >
-              <Table className="min-w-[760px] table-fixed">
+              <Table className="min-w-[900px] table-fixed">
                 <colgroup>
                   <col className="w-14" />
                   <col className="w-24" />
-                  <col className="w-56" />
+                  <col className="w-[180px]" />
+                  <col className="w-32" />
                   <col />
                   <col className="w-10" />
                 </colgroup>

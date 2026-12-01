@@ -189,6 +189,7 @@ internal static class ArchiveReader
                     metadata?.Competition?.Uid, metadata?.Competition?.Name, metadata?.Competition?.LogoPath,
                     metadata?.Competition?.PrimaryColour, metadata?.Competition?.SecondaryColour, metadata?.Competition?.TertiaryColour)
                 {
+                    StageName = metadata?.StageName, RoundName = metadata?.RoundName, LegName = metadata?.LegName,
                     HomeClubUid = metadata?.Home.ClubUid ?? metadata?.Home.Uid,
                     AwayClubUid = metadata?.Away.ClubUid ?? metadata?.Away.Uid
                 },

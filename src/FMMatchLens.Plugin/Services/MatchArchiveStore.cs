@@ -384,6 +384,9 @@ internal sealed record MatchArchiveSummary(
     uint? CompetitionSecondaryColour,
     uint? CompetitionTertiaryColour)
 {
+    public string? StageName { get; init; }
+    public string? RoundName { get; init; }
+    public string? LegName { get; init; }
     public string? RelativePath { get; init; }
     public string? CompetitionFolder { get; init; }
     public uint? HomeClubUid { get; init; }

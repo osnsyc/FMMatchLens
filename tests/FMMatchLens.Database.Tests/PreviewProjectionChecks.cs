@@ -27,8 +27,8 @@ internal static class PreviewProjectionChecks
             json.GetProperty("p")[0].GetInt32() != 42 ||
             json.GetProperty("p")[1].GetInt32() != 1 ||
             json.GetProperty("p")[2].GetSingle() != 8.2f ||
-            json.EnumerateObject().Count() != 3 || json.GetRawText().Length > 250)
-            throw new Exception("Compact JSON contains only statistical vectors and explicit POM UID, side and rating.");
+            json.EnumerateObject().Count() != 4 || json.GetProperty("s").GetArrayLength() != 3 || json.GetRawText().Length > 250)
+            throw new Exception("Compact JSON contains fixture names, statistical vectors and explicit POM UID, side and rating.");
         var noWinner = scan with { Metadata = metadata with { PomUid = 0 } };
         var missing = JsonSerializer.SerializeToElement(ArchivePreviewProjection.Create(noWinner), DatabaseJson.Options);
         if (missing.GetProperty("p").ValueKind != JsonValueKind.Null)

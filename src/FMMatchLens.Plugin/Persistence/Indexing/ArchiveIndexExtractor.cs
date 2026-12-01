@@ -13,7 +13,7 @@ internal sealed class ArchiveIndexExtractor
             throw new InvalidDataException("Unable to read archive summary.");
         var summary = scan.Summary with { RelativePath = relative,
             CompetitionFolder = Path.GetDirectoryName(relative)?.Replace('\\', '/') };
-        string? preview = null;
+        var preview = JsonSerializer.Serialize(ArchivePreviewProjection.Create(scan), DatabaseJson.Options);
         if (summary.LastTick >= 0 && ArchiveReader.TryScan(path, summary.LastTick, null, 1, 1, true, out var last))
             preview = JsonSerializer.Serialize(ArchivePreviewProjection.Create(last), DatabaseJson.Options);
         var date = summary.MatchDate?.Length >= 10 ? summary.MatchDate[..10] : null;

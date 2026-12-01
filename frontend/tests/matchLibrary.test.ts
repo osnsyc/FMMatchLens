@@ -257,6 +257,7 @@ describe("archive library integration", () => {
                 a: [0.5, 40, 5, 1, 0, 80, 60, 1, 2, 15, 9, 6, 2],
                 p: [42, 1, 8.2],
                 n: "Winner",
+                s: ["Champions Path", "First Round", "First Leg"],
               }
             : { items: [], competitions: [], seasons: [], saves: [] },
     }))
@@ -268,6 +269,9 @@ describe("archive library integration", () => {
     )
     expect(preview).toMatchObject({
       homeLogo: "assets/club/11",
+      stageName: "Champions Path",
+      roundName: "First Round",
+      legName: "First Leg",
       homeXg: 1.5,
       homePossession: 60,
       homePreviewStats: {

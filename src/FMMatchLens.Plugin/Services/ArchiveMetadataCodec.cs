@@ -24,11 +24,13 @@ internal static class ArchiveMetadataCodec
     private const byte PitchDimensionsExtensionFlag = 1 << 2;
     private const byte CompetitionExtensionFlag = 1 << 3;
     private const byte PomExtensionFlag = 1 << 4;
-    private const byte AllMetadataExtensionFlags = MatchDateExtensionFlag | TeamManagersExtensionFlag | PitchDimensionsExtensionFlag | CompetitionExtensionFlag | PomExtensionFlag;
+    private const byte FixtureNamesExtensionFlag = 1 << 5;
+    private const byte AllMetadataExtensionFlags = MatchDateExtensionFlag | TeamManagersExtensionFlag | PitchDimensionsExtensionFlag | CompetitionExtensionFlag | PomExtensionFlag | FixtureNamesExtensionFlag;
     private const byte PitchDimensionsDeltaFlag = 1 << 0;
     private const byte CompetitionDeltaFlag = 1 << 1;
     private const byte PomDeltaFlag = 1 << 2;
-    private const byte AllMetadataDeltaExtensionFlags = PitchDimensionsDeltaFlag | CompetitionDeltaFlag | PomDeltaFlag;
+    private const byte MatchContextDeltaFlag = 1 << 3;
+    private const byte AllMetadataDeltaExtensionFlags = PitchDimensionsDeltaFlag | CompetitionDeltaFlag | PomDeltaFlag | MatchContextDeltaFlag;
 
     private readonly record struct PlayerDelta(
         RealtimePlayerMetadata Player,
@@ -79,7 +81,9 @@ internal static class ArchiveMetadataCodec
             (metadata.Home.Manager.HasValue || metadata.Away.Manager.HasValue ? TeamManagersExtensionFlag : 0) |
             (structureMinor >= 5 && HasPitchDimensions(metadata) ? PitchDimensionsExtensionFlag : 0) |
             (structureMinor >= 6 && metadata.Competition.HasValue ? CompetitionExtensionFlag : 0) |
-            (structureMinor >= 11 ? PomExtensionFlag : 0));
+            (structureMinor >= 11 ? PomExtensionFlag : 0) |
+            (structureMinor >= 13 && (metadata.StageName is not null || metadata.RoundName is not null || metadata.LegName is not null)
+                ? FixtureNamesExtensionFlag : 0));
         if (extensionFlags != 0)
         {
             writer.Write(extensionFlags);
@@ -97,6 +101,7 @@ internal static class ArchiveMetadataCodec
             if ((extensionFlags & CompetitionExtensionFlag) != 0)
                 WriteCompetition(writer, metadata.Competition!.Value, ids);
             if ((extensionFlags & PomExtensionFlag) != 0) writer.Write(metadata.PomUid);
+            if ((extensionFlags & FixtureNamesExtensionFlag) != 0) WriteFixtureNames(writer, metadata);
         }
         return stream.ToArray();
     }
@@ -125,6 +130,9 @@ internal static class ArchiveMetadataCodec
                 throw new ArchiveFormatException("duplicate_player_uid", "Metadata contains a duplicate player UID.");
         }
         string? matchDate = null;
+        string? stageName = null;
+        string? roundName = null;
+        string? legName = null;
         float? halfPitchWidth = null;
         float? halfPitchLength = null;
         RealtimeCompetitionMetadata? competition = null;
@@ -132,10 +140,12 @@ internal static class ArchiveMetadataCodec
         if (stream.Position < stream.Length)
         {
             var extensionFlags = reader.ReadByte();
-            var allowedExtensionFlags = structureMinor >= 11
+            var allowedExtensionFlags = structureMinor >= 13
                 ? AllMetadataExtensionFlags
+                : structureMinor >= 11
+                    ? AllMetadataExtensionFlags & ~FixtureNamesExtensionFlag
                 : structureMinor >= 6
-                    ? AllMetadataExtensionFlags & ~PomExtensionFlag
+                    ? AllMetadataExtensionFlags & ~(PomExtensionFlag | FixtureNamesExtensionFlag)
                 : structureMinor >= 5
                     ? MatchDateExtensionFlag | TeamManagersExtensionFlag | PitchDimensionsExtensionFlag
                 : MatchDateExtensionFlag | TeamManagersExtensionFlag;
@@ -156,11 +166,13 @@ internal static class ArchiveMetadataCodec
             if ((extensionFlags & CompetitionExtensionFlag) != 0)
                 competition = ReadCompetition(reader, strings);
             if ((extensionFlags & PomExtensionFlag) != 0) pomUid = reader.ReadUInt32();
+            if ((extensionFlags & FixtureNamesExtensionFlag) != 0)
+                (stageName, roundName, legName) = ReadFixtureNames(reader);
         }
         if (stream.Position != stream.Length) throw new ArchiveFormatException("trailing_data", "Metadata record contains trailing bytes.");
         return (revision, new RealtimeMatchMetadata(
             matchId, startedUnixMilliseconds, capturedTick, home, away, players,
-            matchDate, halfPitchWidth, halfPitchLength, competition, pomUid));
+            matchDate, halfPitchWidth, halfPitchLength, competition, pomUid, stageName, roundName, legName));
     }
 
     public static bool TryEncodeDelta(
@@ -208,7 +220,13 @@ internal static class ArchiveMetadataCodec
         var effectiveCompetition = incoming.Competition ?? previous.Competition;
         var competitionChanged = previous.Competition != effectiveCompetition;
         var pomChanged = previous.PomUid != incoming.PomUid;
-        if (!homeChanged && !awayChanged && deltas.Count == 0 && !pitchDimensionsChanged && !competitionChanged && !pomChanged)
+        var matchDate = incoming.MatchDate ?? previous.MatchDate;
+        var stageName = incoming.StageName ?? previous.StageName;
+        var roundName = incoming.RoundName ?? previous.RoundName;
+        var legName = incoming.LegName ?? previous.LegName;
+        var matchContextChanged = previous.MatchDate != matchDate || previous.StageName != stageName ||
+            previous.RoundName != roundName || previous.LegName != legName;
+        if (!homeChanged && !awayChanged && deltas.Count == 0 && !pitchDimensionsChanged && !competitionChanged && !pomChanged && !matchContextChanged)
         {
             encoding = default!;
             return false;
@@ -225,11 +243,11 @@ internal static class ArchiveMetadataCodec
             homeChanged ? incoming.Home with { Manager = previous.Home.Manager } : previous.Home,
             awayChanged ? incoming.Away with { Manager = previous.Away.Manager } : previous.Away,
             players,
-            incoming.MatchDate ?? previous.MatchDate,
+            matchDate,
             effectiveHalfPitchWidth,
             effectiveHalfPitchLength,
             effectiveCompetition,
-            incoming.PomUid);
+            incoming.PomUid, stageName, roundName, legName);
         var strings = BuildDeltaStringTable(effective, deltas, homeChanged, awayChanged, competitionChanged);
         var ids = BuildStringIds(strings);
         using var stream = new MemoryStream();
@@ -259,7 +277,8 @@ internal static class ArchiveMetadataCodec
         var deltaExtensionFlags = (byte)(
             (pitchDimensionsChanged && HasPitchDimensions(effective) ? PitchDimensionsDeltaFlag : 0) |
             (competitionChanged && effective.Competition.HasValue ? CompetitionDeltaFlag : 0) |
-            (pomChanged ? PomDeltaFlag : 0));
+            (pomChanged ? PomDeltaFlag : 0) |
+            (matchContextChanged ? MatchContextDeltaFlag : 0));
         writer.Write(deltaExtensionFlags);
         if ((deltaExtensionFlags & PitchDimensionsDeltaFlag) != 0)
         {
@@ -269,6 +288,11 @@ internal static class ArchiveMetadataCodec
         if ((deltaExtensionFlags & CompetitionDeltaFlag) != 0)
             WriteCompetition(writer, effective.Competition!.Value, ids);
         if ((deltaExtensionFlags & PomDeltaFlag) != 0) writer.Write(effective.PomUid);
+        if ((deltaExtensionFlags & MatchContextDeltaFlag) != 0)
+        {
+            ArchiveBinary.WriteString(writer, effective.MatchDate);
+            WriteFixtureNames(writer, effective);
+        }
 
         encoding = new ArchiveMetadataDeltaEncoding(stream.ToArray(), effective, deltas.Count, newPlayerCount);
         return true;
@@ -331,13 +355,19 @@ internal static class ArchiveMetadataCodec
         var halfPitchLength = previous.HalfPitchLength;
         var competition = previous.Competition;
         var pomUid = previous.PomUid;
+        var matchDate = previous.MatchDate;
+        var stageName = previous.StageName;
+        var roundName = previous.RoundName;
+        var legName = previous.LegName;
         if (structureMinor >= 5)
         {
             var extensionFlags = reader.ReadByte();
-            var allowedExtensionFlags = structureMinor >= 11
+            var allowedExtensionFlags = structureMinor >= 13
                 ? AllMetadataDeltaExtensionFlags
+                : structureMinor >= 11
+                    ? AllMetadataDeltaExtensionFlags & ~MatchContextDeltaFlag
                 : structureMinor >= 6
-                    ? AllMetadataDeltaExtensionFlags & ~PomDeltaFlag
+                    ? AllMetadataDeltaExtensionFlags & ~(PomDeltaFlag | MatchContextDeltaFlag)
                 : PitchDimensionsDeltaFlag;
             if ((extensionFlags & ~allowedExtensionFlags) != 0)
                 throw new ArchiveFormatException("unknown_metadata_delta_field", "Metadata delta contains unknown extension fields.");
@@ -349,6 +379,11 @@ internal static class ArchiveMetadataCodec
             if ((extensionFlags & CompetitionDeltaFlag) != 0)
                 competition = ReadCompetition(reader, strings);
             if ((extensionFlags & PomDeltaFlag) != 0) pomUid = reader.ReadUInt32();
+            if ((extensionFlags & MatchContextDeltaFlag) != 0)
+            {
+                matchDate = ReadOptionalString(reader);
+                (stageName, roundName, legName) = ReadFixtureNames(reader);
+            }
         }
         if (stream.Position != stream.Length) throw new ArchiveFormatException("trailing_data", "Metadata delta contains trailing bytes.");
         return (revision, new RealtimeMatchMetadata(
@@ -358,11 +393,27 @@ internal static class ArchiveMetadataCodec
             home,
             away,
             orderedPlayers,
-            previous.MatchDate,
+            matchDate,
             halfPitchWidth,
             halfPitchLength,
             competition,
-            pomUid));
+            pomUid, stageName, roundName, legName));
+    }
+
+    private static void WriteFixtureNames(BinaryWriter writer, RealtimeMatchMetadata metadata)
+    {
+        ArchiveBinary.WriteString(writer, metadata.StageName);
+        ArchiveBinary.WriteString(writer, metadata.RoundName);
+        ArchiveBinary.WriteString(writer, metadata.LegName);
+    }
+
+    private static (string? StageName, string? RoundName, string? LegName) ReadFixtureNames(BinaryReader reader) =>
+        (ReadOptionalString(reader), ReadOptionalString(reader), ReadOptionalString(reader));
+
+    private static string? ReadOptionalString(BinaryReader reader)
+    {
+        var value = ArchiveBinary.ReadString(reader);
+        return value.Length == 0 ? null : value;
     }
 
     private static List<string> BuildStringTable(RealtimeMatchMetadata metadata)

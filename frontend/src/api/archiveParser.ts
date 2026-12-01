@@ -22,7 +22,7 @@ import {
 const magic = "FMLENS2\0"
 const archiveStructureMajor = 2
 const firstSupportedStructureMinor = 1
-const archiveStructureMinor = 12
+const archiveStructureMinor = 13
 const legacy21FramePayloadMarker = 1
 const legacy21BlockStructure = 1
 const metadataRecord = 1
@@ -719,13 +719,16 @@ function readMetadata(payload: Uint8Array, header: ArchiveHeader) {
   const playerUids = players.flatMap((player) => player.uid == null ? [] : [player.uid])
   if (new Set(playerUids).size !== playerUids.length) throw new ArchiveError("Metadata contains duplicate player UIDs")
   let matchDate: string | undefined
+  let stageName: string | undefined
+  let roundName: string | undefined
+  let legName: string | undefined
   let halfPitchWidth: number | undefined
   let halfPitchLength: number | undefined
   let competition: RealtimeMatchMetadata["competition"]
   let pomUid = 0
   if (!reader.atEnd) {
     const extensionFlags = reader.readByte()
-    const allowedExtensionFlags = header.structureMinor >= 11 ? 0x1f : header.structureMinor >= 6 ? 0x0f : header.structureMinor >= 5 ? 0x07 : 0x03
+    const allowedExtensionFlags = header.structureMinor >= 13 ? 0x3f : header.structureMinor >= 11 ? 0x1f : header.structureMinor >= 6 ? 0x0f : header.structureMinor >= 5 ? 0x07 : 0x03
     if (extensionFlags === 0 || (extensionFlags & ~allowedExtensionFlags) !== 0) throw new ArchiveError("Metadata contains unknown extension fields")
     if ((extensionFlags & 0x01) !== 0) matchDate = reader.readString()
     if ((extensionFlags & 0x02) !== 0) {
@@ -738,6 +741,11 @@ function readMetadata(payload: Uint8Array, header: ArchiveHeader) {
     }
     if ((extensionFlags & 0x08) !== 0) competition = readCompetitionMetadata(reader, strings)
     if ((extensionFlags & 0x10) !== 0) pomUid = reader.readUint32()
+    if ((extensionFlags & 0x20) !== 0) {
+      stageName = reader.readString() || undefined
+      roundName = reader.readString() || undefined
+      legName = reader.readString() || undefined
+    }
   }
   if (!reader.atEnd) throw new ArchiveError("Metadata contains trailing bytes")
   const metadata: RealtimeMatchMetadata = {
@@ -745,6 +753,9 @@ function readMetadata(payload: Uint8Array, header: ArchiveHeader) {
     startedUnixMilliseconds: header.startedUnixMilliseconds,
     capturedTick,
     matchDate,
+    stageName,
+    roundName,
+    legName,
     halfPitchWidth,
     halfPitchLength,
     competition,
@@ -807,9 +818,13 @@ function readMetadataDelta(payload: Uint8Array, header: ArchiveHeader, previous:
   let halfPitchLength = previous.halfPitchLength
   let competition = previous.competition
   let pomUid = previous.pomUid ?? 0
+  let matchDate = previous.matchDate
+  let stageName = previous.stageName
+  let roundName = previous.roundName
+  let legName = previous.legName
   if (header.structureMinor >= 5) {
     const extensionFlags = reader.readByte()
-    const allowedExtensionFlags = header.structureMinor >= 11 ? 0x07 : header.structureMinor >= 6 ? 0x03 : 0x01
+    const allowedExtensionFlags = header.structureMinor >= 13 ? 0x0f : header.structureMinor >= 11 ? 0x07 : header.structureMinor >= 6 ? 0x03 : 0x01
     if ((extensionFlags & ~allowedExtensionFlags) !== 0) throw new ArchiveError("Metadata delta contains unknown extension fields")
     if ((extensionFlags & 0x01) !== 0) {
       halfPitchWidth = readPitchHalf(reader)
@@ -817,13 +832,22 @@ function readMetadataDelta(payload: Uint8Array, header: ArchiveHeader, previous:
     }
     if ((extensionFlags & 0x02) !== 0) competition = readCompetitionMetadata(reader, strings)
     if ((extensionFlags & 0x04) !== 0) pomUid = reader.readUint32()
+    if ((extensionFlags & 0x08) !== 0) {
+      matchDate = reader.readString() || undefined
+      stageName = reader.readString() || undefined
+      roundName = reader.readString() || undefined
+      legName = reader.readString() || undefined
+    }
   }
   if (!reader.atEnd) throw new ArchiveError("Metadata delta contains trailing bytes")
   const metadata: RealtimeMatchMetadata = {
     matchId: header.matchId,
     startedUnixMilliseconds: header.startedUnixMilliseconds,
     capturedTick,
-    matchDate: previous.matchDate,
+    matchDate,
+    stageName,
+    roundName,
+    legName,
     halfPitchWidth,
     halfPitchLength,
     competition,

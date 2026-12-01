@@ -17,6 +17,9 @@ export type ArchiveSummary = {
   awayClubUid?: number
   favorite?: boolean
   lastViewedAt?: number
+  stageName?: string | null
+  roundName?: string | null
+  legName?: string | null
   matchDate?: string
   homeGoals: number
   awayGoals: number

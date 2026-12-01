@@ -61,7 +61,8 @@ internal static class ArchiveWireFormat
     // 2.11 adds the one-time terminal POM UID metadata extension.
     // 2.12 sources condition/sharpness from match UI inputs and adds per-frame
     // morale (player field bit 43). Earlier 2.x payload layouts remain readable.
-    internal const ushort StructureMinor = 12;
+    // 2.13 adds nullable fixture stage/round/leg names and match-context deltas.
+    internal const ushort StructureMinor = 13;
     internal const byte Legacy21BlockStructure = 1;
     internal const byte Legacy21FramePayloadMarker = 1;
 }

@@ -389,7 +389,10 @@ internal sealed record RealtimeMatchMetadata(
     float? HalfPitchWidth = null,
     float? HalfPitchLength = null,
     RealtimeCompetitionMetadata? Competition = null,
-    uint PomUid = 0);
+    uint PomUid = 0,
+    string? StageName = null,
+    string? RoundName = null,
+    string? LegName = null);
 
 internal readonly record struct RealtimeCompetitionMetadata(
     uint? Uid,

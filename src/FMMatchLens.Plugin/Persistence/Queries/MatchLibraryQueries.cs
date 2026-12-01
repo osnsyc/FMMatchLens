@@ -33,7 +33,8 @@ internal sealed class MatchLibraryQueries
         if (!reader.Read() || reader.IsDBNull(0)) return null;
         var payload = JsonSerializer.Deserialize<JsonElement>(reader.GetString(0));
         return JsonSerializer.SerializeToElement(new { h = payload.GetProperty("h"), a = payload.GetProperty("a"),
-            p = payload.GetProperty("p"), n = reader.IsDBNull(1) ? null : reader.GetString(1) }, DatabaseJson.Options);
+            p = payload.GetProperty("p"), n = reader.IsDBNull(1) ? null : reader.GetString(1),
+            s = payload.TryGetProperty("s", out var stage) ? stage : (JsonElement?)null }, DatabaseJson.Options);
     }
 
     internal MatchArchiveSummary? Get(string reference)
@@ -62,6 +63,7 @@ internal sealed class MatchLibraryQueries
             Enum.TryParse<ArchivePlayerResult>(result, true, out var parsed) ? parsed : null,
             Number("file_size"), Uid("competition_uid"), Text("competition_name"), null, null, null, null)
         {
+            StageName = Text("stage_name"), RoundName = Text("round_name"), LegName = Text("leg_name"),
             ArchiveId = id, RelativePath = relative, CompetitionFolder = Path.GetDirectoryName(relative)?.Replace('\\','/'),
             HomeTeamUid = Uid("home_team_uid"), AwayTeamUid = Uid("away_team_uid"),
             HomeClubUid = Uid("home_club_uid"), AwayClubUid = Uid("away_club_uid"),

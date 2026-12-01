@@ -336,6 +336,7 @@ export function createLibraryRepository(
           a: number[] | null
           p: number[] | null
           n: string | null
+          s?: [string | null, string | null, string | null] | null
         }
         const stats = (v: number[] | null) =>
           v
@@ -354,6 +355,9 @@ export function createLibraryRepository(
             : undefined
         const preview: MatchArchive = {
           ...match,
+          stageName: data.s?.[0] ?? match.stageName,
+          roundName: data.s?.[1] ?? match.roundName,
+          legName: data.s?.[2] ?? match.legName,
           homeXg: data.h?.[0],
           awayXg: data.a?.[0],
           homeShots: data.h?.[2],
