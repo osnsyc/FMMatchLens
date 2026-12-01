@@ -51,7 +51,8 @@ try
             new RealtimeTeamMetadata(1, 11, second ? "中文队" : "Alpha", null, null, null, null),
             new RealtimeTeamMetadata(2, 22, second ? "Other" : "Beta", null, null, null, null),
             players, second ? "2025-05-01" : "2026-11-30",
-            Competition: new RealtimeCompetitionMetadata(99, "Test Cup", null, null, null, null));
+            Competition: new RealtimeCompetitionMetadata(99, "Test Cup", null, null, null, null),
+            StageName: "League Phase", RoundName: "Round 1", LegName: null);
         writer.WriteMetadata(metadata);
         writer.WriteMetadata(metadata with { CapturedTick = 1, Players = players.Take(1).ToArray() });
         writer.Complete(time + 1);
@@ -70,6 +71,8 @@ try
             object? Value(string sql) => SqliteCommands.Scalar(db, sql);
             Check(File.Exists(Path.Combine(testRoot, "db.sqlite")) && !File.Exists(Path.Combine(root, "db.sqlite")), "Database is beside matches");
             Check(Convert.ToInt32(Value("SELECT COUNT(*) FROM competitions")) == 1, "Competition identity deduplication");
+            Check(Convert.ToInt32(Value("SELECT COUNT(*) FROM archives WHERE stage_name='League Phase' AND round_name='Round 1' AND leg_name IS NULL AND json_extract(summary_json,'$.s[0]')=stage_name AND json_extract(summary_json,'$.s[1]')=round_name AND json_type(summary_json,'$.s[2]')='null' AND json_type(summary_json,'$.stageName') IS NULL")) == 2,
+                "Index fixture names in SQLite columns and summary_json");
             Check(Convert.ToInt32(Value("SELECT COUNT(*) FROM teams")) == 2, "Use team UIDs rather than badge club IDs");
             Check(Convert.ToInt32(Value("SELECT COUNT(*) FROM players")) == 2, "Deduplicate positive game UIDs; skip slot fallback IDs");
             Check(Convert.ToInt32(Value("SELECT COUNT(*) FROM archive_players")) == 4, "Keep players from earlier metadata revisions");
@@ -79,6 +82,8 @@ try
             Check(!reader.Read(), "Entity foreign keys are valid");
         }
         var page = database.Query(new(PageSize: 1));
+        Check(page.Items[0].StageName == "League Phase" && page.Items[0].RoundName == "Round 1" && page.Items[0].LegName is null,
+            "Library API returns nullable fixture names");
         Check(page.Items[0].HomeTeamUid == 1 && page.Items[0].HomeClubUid == 11 &&
             page.Items[0].AwayTeamUid == 2 && page.Items[0].AwayClubUid == 22, "Preserve independent team and club UIDs in API summaries");
         var refreshId = database.RequestScan();

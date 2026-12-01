@@ -22,13 +22,13 @@ internal sealed class ArchiveIndexWriter
             if ((info.Length, info.LastWriteTimeUtc.Ticks) != fingerprint) return;
             using var transaction = db.BeginTransaction();
             ArchiveEntityWriter.UpsertEntities(db, data);
-            Execute(db, @"INSERT INTO archives(relative_path,home_club_uid,away_club_uid,file_size,modified_ticks,indexer_version,started_at,match_date,season,
+            Execute(db, @"INSERT INTO archives(relative_path,home_club_uid,away_club_uid,file_size,modified_ticks,indexer_version,started_at,match_date,stage_name,round_name,leg_name,season,
                 competition_uid,home_team_uid,away_team_uid,total_goals,home_goals,away_goals,ended,ended_at,
                 frame_count,first_tick,last_tick,home_human,away_human,player_result,is_mine,search_text,summary_json)
-                VALUES($p,$hc,$ac,$size,$modified,$v,$start,$date,$season,$comp,$home,$away,$goals,$hg,$ag,$ended,$end,
+                VALUES($p,$hc,$ac,$size,$modified,$v,$start,$date,$stage,$round,$leg,$season,$comp,$home,$away,$goals,$hg,$ag,$ended,$end,
                 $frames,$first,$last,$hh,$ah,$result,$mine,$search,$json)
                 ON CONFLICT(relative_path) DO UPDATE SET home_club_uid=excluded.home_club_uid,away_club_uid=excluded.away_club_uid,file_size=excluded.file_size,modified_ticks=excluded.modified_ticks,indexer_version=excluded.indexer_version,
-                started_at=excluded.started_at,match_date=excluded.match_date,season=excluded.season,
+                started_at=excluded.started_at,match_date=excluded.match_date,stage_name=excluded.stage_name,round_name=excluded.round_name,leg_name=excluded.leg_name,season=excluded.season,
                 competition_uid=excluded.competition_uid,home_team_uid=excluded.home_team_uid,away_team_uid=excluded.away_team_uid,
                 total_goals=excluded.total_goals,home_goals=excluded.home_goals,away_goals=excluded.away_goals,
                 ended=excluded.ended,ended_at=excluded.ended_at,frame_count=excluded.frame_count,
@@ -36,7 +36,7 @@ internal sealed class ArchiveIndexWriter
                 away_human=excluded.away_human,player_result=excluded.player_result,is_mine=excluded.is_mine,
                 search_text=excluded.search_text,summary_json=excluded.summary_json",
                 ("$p", relative), ("$hc", data.Metadata?.Home.ClubUid), ("$ac", data.Metadata?.Away.ClubUid), ("$size", info.Length), ("$modified", fingerprint.Ticks), ("$v", ArchiveIndexVersions.Summary),
-                ("$start", s.StartedUnixMilliseconds), ("$date", data.Date), ("$season", data.Season),
+                ("$start", s.StartedUnixMilliseconds), ("$date", data.Date), ("$stage", data.Metadata?.StageName), ("$round", data.Metadata?.RoundName), ("$leg", data.Metadata?.LegName), ("$season", data.Season),
                 ("$comp", ArchiveEntityWriter.ValidUid(s.CompetitionUid)),
                 ("$home", ArchiveEntityWriter.TeamUid(data.Metadata?.Home)), ("$away", ArchiveEntityWriter.TeamUid(data.Metadata?.Away)),
                 ("$goals", s.HomeGoals + s.AwayGoals), ("$hg", s.HomeGoals), ("$ag", s.AwayGoals),

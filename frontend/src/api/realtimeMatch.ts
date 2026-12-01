@@ -344,6 +344,9 @@ export type RealtimeMatchMetadata = {
   startedUnixMilliseconds: number
   capturedTick: number
   matchDate?: string
+  stageName?: string | null
+  roundName?: string | null
+  legName?: string | null
   halfPitchWidth?: number
   halfPitchLength?: number
   competition?: RealtimeCompetitionMetadata

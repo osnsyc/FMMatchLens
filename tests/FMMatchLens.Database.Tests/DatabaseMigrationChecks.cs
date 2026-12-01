@@ -25,9 +25,9 @@ internal static class DatabaseMigrationChecks
         new DatabaseInitializer(fresh).Initialize();
         using (var db = fresh.Open())
         {
-            Check(Convert.ToInt32(Scalar(db, "PRAGMA user_version")) == 1, "Fresh database schema version");
+            Check(Convert.ToInt32(Scalar(db, "PRAGMA user_version")) == 2, "Fresh database schema version");
             Check(Convert.ToInt32(Scalar(db, "PRAGMA application_id")) == DatabaseMigrator.ApplicationId, "Database identity");
-            Check(Convert.ToInt32(Scalar(db, "SELECT COUNT(*) FROM database_migrations")) == 1, "Initial migration recorded");
+            Check(Convert.ToInt32(Scalar(db, "SELECT COUNT(*) FROM database_migrations")) == 2, "Migrations recorded");
             Check(Convert.ToInt32(Scalar(db, "SELECT [notnull] FROM pragma_table_info('archives') WHERE name='modified_ticks'")) == 1,
                 "Initial schema includes required archive fingerprints");
         }
@@ -35,13 +35,15 @@ internal static class DatabaseMigrationChecks
         Check(Directory.GetFiles(fresh.Options.DataRoot, "*.bak").Length == 0, "Fresh/current databases need no backup");
 
         var upgrade = Connections("upgrade");
-        new DatabaseInitializer(upgrade).Initialize();
+        new DatabaseInitializer(upgrade, new DatabaseMigrator(new DatabaseMigration[] { new V001_InitialDatabase() })).Initialize();
         using (var db = upgrade.Open())
         {
             Execute(db, "PRAGMA journal_mode=WAL");
             Execute(db, "INSERT INTO archives(relative_path,file_size,modified_ticks,indexer_version,started_at,season,total_goals,home_goals,away_goals,ended,frame_count,first_tick,last_tick,is_mine,search_text,favorite,last_viewed_at) VALUES('kept.fmlens',0,0,1,0,'unknown',0,0,0,0,0,-1,-1,0,'',1,123)");
+            Execute(db, "INSERT INTO players VALUES(42,'Kept player'); INSERT INTO archive_players VALUES(1,42,1,9);");
+            Execute(db, "UPDATE archives SET search_text='kept fixture',summary_json='{\"h\":null,\"a\":null,\"p\":null}'; UPDATE sqlite_sequence SET seq=100 WHERE name='archives';");
         }
-        var second = new TestMigration(2, "AddExample", "CREATE TABLE example(value TEXT); INSERT INTO example VALUES('preserved');");
+        var second = new V002_FixtureNames();
         var upgraded = new DatabaseMigrator(new DatabaseMigration[] { new V001_InitialDatabase(), second });
         new DatabaseInitializer(upgrade, upgraded).Initialize();
         var backups = Directory.GetFiles(upgrade.Options.DataRoot, "*.bak");
@@ -58,6 +60,19 @@ internal static class DatabaseMigrationChecks
             Check(Convert.ToInt32(Scalar(db, "PRAGMA user_version")) == 2, "Upgrade advances version");
             Check(Convert.ToInt32(Scalar(db, "SELECT COUNT(*) FROM database_migrations")) == 2, "Upgrade history is unique");
             Check(Convert.ToInt64(Scalar(db, "SELECT last_viewed_at FROM archives WHERE relative_path='kept.fmlens'")) == 123, "Upgrade preserves preferences");
+            Check(Convert.ToInt32(Scalar(db, "SELECT COUNT(*) FROM archive_players WHERE archive_id=1 AND player_uid=42")) == 1,
+                "Rebuilding archives retains child references");
+            Check(Convert.ToInt32(Scalar(db, "SELECT COUNT(*) FROM archive_search WHERE archive_search MATCH 'fixture'")) == 1,
+                "Rebuilt full-text search retains archive rows");
+            Check(Convert.ToInt64(Scalar(db, "SELECT seq FROM sqlite_sequence WHERE name='archives'")) == 100,
+                "Migration preserves deleted archive ID high-water mark");
+            Check(Convert.ToInt32(Scalar(db, "SELECT COUNT(*) FROM pragma_table_info('archives') WHERE name IN ('stage_name','round_name','leg_name') AND type='TEXT' AND [notnull]=0")) == 3,
+                "Fixture columns are nullable TEXT");
+            Check(Convert.ToInt32(Scalar(db, "SELECT cid FROM pragma_table_info('archives') WHERE name='stage_name'")) ==
+                Convert.ToInt32(Scalar(db, "SELECT cid FROM pragma_table_info('archives') WHERE name='match_date'")) + 1,
+                "Fixture columns follow match_date");
+            Check(Convert.ToInt32(Scalar(db, "SELECT COUNT(*) FROM archives WHERE stage_name IS NULL AND round_name IS NULL AND leg_name IS NULL AND json_type(summary_json,'$.s[0]')='null' AND json_array_length(summary_json,'$.s')=3 AND json_type(summary_json,'$.stageName') IS NULL")) == 1,
+                "V001 rows acquire nullable fixture names in columns and JSON");
         }
         var broken = new DatabaseMigrator(new DatabaseMigration[] { new V001_InitialDatabase(), second,
             new TestMigration(3, "Fail", "CREATE TABLE partial(value TEXT); INSERT INTO nonexistent VALUES(1);") });
@@ -68,7 +83,7 @@ internal static class DatabaseMigrationChecks
             Check(Convert.ToInt32(Scalar(db, "SELECT COUNT(*) FROM database_migrations")) == 2, "Failure rolls back history");
             Check(Convert.ToInt32(Scalar(db, "SELECT COUNT(*) FROM sqlite_master WHERE name='partial'")) == 0, "Failure rolls back DDL");
         }
-        Fails(() => new DatabaseInitializer(upgrade).Initialize(), "Older plugin must reject newer schema");
+        Fails(() => new DatabaseInitializer(upgrade, new DatabaseMigrator(new DatabaseMigration[] { new V001_InitialDatabase() })).Initialize(), "Older plugin must reject newer schema");
         using (var db = fresh.Open()) Execute(db, "UPDATE database_migrations SET checksum='modified'");
         Fails(() => new DatabaseInitializer(fresh).Initialize(), "Migration checksum must be verified");
 
@@ -82,7 +97,7 @@ internal static class DatabaseMigrationChecks
         await Task.WhenAll(Task.Run(() => new DatabaseInitializer(concurrent).Initialize()),
             Task.Run(() => new DatabaseInitializer(concurrent).Initialize()));
         using (var db = concurrent.Open())
-            Check(Convert.ToInt32(Scalar(db, "SELECT COUNT(*) FROM database_migrations")) == 1, "Concurrent initialization applies migration once");
+            Check(Convert.ToInt32(Scalar(db, "SELECT COUNT(*) FROM database_migrations")) == 2, "Concurrent initialization applies migrations once");
         Check(new TestMigration(2, "LineEndings", "SELECT 1;\r\n").Checksum ==
             new TestMigration(2, "LineEndings", "SELECT 1;\n").Checksum, "Checksums are platform independent");
         Console.WriteLine("Database migration checks passed.");

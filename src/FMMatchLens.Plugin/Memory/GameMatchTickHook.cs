@@ -1691,7 +1691,9 @@ internal sealed partial class GameMatchTickHook : IDisposable
             var homeMetadata = ReadTeamMetadata(source.HomeTeam, "Home");
             var awayMetadata = ReadTeamMetadata(source.AwayTeam, "Away");
             var competition = ReadCompetitionMetadata(source.MatchAddress);
-            return () => session.Timeline.SetMetadata(homeMetadata, awayMetadata, metadata, date, competition);
+            var (stageName, roundName, legName) = ReadFixtureNames(source.MatchAddress);
+            return () => session.Timeline.SetMetadata(homeMetadata, awayMetadata, metadata, date, competition,
+                stageName, roundName, legName);
         }
         return null;
     }
@@ -1798,6 +1800,30 @@ internal sealed partial class GameMatchTickHook : IDisposable
         // TODO: This is a temporary match-date solution. Reading the date from the
         // home team's schedule is sufficient for current metadata, but a direct,
         // authoritative field should be located in GAME_MATCH instead.
+        var schedule = ReadHomeSchedule(match);
+        if (schedule == default) return null;
+        return ReadFmDate(schedule + Offsets.Schedule.CurrentMatch + Offsets.ScheduleMatch.Date);
+    }
+
+    private (string? StageName, string? RoundName, string? LegName) ReadFixtureNames(nint match)
+    {
+        var schedule = ReadHomeSchedule(match);
+        if (schedule == default ||
+            !_memoryReader.TryReadPointer(schedule + Offsets.Schedule.CurrentMatch + Offsets.ScheduleMatch.FixtureName, out var fixture) ||
+            fixture == default)
+            return default;
+
+        string? ReadName(int offset) =>
+            _memoryReader.TryReadPointer(fixture + offset, out var name) && name != default
+                ? ReadInlineNameInstance(name, Offsets.StageName.Name)
+                : null;
+
+        return (ReadName(Offsets.FixtureName.StageName), ReadName(Offsets.FixtureName.RoundName),
+            ReadName(Offsets.FixtureName.LegName));
+    }
+
+    private nint ReadHomeSchedule(nint match)
+    {
         if (!_memoryReader.TryReadPointer(match + Offsets.GameMatch.HomeTeam, out var homeTeam) ||
             homeTeam == default ||
             !_memoryReader.TryReadPointer(homeTeam + Offsets.Team.DbTeam, out var dbTeam) ||
@@ -1805,10 +1831,10 @@ internal sealed partial class GameMatchTickHook : IDisposable
             !_memoryReader.TryReadPointer(dbTeam + Offsets.DbTeam.Schedule, out var schedule) ||
             schedule == default)
         {
-            return null;
+            return default;
         }
 
-        return ReadFmDate(schedule + Offsets.Schedule.CurrentMatch + Offsets.ScheduleMatch.Date);
+        return schedule;
     }
 
     private string? ReadFmDate(nint address)

@@ -267,6 +267,22 @@ internal static class Offsets
         public const byte UnplayedScore = 0xFF;
     }
 
+    public static class FixtureName
+    {
+        // Base is [ScheduleMatch + FixtureName]. Nullable STAGE_NAME@db pointers,
+        // verified on steam-26797085 with Champions League and Carabao Cup samples.
+        // Names describe stages, rounds and legs; they do not give a league matchday number.
+        public const int StageName = 0x20; // e.g. League Phase, Champions Path; can also name a final
+        public const int RoundName = 0x28; // e.g. Third Round, Quarter Final
+        public const int LegName = 0x30; // e.g. First Leg, Second Leg
+    }
+
+    public static class StageName
+    {
+        // [STAGE_NAME + Name] -> native string; inline UTF-8 text at +0x04.
+        public const int Name = 0x18;
+    }
+
     public static class Club
     {
         public const int Uid = 0x0C;

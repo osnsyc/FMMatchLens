@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react"
 import { useTranslation } from "react-i18next"
 const formatSize = (n: number) =>
   n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${(n / 1e6).toFixed(1)} MB`
@@ -7,6 +8,52 @@ import { Logo } from "./presentation"
 import type { MatchArchive } from "./types"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { UserIcon } from "@hugeicons/core-free-icons"
+
+function TeamName({ name }: { name: string }) {
+  const viewportRef = useRef<HTMLSpanElement>(null)
+  const textRef = useRef<HTMLSpanElement>(null)
+
+  useEffect(() => {
+    const viewport = viewportRef.current
+    const text = textRef.current
+    if (!viewport || !text) return
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)")
+    let animation: Animation | undefined
+    const measure = () => {
+      animation?.cancel()
+      const overflow = Math.max(0, text.scrollWidth - viewport.clientWidth)
+      viewport.style.textAlign = overflow ? "left" : "center"
+      viewport.style.overflowX = reducedMotion.matches ? "auto" : "hidden"
+      if (!overflow || reducedMotion.matches) return
+      const travel = Math.max(1500, overflow / 25 * 1000)
+      const duration = 2 * travel + 2000
+      const pause = 1000 / duration
+      animation = text.animate([
+        { transform: "translateX(0)", offset: 0 },
+        { transform: "translateX(0)", offset: pause },
+        { transform: `translateX(-${overflow}px)`, offset: 0.5 },
+        { transform: `translateX(-${overflow}px)`, offset: 0.5 + pause },
+        { transform: "translateX(0)", offset: 1 },
+      ], { duration, iterations: Infinity, easing: "linear" })
+    }
+    const observer = new ResizeObserver(measure)
+    observer.observe(viewport)
+    observer.observe(text)
+    reducedMotion.addEventListener("change", measure)
+    measure()
+    return () => {
+      observer.disconnect()
+      reducedMotion.removeEventListener("change", measure)
+      animation?.cancel()
+    }
+  }, [name])
+
+  return (
+    <span ref={viewportRef} className="block w-full overflow-hidden text-xs leading-4 font-medium whitespace-nowrap">
+      <span ref={textRef} className="inline-block">{name}</span>
+    </span>
+  )
+}
 
 type Metric = {
   label: string
@@ -192,6 +239,9 @@ export function MatchPreview({
   error?: string
 }) {
   const { t } = useTranslation()
+  const stage = [match?.stageName, match?.roundName, match?.legName]
+    .filter(Boolean)
+    .join(" ")
   return (
     <aside className="flex min-h-0 flex-col border-l bg-background max-[760px]:absolute max-[760px]:inset-y-0 max-[760px]:right-0 max-[760px]:z-20 max-[760px]:w-[min(300px,75vw)] max-[760px]:shadow-xl">
       {error && (
@@ -206,29 +256,27 @@ export function MatchPreview({
       ) : (
         <div className="flex min-h-0 flex-1 [scrollbar-width:thin] [scrollbar-color:var(--border)_transparent] flex-col gap-3 overflow-y-auto p-3">
           <div className="mt-auto flex shrink-0 flex-col gap-3">
-            {" "}
-            <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-2 pb-1 text-center">
-              <div className="flex min-w-0 flex-col items-center gap-1.5">
-                <Logo name={match.homeName} src={match.homeLogo} size={36} />
-                <span className="w-full text-xs font-medium break-words">
-                  {match.homeName}
-                </span>
+            <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,1fr)] items-stretch gap-2 pb-1 text-center">
+              <div className="flex min-w-0 flex-col items-center justify-between gap-2">
+                <Logo name={match.homeName} src={match.homeLogo} size={48} />
+                <TeamName name={match.homeName} />
               </div>
-              <div className="pt-1">
-                <div className="font-mono text-2xl font-semibold whitespace-nowrap">
+              <div className="flex min-w-0 flex-col items-center justify-between gap-1">
+                <p className="min-h-4 text-[11px] leading-4 text-muted-foreground break-words">
+                  {stage}
+                </p>
+                <div className="font-mono text-2xl leading-8 font-semibold whitespace-nowrap">
                   {match.homeGoals}–{match.awayGoals}
                 </div>
-                <div className="text-[10px] text-muted-foreground">
+                <div className="text-[10px] leading-4 text-muted-foreground">
                   {match.ended
                     ? t("matchLibrary.fullTime")
                     : t("matchLibrary.incomplete")}
                 </div>
               </div>
-              <div className="flex min-w-0 flex-col items-center gap-1.5">
-                <Logo name={match.awayName} src={match.awayLogo} size={36} />
-                <span className="w-full text-xs font-medium break-words">
-                  {match.awayName}
-                </span>
+              <div className="flex min-w-0 flex-col items-center justify-between gap-2">
+                <Logo name={match.awayName} src={match.awayLogo} size={48} />
+                <TeamName name={match.awayName} />
               </div>
             </div>
             <MatchStatistics match={match} />
