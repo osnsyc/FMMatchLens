@@ -1,3 +1,5 @@
+using FMMatchLens.Plugin.Persistence;
+using FMMatchLens.Plugin.Persistence.Queries;
 using FMMatchLens.Plugin.Diagnostics;
 using FMMatchLens.Plugin.Domain;
 using System.Diagnostics;
@@ -13,6 +15,11 @@ internal sealed partial class MatchArchiveStore : IDisposable
     private readonly object _gate = new();
     private readonly string _directory;
     private readonly ArchiveWriteOptions _options;
+    private ArchiveDatabaseHost? _databaseHost;
+    internal ArchiveDatabase? Database => _databaseHost?.Database;
+    internal object DatabaseStatus => _databaseHost?.Status ?? new { enabled = false };
+    internal void StartDatabase() => _databaseHost?.Start();
+    private bool _ownsDatabase;
     private readonly Dictionary<string, CachedArchiveSummary> _summaryCache = new(StringComparer.OrdinalIgnoreCase);
     private ArchiveWriter? _archiveWriter;
     private string? _currentMatchId;
@@ -28,11 +35,16 @@ internal sealed partial class MatchArchiveStore : IDisposable
     private long _missingTicks;
     private bool _retainArchiveNotice = true;
 
-    public MatchArchiveStore(string directory, ArchiveWriteOptions? options = null)
+    public MatchArchiveStore(string directory, ArchiveWriteOptions? options = null, bool enableSqliteDatabase = false)
     {
         _directory = directory;
         _options = options ?? ArchiveWriteOptions.Default;
         Directory.CreateDirectory(_directory);
+        if (enableSqliteDatabase)
+        {
+            _databaseHost = new ArchiveDatabaseHost(directory);
+            _ownsDatabase = true;
+        }
         ArchiveDiagnostics.Debug($"Match archives will be stored in {_directory}.");
     }
 
@@ -40,9 +52,9 @@ internal sealed partial class MatchArchiveStore : IDisposable
     internal string? LastCompletedPath { get; private set; }
     internal ArchivePerformanceSnapshot? LastArchivePerformance { get; private set; }
 
-    internal MatchArchiveStore CreateBackgroundMatchStore() => new(_directory, _options) { _retainArchiveNotice = false };
+    internal MatchArchiveStore CreateBackgroundMatchStore() => new(_directory, _options) { _retainArchiveNotice = false, _databaseHost = _databaseHost };
 
-    internal MatchArchiveStore CreateMode1MatchStore() => new(_directory, _options) { _retainArchiveNotice = false };
+    internal MatchArchiveStore CreateMode1MatchStore() => new(_directory, _options) { _retainArchiveNotice = false, _databaseHost = _databaseHost };
 
     internal void DiscardCurrent()
     {
@@ -154,6 +166,7 @@ internal sealed partial class MatchArchiveStore : IDisposable
             WriteCaptureStatus(path, firstTick >= 0 && firstTick <= 1 && missingTicks == 0, true,
                 firstTick, lastTick, missingTicks, competitionUid, competitionName, finalizeMs);
             LastCompletedPath = path;
+            Database?.Notify(path);
             // Detailed capture paths log once at their owner. The live store has
             // no such owner, so retain its single archive-path notification.
             if (_retainArchiveNotice) ArchiveDiagnostics.Info($"GAME_MATCH archive saved: path={path}.");
@@ -170,6 +183,11 @@ internal sealed partial class MatchArchiveStore : IDisposable
 
     public MatchArchivePage List(int page, int pageSize)
     {
+        if (Database is { } database)
+        {
+            var result = database.Query(new LibraryQuery(Sort: "startedAt", Page: page, PageSize: Math.Clamp(pageSize, 1, 50)));
+            return new MatchArchivePage(result.Items, result.Page, Math.Clamp(pageSize, 1, 50), result.TotalCount, result.PageCount);
+        }
         lock (_gate)
         {
             var result = new List<MatchArchiveSummary>();
@@ -210,16 +228,16 @@ internal sealed partial class MatchArchiveStore : IDisposable
     {
         slice = default!;
         if (!IsSafeMatchId(matchId)) return false;
-        lock (_gate)
-        {
-            stride = Math.Clamp(stride, 1, 1_000);
-            limit = Math.Clamp(limit, 1, 10_000);
-            var path = FindPath(matchId);
-            if (!ArchiveReader.TryScan(path, fromTick, toTick, stride, limit, materialize: true, out var scan))
-                return false;
-            slice = new ArchivedFrameSlice(WithLocation(scan.Summary, path), scan.Metadata, scan.MetadataTimeline, scan.Frames);
-            return true;
-        }
+        stride = Math.Clamp(stride, 1, 1_000);
+        limit = Math.Clamp(limit, 1, 10_000);
+        string path;
+        lock (_gate) path = FindPath(matchId);
+        // Reading finalized files must not hold the live capture writer's lock.
+        if (!ArchiveReader.TryScan(path, fromTick, toTick, stride, limit, materialize: true, out var scan))
+            return false;
+        var summary = Database?.Get(matchId) ?? WithLocation(scan.Summary, path);
+        slice = new ArchivedFrameSlice(summary, scan.Metadata, scan.MetadataTimeline, scan.Frames);
+        return true;
     }
 
     public void Dispose()
@@ -228,12 +246,16 @@ internal sealed partial class MatchArchiveStore : IDisposable
         {
             CloseIncompleteLocked();
         }
+        if (_ownsDatabase) { _databaseHost?.Dispose(); _ownsDatabase = false; }
     }
 
     private string GetPath(string matchId) => Path.Combine(_directory, ".pending", $"{matchId}.fmlens");
 
     private string FindPath(string matchId)
     {
+        // A compact picker may still hold a file-based ID obtained before database publication.
+        if (Database is { } database && ArchiveReference.TryParse(matchId, out _))
+            return database.FindPath(matchId) ?? GetPath(matchId);
         foreach (var cached in _summaryCache)
             if (cached.Value.Summary.MatchId == matchId && File.Exists(cached.Key)) return cached.Key;
 
@@ -366,6 +388,11 @@ internal sealed record MatchArchiveSummary(
     public string? CompetitionFolder { get; init; }
     public uint? HomeClubUid { get; init; }
     public uint? AwayClubUid { get; init; }
+    public long? ArchiveId { get; init; }
+    public uint? HomeTeamUid { get; init; }
+    public uint? AwayTeamUid { get; init; }
+    public bool Favorite { get; init; }
+    public long? LastViewedAt { get; init; }
 }
 
 internal enum ArchivePlayerResult

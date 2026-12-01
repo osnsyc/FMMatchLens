@@ -9,11 +9,17 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);1591</NoWarn>
     <Deterministic>true</Deterministic>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+    <SQLitePCLRawVersion>2.1.14</SQLitePCLRawVersion>
     <BepInExReferenceDirectory Condition="'$(BepInExReferenceDirectory)' == ''">lib</BepInExReferenceDirectory>
     <GameInteropDirectory Condition="'$(GameInteropDirectory)' == ''">$(BepInExReferenceDirectory)/../interop</GameInteropDirectory>
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.22" />
+    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="$(SQLitePCLRawVersion)" />
+    <!-- Link the currently released Windows x64 native binary into both plugin and test outputs. -->
+    <Content Include="$(NuGetPackageRoot)sqlitepclraw.lib.e_sqlite3/$(SQLitePCLRawVersion)/runtimes/win-x64/native/e_sqlite3.dll" Link="native/win-x64/e_sqlite3.dll" CopyToOutputDirectory="PreserveNewest" />
     <Reference Include="$(BepInExReferenceDirectory)/Il2CppInterop.Runtime.dll" Private="false" />
     <Reference Include="$(GameInteropDirectory)/Il2Cppmscorlib.dll" Private="false" Condition="Exists('$(GameInteropDirectory)/Il2Cppmscorlib.dll')" />
     <Reference Include="$(GameInteropDirectory)/UnityEngine.CoreModule.dll" Private="false" Aliases="unity" Condition="Exists('$(GameInteropDirectory)/UnityEngine.CoreModule.dll')" />
@@ -41,6 +47,27 @@
       <Private>false</Private>
     </Reference>
   </ItemGroup>
+
+  <!-- Native SQLite is copied explicitly into native/win-x64, not through
+       NuGet's full multi-platform runtimes tree. -->
+  <Target Name="FilterSqliteNativeCopyItems" AfterTargets="ResolvePackageAssets" BeforeTargets="ResolveLockFileCopyLocalFiles">
+    <ItemGroup>
+      <RuntimeTargetsCopyLocalItems Remove="@(RuntimeTargetsCopyLocalItems)" Condition="'%(RuntimeTargetsCopyLocalItems.Filename)' == 'e_sqlite3' Or '%(RuntimeTargetsCopyLocalItems.Filename)' == 'libe_sqlite3'" />
+      <NativeCopyLocalItems Remove="@(NativeCopyLocalItems)" Condition="'%(NativeCopyLocalItems.Filename)' == 'e_sqlite3' Or '%(NativeCopyLocalItems.Filename)' == 'libe_sqlite3'" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="StagePluginDistribution" AfterTargets="Build">
+    <ItemGroup>
+      <_PluginManaged Include="$(TargetPath);$(TargetDir)Microsoft.Data.Sqlite.dll;$(TargetDir)SQLitePCLRaw.core.dll;$(TargetDir)SQLitePCLRaw.provider.e_sqlite3.dll;$(TargetDir)SQLitePCLRaw.batteries_v2.dll" />
+      <_PluginNative Include="@(Content)" Condition="$([System.String]::Copy('%(Content.Link)').StartsWith('native/'))" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_PluginManaged)" DestinationFolder="$(TargetDir)plugins/FMMatchLens" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_PluginNative)" DestinationFiles="@(_PluginNative->'$(TargetDir)plugins/FMMatchLens/%(Link)')" SkipUnchangedFiles="true" />
+    <ItemGroup>
+      <FileWrites Include="@(_PluginManaged->'$(TargetDir)plugins/FMMatchLens/%(Filename)%(Extension)');@(_PluginNative->'$(TargetDir)plugins/FMMatchLens/%(Link)')" />
+    </ItemGroup>
+  </Target>
 
   <Target Name="GenerateProjectMetadata" BeforeTargets="CoreCompile">
     <PropertyGroup>

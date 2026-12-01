@@ -1,0 +1,112 @@
+using System.Threading.Channels;
+using System.Diagnostics;
+using FMMatchLens.Plugin.Diagnostics;
+using Microsoft.Data.Sqlite;
+using static FMMatchLens.Plugin.Persistence.SqliteCommands;
+
+namespace FMMatchLens.Plugin.Persistence.Indexing;
+
+internal sealed class ArchiveIndexCoordinator : IDisposable
+{
+    private readonly SqliteConnectionFactory _connections;
+    private SqliteConnection Open() => _connections.Open();
+    private readonly Channel<IndexWork> _queue = Channel.CreateBounded<IndexWork>(new BoundedChannelOptions(1024)
+        { SingleReader = true, FullMode = BoundedChannelFullMode.Wait });
+    private readonly CancellationTokenSource _stop = new();
+    private readonly Task _worker;
+    private readonly Timer _timer;
+    private sealed record IndexWork(string? Path, long ScanId = 0);
+    private readonly object _scanGate = new();
+    private long _requestedScanId, _queuedScanId, _completedScanId, _failedScanId;
+    private string? _scanError;
+    private volatile bool _indexing = true;
+    private volatile bool _ready;
+    private string? _lastError;
+    private readonly ArchiveIndexWriter _writer;
+    private readonly ArchiveReconciler _reconciler;
+    private readonly DatabaseDiagnostics _diagnostics;
+    internal ArchiveIndexCoordinator(SqliteConnectionFactory connections, DatabaseDiagnostics diagnostics)
+    {
+        _diagnostics = diagnostics;
+        _connections = connections;
+        _writer = new ArchiveIndexWriter(connections.Options.ArchiveRoot);
+        _reconciler = new ArchiveReconciler(connections.Options.ArchiveRoot, _writer);
+        using (var db = Open()) _ready = Convert.ToInt64(Scalar(db, "SELECT COUNT(*) FROM archives")) > 0;
+        _worker = Task.Run(RunAsync);
+        RequestScan();
+        _timer = new Timer(_ => { try { RequestScan(); } catch (InvalidOperationException) { } }, null, connections.Options.ReconcileInterval, connections.Options.ReconcileInterval);
+    }
+
+    public object Status
+    {
+        get { lock (_scanGate) return new { enabled = true, indexing = _indexing, ready = _ready, lastError = _lastError,
+            requestedScanId = _requestedScanId, completedScanId = _completedScanId, failedScanId = _failedScanId,
+            scanError = _scanError, diagnostics = _diagnostics.Snapshot() }; }
+    }
+    public long RequestScan()
+    {
+        lock (_scanGate)
+        {
+            if (_queuedScanId != 0) return _queuedScanId;
+            var id = _requestedScanId + 1;
+            if (!_queue.Writer.TryWrite(new IndexWork(null, id)))
+                throw new InvalidOperationException("Archive index queue is full or closed; retry refresh.");
+            _requestedScanId = _queuedScanId = id;
+            _indexing = true;
+            return id;
+        }
+    }
+    public void Notify(string path)
+    {
+        // If saturated, the periodic reconciliation recovers every missed notification.
+        if (!_queue.Writer.TryWrite(new IndexWork(path))) { /* Periodic reconciliation recovers dropped notifications. */ }
+    }
+
+    private async Task RunAsync()
+    {
+        try
+        {
+            await foreach (var work in _queue.Reader.ReadAllAsync(_stop.Token))
+            {
+                if (work.Path is null) { lock (_scanGate) _queuedScanId = 0; }
+                try
+                {
+                    using var db = Open();
+                    if (work.Path is null)
+                    {
+                        _indexing = true;
+                        var started = Stopwatch.GetTimestamp();
+                        var allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
+                        _reconciler.Reconcile(db, _stop.Token);
+                        _diagnostics.Reconciled(started, allocatedBefore);
+                        _ready = true;
+                        lock (_scanGate) { _completedScanId = work.ScanId; _indexing = _queuedScanId != 0; }
+                    }
+                    else _writer.Index(db, work.Path);
+                    _lastError = null;
+                }
+                catch (OperationCanceledException) when (_stop.IsCancellationRequested) { throw; }
+                catch (Exception ex)
+                {
+                    lock (_scanGate)
+                    {
+                        if (work.Path is null) { _failedScanId = work.ScanId; _scanError = ex.Message; }
+                        _indexing = _queuedScanId != 0;
+                        _lastError = ex.Message;
+                    }
+                    ArchiveDiagnostics.Warning($"Archive database update failed: {ex.Message}");
+                }
+            }
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    public void Dispose()
+    {
+        _timer.Dispose();
+        _queue.Writer.TryComplete();
+        _stop.Cancel();
+        _worker.GetAwaiter().GetResult();
+        _stop.Dispose();
+    }
+}

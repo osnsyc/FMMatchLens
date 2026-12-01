@@ -33,12 +33,20 @@ export function toLibraryArchive(archive: ArchiveSummary): MatchArchive {
     homeName: item.home,
     awayName: item.away,
     homeLogo:
-      archive.homeClubUid != null
-        ? graphicsAssetUrl("club", archive.homeClubUid, "logo")
+      (archive.homeClubUid ?? archive.homeTeamUid) != null
+        ? graphicsAssetUrl(
+            "club",
+            (archive.homeClubUid ?? archive.homeTeamUid)!,
+            "logo"
+          )
         : undefined,
     awayLogo:
-      archive.awayClubUid != null
-        ? graphicsAssetUrl("club", archive.awayClubUid, "logo")
+      (archive.awayClubUid ?? archive.awayTeamUid) != null
+        ? graphicsAssetUrl(
+            "club",
+            (archive.awayClubUid ?? archive.awayTeamUid)!,
+            "logo"
+          )
         : undefined,
     matchDate,
     season: year ? `${startYear}/${String(startYear + 1).slice(-2)}` : "—",
@@ -143,15 +151,126 @@ export function createLibraryRepository(
     }
   }
   const previews = new Map<string, MatchArchive>()
+  let databaseEnabled: boolean | undefined
+  let refreshRequested = false
+  let pendingScanId = 0
+  const syncPreferences = async (changes: Preferences) => {
+    const response = await fetch(`${apiBase}/api/library/preferences`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(changes),
+    })
+    if (!response.ok)
+      throw new Error(`Library preferences: HTTP ${response.status}`)
+  }
   let cache: ArchiveSummary[] | undefined
   return {
     invalidate() {
       cache = undefined
       previews.clear()
+      refreshRequested = true
     },
     async list(query, signal) {
       signal?.throwIfAborted()
       if (!enabled) return queryLibrary([], query)
+      if (databaseEnabled === undefined) {
+        const response = await fetch(`${apiBase}/api/library/status`, {
+          signal,
+        })
+        // Older plugins do not provide the Library API.
+        if (response.status === 404) databaseEnabled = false
+        else {
+          if (!response.ok)
+            throw new Error(`Library status: HTTP ${response.status}`)
+          databaseEnabled = !!(await response.json()).enabled
+        }
+      }
+      if (databaseEnabled) {
+        // The initial background scan may still be populating the database. Wait
+        // without committing a permanently empty first result; cancellation works.
+        let targetScanId = pendingScanId
+        for (;;) {
+          const status = await fetch(`${apiBase}/api/library/status`, {
+            signal,
+          })
+          if (!status.ok)
+            throw new Error(`Library status: HTTP ${status.status}`)
+          const state = await status.json()
+          if (state.enabled === false) {
+            databaseEnabled = false
+            pendingScanId = 0
+            return this.list(query, signal)
+          }
+          if (state.initializing) {
+            // Hook installation and schema initialization run before Library requests.
+          } else if (refreshRequested) {
+            const response = await fetch(`${apiBase}/api/library/refresh`, {
+              method: "POST",
+              signal,
+            })
+            if (!response.ok)
+              throw new Error(`Library refresh: HTTP ${response.status}`)
+            const result: { scanId: number } = await response.json()
+            if (!Number.isSafeInteger(result.scanId) || result.scanId <= 0)
+              throw new Error("Library refresh: invalid scan ID")
+            pendingScanId = Math.max(pendingScanId, result.scanId)
+            targetScanId = pendingScanId
+            refreshRequested = false
+            continue
+          } else if (targetScanId > 0) {
+            if (state.completedScanId >= targetScanId) {
+              if (pendingScanId <= targetScanId) pendingScanId = 0
+              break
+            }
+            if (state.failedScanId >= targetScanId)
+              throw new Error(`Library index: ${state.scanError}`)
+          } else {
+            if (state.lastError)
+              throw new Error(`Library index: ${state.lastError}`)
+            if (state.ready || !state.indexing) break
+          }
+          await new Promise<void>((resolve, reject) => {
+            const done = () => {
+              signal?.removeEventListener("abort", abort)
+              resolve()
+            }
+            const timer = setTimeout(done, 300)
+            const abort = () => {
+              clearTimeout(timer)
+              reject(signal?.reason)
+            }
+            signal?.addEventListener("abort", abort, { once: true })
+            if (signal?.aborted) abort()
+          })
+        }
+        const params = new URLSearchParams()
+        for (const [name, value] of Object.entries(query)) {
+          if (value !== null) params.set(name, String(value))
+        }
+        const response = await fetch(
+          `${apiBase}/api/library/matches?${params}`,
+          { signal }
+        )
+        if (!response.ok)
+          throw new Error(`Archive library: HTTP ${response.status}`)
+        const result: Omit<LibraryResult, "items"> & {
+          items: ArchiveSummary[]
+        } = await response.json()
+        return {
+          ...result,
+          competitions: result.competitions.map((competition) => ({
+            ...competition,
+            logo: competition.uid
+              ? graphicsAssetUrl("comp", competition.uid, "logo")
+              : undefined,
+          })),
+          items: result.items.map((m) => ({
+            ...toLibraryArchive(m),
+            favorite: m.favorite ?? false,
+            lastViewedAt: m.lastViewedAt,
+          })),
+        }
+      }
       if (cache)
         return queryLibrary(
           cache.map((m, index) => ({
@@ -203,16 +322,71 @@ export function createLibraryRepository(
         }
 
       const response = await fetch(
-        `${apiBase}/api/archives/${encodeURIComponent(match.matchId)}/frames?fromTick=${match.lastTick}&stride=1&limit=1`,
+        databaseEnabled
+          ? `${apiBase}/api/library/matches/${encodeURIComponent(match.matchId)}/preview`
+          : `${apiBase}/api/archives/${encodeURIComponent(match.matchId)}/frames?fromTick=${match.lastTick}&stride=1&limit=1`,
         { signal }
       )
       if (!response.ok)
         throw new Error(`Archive preview: HTTP ${response.status}`)
+      const payload = await response.json()
+      if (databaseEnabled) {
+        const data = payload as {
+          h: number[] | null
+          a: number[] | null
+          p: number[] | null
+          n: string | null
+        }
+        const stats = (v: number[] | null) =>
+          v
+            ? {
+                shotsOnTarget: v[3],
+                clearCutChances: v[4],
+                passesAttempted: v[5],
+                passesCompleted: v[6],
+                corners: v[7],
+                fouls: v[8],
+                progressivePasses: v[9],
+                finalThirdPasses: v[10],
+                crosses: v[11],
+                crossesCompleted: v[12],
+              }
+            : undefined
+        const preview: MatchArchive = {
+          ...match,
+          homeXg: data.h?.[0],
+          awayXg: data.a?.[0],
+          homeShots: data.h?.[2],
+          awayShots: data.a?.[2],
+          homePossession:
+            data.h && data.a && data.h[1] + data.a[1] > 0
+              ? Math.round((data.h[1] / (data.h[1] + data.a[1])) * 100)
+              : undefined,
+          homePreviewStats: stats(data.h),
+          awayPreviewStats: stats(data.a),
+          playerOfTheMatch:
+            data.p && data.n
+              ? {
+                  name: data.n,
+                  side: data.p[1] ? "home" : "away",
+                  rating: data.p[2],
+                  portraitUrl: graphicsAssetUrl(
+                    "person",
+                    data.p[0],
+                    "portrait"
+                  ),
+                }
+              : undefined,
+        }
+        signal?.throwIfAborted()
+        previews.set(cacheKey, preview)
+        return preview
+      }
       const data: {
         frames: RealtimeFrame[]
         metadata?: RealtimeMatchMetadata
         metadataTimeline?: RealtimeMatchMetadata[]
-      } = await response.json()
+      } = payload
       const frame = data.frames.at(-1)
       const metadata = data.metadataTimeline?.at(-1) ?? data.metadata
       const logo = (side: "home" | "away") => {
@@ -270,10 +444,20 @@ export function createLibraryRepository(
     async setFavorite(ids, value) {
       for (const id of ids) prefs.favorites[id] = value
       persist()
+      if (databaseEnabled)
+        await syncPreferences({
+          favorites: Object.fromEntries(ids.map((id) => [id, value])),
+          viewed: {},
+        })
     },
     async markViewed(id) {
       prefs.viewed[id] = Date.now()
       persist()
+      if (databaseEnabled)
+        await syncPreferences({
+          favorites: {},
+          viewed: { [id]: prefs.viewed[id] },
+        })
     },
   }
 }

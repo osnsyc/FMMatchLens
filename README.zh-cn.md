@@ -212,6 +212,7 @@ CaptureDetailedMatches = false
 Mode = release
 
 [Archive]
+EnableSqliteDatabase = false
 Compression = Fast
 ChunkTicks = 2400
 MaxChunkLatencyMs = 60000
@@ -224,6 +225,7 @@ QueueCapacity = 8
 | `Capture.CaptureNonLiveMatches` | `false` | 额外采集实时直播配对以外的 mode 0 一线队比赛。 |
 | `Capture.CaptureDetailedMatches` | `false` | 独立采集全细节模拟的 mode 1 比赛。 |
 | `Logging.Mode` | `release` | `release` 输出关键状态、内存阈值通知、警告和错误；`debug` 额外输出 Hook 与帧诊断信息。 |
+| `Archive.EnableSqliteDatabase` | `false` | 重启生效。启用 `data/db.sqlite` 共享数据库、增量索引和 Match Library 后端检索。安装时需保留插件旁的 SQLite DLL 和 `native` 目录。参见[数据库设计与平台说明](docs/sqlite-database.md)。 |
 | `Archive.Compression` | `Fast` | `Fast` 使用独立的 zlib 封装 Deflate 块；`None` 禁用数据块压缩。 |
 | `Archive.ChunkTicks` | `2400` | 单个可独立恢复数据块的最大 Tick 数。按默认每秒约 4 个 Tick 计算，约对应比赛内 10 分钟。达到此数量或达到 `MaxChunkLatencyMs` 时，哪个条件先满足就先提交。 |
 | `Archive.MaxChunkLatencyMs` | `60000` | 未达到 Tick 上限时，提交部分数据块的最大等待时间（毫秒）。默认 60 秒主要用于应对暂停或 Tick 产生异常缓慢的情况；正常比赛中通常会先达到 `ChunkTicks`。 |
@@ -316,7 +318,7 @@ npm run build
 
 | 组件 | 输出目录 |
 | --- | --- |
-| 插件 | `src/FMMatchLens.Plugin/bin/Release/net6.0/` |
+| 插件 | `src/FMMatchLens.Plugin/bin/Release/net6.0/plugins/FMMatchLens/` |
 | 数据面板 | `frontend/dist/` |
 
 ### 安装本地开发版插件
@@ -327,7 +329,7 @@ npm run build
 $gameRoot = "C:\Path\To\Football Manager 2026"
 $pluginRoot = Join-Path $gameRoot "BepInEx\plugins\FMMatchLens"
 New-Item -ItemType Directory -Force -Path $pluginRoot
-Copy-Item "src\FMMatchLens.Plugin\bin\Release\net6.0\FMMatchLens.Plugin.dll" $pluginRoot -Force
+Copy-Item "src\FMMatchLens.Plugin\bin\Release\net6.0\plugins\FMMatchLens\*" $pluginRoot -Recurse -Force
 ```
 
 启动游戏后，可在 BepInEx 日志中搜索 `FMMatchLens` 确认加载状态。需要排查 Hook 或采集问题时，将 `Logging.Mode` 改为 `debug` 并重启游戏。

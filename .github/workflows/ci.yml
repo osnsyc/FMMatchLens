@@ -15,6 +15,23 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  database:
+    name: SQLite database (win-x64)
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - name: Prepare compile-time plugin references
+        shell: pwsh
+        run: ./.github/scripts/prepare-plugin-dependencies.ps1
+      - name: Test native SQLite and database lifecycle
+        run: dotnet run --project tests/FMMatchLens.Database.Tests --configuration Release
+      - name: Test installable distribution in isolation
+        run: dotnet run --project tests/FMMatchLens.Database.Tests --configuration Release --no-build -- --distribution src/FMMatchLens.Plugin/bin/Release/net6.0/plugins/FMMatchLens
+
   build:
     name: Build and validate
     runs-on: windows-latest
@@ -58,6 +75,10 @@ jobs:
         working-directory: frontend
         run: npm ci
 
+      - name: Test Match Library repository
+        working-directory: frontend
+        run: npm test -- tests/matchLibrary.test.ts
+
       - name: Lint frontend
         working-directory: frontend
         run: npm run lint
@@ -66,6 +87,10 @@ jobs:
         working-directory: frontend
         run: npm run build
 
+      - name: Package plugin and report sizes
+        shell: pwsh
+        run: ./.github/scripts/package-plugin.ps1
+
       - name: Upload build outputs
         uses: actions/upload-artifact@v7
         with:
@@ -73,5 +98,6 @@ jobs:
           if-no-files-found: error
           retention-days: 7
           path: |
-            src/FMMatchLens.Plugin/bin/Release/net6.0/FMMatchLens.Plugin.dll
+            src/FMMatchLens.Plugin/bin/Release/net6.0/plugins/
+            artifacts/
             frontend/dist/

@@ -10,6 +10,11 @@ Mode = release
 
 [Archive]
 
+## Restart required. Shared SQLite database and server-side Match Library search.
+## Currently released and tested on Windows x64 (Steam/XGP) only.
+## Original .fmlens files remain authoritative. Disabled by default.
+EnableSqliteDatabase = false
+
 ## None or Fast (independent zlib-wrapped Deflate chunks).
 Compression = Fast
 

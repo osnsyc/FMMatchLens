@@ -68,6 +68,12 @@ jobs:
       - name: Build plugin
         run: dotnet build src/FMMatchLens.Plugin/FMMatchLens.Plugin.csproj --configuration Release
 
+      - name: Validate plugin persistence
+        run: dotnet run --project tests/FMMatchLens.Database.Tests --configuration Release
+
+      - name: Validate installable distribution
+        run: dotnet run --project tests/FMMatchLens.Database.Tests --configuration Release --no-build -- --distribution src/FMMatchLens.Plugin/bin/Release/net6.0/plugins/FMMatchLens
+
       - name: Install frontend dependencies
         working-directory: frontend
         run: npm ci
@@ -85,20 +91,12 @@ jobs:
         env:
           VERSION: ${{ steps.metadata.outputs.version }}
         run: |
-          $releaseRoot = Join-Path $env:RUNNER_TEMP "fmmatchlens-release"
-          $pluginStage = Join-Path $releaseRoot "plugin"
-          $dashboardStage = Join-Path $releaseRoot "dashboard"
-          $pluginDirectory = Join-Path $pluginStage "BepInEx/plugins/FMMatchLens"
-          $configDirectory = Join-Path $pluginStage "BepInEx/config"
-          New-Item -ItemType Directory -Force -Path $pluginDirectory, $configDirectory, $dashboardStage, artifacts | Out-Null
-
-          Copy-Item -LiteralPath src/FMMatchLens.Plugin/bin/Release/net6.0/FMMatchLens.Plugin.dll -Destination $pluginDirectory
-          Copy-Item -LiteralPath config/com.fmmatchlens.plugin.cfg.example -Destination $configDirectory
-          Copy-Item -LiteralPath README.md, README.zh-cn.md, CHANGELOG.md -Destination $pluginStage
+          ./.github/scripts/package-plugin.ps1
+          $dashboardStage = Join-Path $env:RUNNER_TEMP "fmmatchlens-dashboard"
+          New-Item -ItemType Directory -Force -Path $dashboardStage | Out-Null
           Copy-Item -Path frontend/dist/* -Destination $dashboardStage -Recurse
           Copy-Item -LiteralPath README.md, README.zh-cn.md, CHANGELOG.md -Destination $dashboardStage
 
-          Compress-Archive -Path (Join-Path $pluginStage "*") -DestinationPath "artifacts/FMMatchLens-plugin-v$env:VERSION.zip"
           Compress-Archive -Path (Join-Path $dashboardStage "*") -DestinationPath "artifacts/FMMatchLens-dashboard-v$env:VERSION.zip"
           Get-FileHash artifacts/*.zip -Algorithm SHA256 | ForEach-Object {
             "$($_.Hash.ToLower())  $([System.IO.Path]::GetFileName($_.Path))"
@@ -110,7 +108,9 @@ jobs:
           name: fmmatchlens-release-${{ steps.metadata.outputs.version }}
           if-no-files-found: error
           retention-days: 30
-          path: artifacts/
+          path: |
+            artifacts/*.zip
+            artifacts/SHA256SUMS.txt
 
       - name: Create GitHub Release
         shell: pwsh

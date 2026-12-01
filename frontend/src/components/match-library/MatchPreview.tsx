@@ -103,6 +103,22 @@ function MatchStatistics({ match }: { match: MatchArchive }) {
       home: h?.passesCompleted,
       away: a?.passesCompleted,
     },
+    {
+      label: t("matchLibrary.progressivePasses"),
+      home: h?.progressivePasses,
+      away: a?.progressivePasses,
+    },
+    {
+      label: t("matchLibrary.finalThirdPasses"),
+      home: h?.finalThirdPasses,
+      away: a?.finalThirdPasses,
+    },
+    { label: t("matchLibrary.crosses"), home: h?.crosses, away: a?.crosses },
+    {
+      label: t("matchLibrary.crossesCompleted"),
+      home: h?.crossesCompleted,
+      away: a?.crossesCompleted,
+    },
     { label: t("matchLibrary.corners"), home: h?.corners, away: a?.corners },
     { label: t("matchLibrary.fouls"), home: h?.fouls, away: a?.fouls },
   ]

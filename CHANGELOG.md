@@ -7,6 +7,7 @@ This file records the project's important changes. Version numbers follow [Seman
 
 ### Added
 
+- Optional SQLite archive database (`Archive.EnableSqliteDatabase`, disabled by default), shared by live, mode0 and mode1 capture. Includes background incremental reconciliation, FTS5 substring search, persisted favorites/view history and final-frame previews through dedicated Library endpoints. Release packages currently include only the Windows x64 native SQLite library.
 - Detailed match archive library with competition, season and date filters, search, sorting, local favorites, recently viewed matches, and previews from archived match data. Switch between the library and the existing compact picker with the title-bar Details / Compact buttons; the view preference is remembered.
 
 ## [0.9.0-exp.fullcap.1]
