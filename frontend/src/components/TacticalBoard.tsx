@@ -1,4 +1,7 @@
-import { useStoredChoice, useStoredPreference } from "@/hooks/useStoredPreference"
+import {
+  useStoredChoice,
+  useStoredPreference,
+} from "@/hooks/useStoredPreference"
 import { parseMetricSelection } from "@/lib/preferences"
 import type { LiveMotionSource, LiveMotionStatus } from "@/api/liveMotionSource"
 import type {
@@ -10,12 +13,14 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type CSSProperties,
+  type RefObject,
 } from "react"
 import { createPortal } from "react-dom"
 import { useTranslation } from "react-i18next"
-import { Clock01Icon } from "@hugeicons/core-free-icons"
+import { ArrowUp01Icon, Clock01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import { Button } from "@/components/ui/button"
@@ -59,6 +64,8 @@ import {
   initialSelectedMetrics,
   metricById,
   metrics,
+  timelineWindow,
+  TIMELINE_VISIBLE_ROWS,
   type DataMetric,
   type MarkerDecoration,
   type MarkerVariant,
@@ -111,6 +118,9 @@ type HoveredTacticalPoint = {
 }
 
 const emptyShotChains: readonly ShotChain[] = []
+const allTimelineMetrics = Object.fromEntries(
+  metrics.map((metric) => [metric.id, true])
+)
 
 export const TacticalBoard = memo(function TacticalBoard({
   liveMotionSource,
@@ -134,7 +144,7 @@ export const TacticalBoard = memo(function TacticalBoard({
   const [mode, setMode] = useStoredChoice<"events" | "liveMotion">(
     "tactical.mode",
     "events",
-    ["events", "liveMotion"],
+    ["events", "liveMotion"]
   )
   const [liveStatus, setLiveStatus] = useState<
     LiveMotionStatus | ReplayMotionStatus
@@ -148,7 +158,7 @@ export const TacticalBoard = memo(function TacticalBoard({
   const [selectedMetrics, setSelectedMetrics] = useStoredPreference(
     "tactical.metrics",
     initialSelectedMetrics,
-    (value) => parseMetricSelection(value, initialSelectedMetrics),
+    (value) => parseMetricSelection(value, initialSelectedMetrics)
   )
   const [hovered, setHovered] = useState<HoveredTacticalPoint | null>(null)
   const {
@@ -296,8 +306,10 @@ export const TacticalBoard = memo(function TacticalBoard({
     () => ({
       homeColor: match.home.color ?? "var(--team-home-fallback)",
       awayColor: match.away.color ?? "var(--team-away-fallback)",
-      homeGoalkeeperColor: match.home.colorSource?.goalkeeperShirtBackgroundColor,
-      awayGoalkeeperColor: match.away.colorSource?.goalkeeperShirtBackgroundColor,
+      homeGoalkeeperColor:
+        match.home.colorSource?.goalkeeperShirtBackgroundColor,
+      awayGoalkeeperColor:
+        match.away.colorSource?.goalkeeperShirtBackgroundColor,
       showNumbers,
       tokens: cssVizTokens(
         settings.presetId,
@@ -430,7 +442,10 @@ export const TacticalBoard = memo(function TacticalBoard({
         )}
 
         {!liveMode && (
-          <Menubar className="ml-auto h-6 min-w-0 flex-1 shadow-none" style={{ boxShadow: "none" }}>
+          <Menubar
+            className="ml-auto h-6 min-w-0 flex-1 shadow-none"
+            style={{ boxShadow: "none" }}
+          >
             {groups.map((group) => {
               const groupMetrics = metrics.filter(
                 (metric) => metric.group === group.id
@@ -452,7 +467,10 @@ export const TacticalBoard = memo(function TacticalBoard({
                       {enabledCount}/{groupMetrics.length}
                     </span>
                   </MenubarTrigger>
-                  <MenubarContent className="z-[100] min-w-52 shadow-none" style={{ boxShadow: "none" }}>
+                  <MenubarContent
+                    className="z-[100] min-w-52 shadow-none"
+                    style={{ boxShadow: "none" }}
+                  >
                     <MenubarGroup>
                       <MenubarLabel>{groupLabel(group)}</MenubarLabel>
                       <MenubarSeparator />
@@ -513,7 +531,11 @@ export const TacticalBoard = memo(function TacticalBoard({
                 {Number(showNumbers)}
               </span>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="z-[100] min-w-36 shadow-none" style={{ boxShadow: "none" }}>
+            <DropdownMenuContent
+              align="end"
+              className="z-[100] min-w-36 shadow-none"
+              style={{ boxShadow: "none" }}
+            >
               <DropdownMenuCheckboxItem
                 checked={showNumbers}
                 onCheckedChange={(checked) => setShowNumbers(checked === true)}
@@ -526,9 +548,19 @@ export const TacticalBoard = memo(function TacticalBoard({
       </CardHeader>
 
       <CardContent className="flex min-h-0 flex-1 flex-col p-0">
-        <div className="flex min-h-0 min-w-0 flex-1 items-stretch gap-2 overflow-hidden px-3 pb-3 pt-0">
+        <div
+          className="tactical-board-layout flex min-h-0 min-w-0 flex-1 items-stretch gap-2 overflow-hidden px-3 pt-0 pb-3"
+          style={pitchStyle}
+        >
+          {liveMode && isPanelActive && (
+            <TacticalEventTimeline
+              key={match.matchId}
+              match={match}
+              metricLabel={metricLabel}
+            />
+          )}
           {!liveMode && (
-            <aside className="w-28 shrink-0 overflow-y-auto py-1">
+            <aside className="tactical-board-sidebar min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto py-1">
               {selectedMetricGroups.length > 0 ? (
                 <ul className="space-y-2.5">
                   {selectedMetricGroups.map(
@@ -578,7 +610,7 @@ export const TacticalBoard = memo(function TacticalBoard({
 
           <div
             data-tour="tactical-pitch"
-            className="tactical-pitch-viewport flex min-h-0 min-w-0 flex-1 items-center justify-center overflow-hidden"
+            className="tactical-pitch-viewport flex min-h-0 min-w-0 shrink-0 items-center justify-center overflow-hidden"
           >
             <div
               className="tactical-pitch relative shrink-0 text-[var(--pitch-line)]"
@@ -693,6 +725,11 @@ function sameTacticalBoardProps(
   const right = next.match
   return (
     left.tacticalEvents === right.tacticalEvents &&
+    left.matchId === right.matchId &&
+    previous.isPanelActive === next.isPanelActive &&
+    previous.liveMotionSource === next.liveMotionSource &&
+    previous.replayMotionSource === next.replayMotionSource &&
+    previous.isLiveSource === next.isLiveSource &&
     previous.loadTickFrames === next.loadTickFrames &&
     previous.isFocusMode === next.isFocusMode &&
     previous.eventFilterMode === next.eventFilterMode &&
@@ -854,6 +891,203 @@ function TacticalAssociationRow({
       </span>
     </div>
   )
+}
+
+function TacticalEventTimeline({
+  match,
+  metricLabel,
+}: {
+  match: MatchSnapshot
+  metricLabel: (metric: DataMetric) => string
+}) {
+  const { t } = useTranslation()
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const points = useMemo(
+    () =>
+      buildTacticalScene(
+        match.tacticalEvents.filter(
+          (event) => event.tick <= match.clock.elapsedTick
+        ),
+        allTimelineMetrics
+      ).points.sort((left, right) => right.tick - left.tick),
+    [match.tacticalEvents, match.clock.elapsedTick]
+  )
+  const players = useMemo(
+    () => new Map(match.players.map((player) => [player.id, player])),
+    [match.players]
+  )
+  return (
+    <aside
+      className="tactical-board-sidebar relative min-h-0 min-w-0 flex-1"
+      aria-label={t("dataMap.eventTimeline")}
+    >
+      <div
+        ref={scrollRef}
+        className="h-full overflow-x-hidden overflow-y-auto py-1"
+      >
+        {points.length === 0 ? (
+          <p className="text-[10px] text-muted-foreground">
+            {t("dataMap.noTimelineEvents")}
+          </p>
+        ) : (
+          <TacticalTimelineRows
+            points={points}
+            players={players}
+            match={match}
+            metricLabel={metricLabel}
+            scrollRef={scrollRef}
+          />
+        )}
+      </div>
+      <TimelineScrollTop scrollRef={scrollRef} />
+    </aside>
+  )
+}
+
+const TacticalTimelineRows = memo(function TacticalTimelineRows({
+  points,
+  players,
+  match,
+  metricLabel,
+  scrollRef,
+}: {
+  points: readonly TacticalRenderPoint[]
+  players: ReadonlyMap<number, MatchPlayer>
+  match: MatchSnapshot
+  metricLabel: (metric: DataMetric) => string
+  scrollRef: RefObject<HTMLDivElement | null>
+}) {
+  const { t } = useTranslation()
+  const [windowState, setWindowState] = useState({ first: 0, rowHeight: 48 })
+  useEffect(() => {
+    const element = scrollRef.current
+    if (!element) return
+    const update = () => {
+      // Keep 30 rows sufficient even in unusually tall panels.
+      const rowHeight = Math.max(
+        48,
+        Math.ceil(element.clientHeight / TIMELINE_VISIBLE_ROWS)
+      )
+      const first = Math.floor(element.scrollTop / rowHeight)
+      setWindowState((previous) =>
+        previous.first === first && previous.rowHeight === rowHeight
+          ? previous
+          : { first, rowHeight }
+      )
+    }
+    update()
+    element.addEventListener("scroll", update, { passive: true })
+    const observer = new ResizeObserver(update)
+    observer.observe(element)
+    return () => {
+      element.removeEventListener("scroll", update)
+      observer.disconnect()
+    }
+  }, [scrollRef])
+  const { start, end } = timelineWindow(points.length, windowState.first)
+  const playerName = (id: number) =>
+    players.get(id)?.name ?? t("dataMap.unknownPlayer")
+  return (
+    <ol
+      className="relative ml-2 border-l border-border/70"
+      style={{ height: points.length * windowState.rowHeight + 32 }}
+    >
+      {points.slice(start, end).map((point, index) => {
+        const metric = metricById.get(point.metricId)!
+        const color =
+          match[point.team].color ?? `var(--team-${point.team}-fallback)`
+        const associatedIds = [
+          ...new Set(
+            [point.receiverPlayerId, point.counterpart?.playerId].filter(
+              (id): id is number => id != null && id !== point.playerId
+            )
+          ),
+        ]
+        return (
+          <li
+            key={point.id}
+            aria-posinset={start + index + 1}
+            aria-setsize={points.length}
+            className="absolute inset-x-0 pr-1 pb-3 pl-3"
+            style={{
+              top: (start + index) * windowState.rowHeight,
+              height: windowState.rowHeight,
+            }}
+          >
+            <span className="absolute top-0.5 -left-[7px] bg-background">
+              <MarkerGlyph
+                shape={metric.shape}
+                variant={metric.variant}
+                decoration={metric.decoration}
+                color={color}
+                size={13}
+              />
+            </span>
+            <div
+              title={`${metricLabel(metric)} · ${formatMatchTick(point.displayTick)}`}
+              className="mb-0.5 truncate text-[10px] leading-4 font-medium"
+            >
+              {metricLabel(metric)} ·{" "}
+              <span className="font-normal text-muted-foreground tabular-nums">
+                {formatMatchTick(point.displayTick)}
+              </span>
+            </div>
+            <div
+              title={[
+                playerName(point.playerId),
+                ...associatedIds.map(playerName),
+              ].join(" → ")}
+              className="truncate text-[10px] leading-4"
+            >
+              {playerName(point.playerId)}
+              {associatedIds.map((id) => (
+                <span key={id} className="text-muted-foreground">
+                  {" "}
+                  → {playerName(id)}
+                </span>
+              ))}
+            </div>
+          </li>
+        )
+      })}
+    </ol>
+  )
+})
+
+function TimelineScrollTop({
+  scrollRef,
+}: {
+  scrollRef: RefObject<HTMLDivElement | null>
+}) {
+  const { t } = useTranslation()
+  const [visible, setVisible] = useState(false)
+  useEffect(() => {
+    const element = scrollRef.current
+    if (!element) return
+    const update = () => setVisible(element.scrollTop > 0)
+    update()
+    element.addEventListener("scroll", update, { passive: true })
+    return () => element.removeEventListener("scroll", update)
+  }, [scrollRef])
+  return visible ? (
+    <button
+      type="button"
+      aria-label={t("dataMap.backToTop")}
+      title={t("dataMap.backToTop")}
+      className="absolute bottom-2 left-1/2 flex size-7 -translate-x-1/2 items-center justify-center rounded-[var(--radius-control)] bg-primary/60 text-primary-foreground shadow-sm backdrop-blur-sm transition-colors hover:bg-primary/85 focus-visible:outline-2 focus-visible:outline-ring"
+      onClick={() =>
+        scrollRef.current?.scrollTo({
+          top: 0,
+          behavior: window.matchMedia("(prefers-reduced-motion: reduce)")
+            .matches
+            ? "instant"
+            : "smooth",
+        })
+      }
+    >
+      <HugeiconsIcon icon={ArrowUp01Icon} strokeWidth={2} className="size-4" />
+    </button>
+  ) : null
 }
 
 function formatMatchTick(tick: number) {

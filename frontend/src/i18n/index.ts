@@ -953,6 +953,9 @@ const resources = {
         invertGroup: "反选此分类",
         noSelection: "未选择数据",
         unknownPlayer: "未知球员",
+        eventTimeline: "事件时间流",
+        backToTop: "返回顶部",
+        noTimelineEvents: "暂无比赛事件",
         groups: {
           shots: "射门",
           distribution: "传递",
@@ -1976,6 +1979,9 @@ const resources = {
         invertGroup: "Invert Group",
         noSelection: "No data selected",
         unknownPlayer: "Unknown player",
+        eventTimeline: "Event timeline",
+        backToTop: "Back to top",
+        noTimelineEvents: "No match events",
         groups: {
           shots: "Shots",
           distribution: "Distribution",

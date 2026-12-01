@@ -5,6 +5,18 @@ import type {
   TeamSide,
 } from "@/types/match"
 
+export const TIMELINE_VISIBLE_ROWS = 30
+export const TIMELINE_BUFFER_ROWS = 20
+
+export function timelineWindow(count: number, firstVisible: number) {
+  const capacity = TIMELINE_VISIBLE_ROWS + TIMELINE_BUFFER_ROWS
+  const start = Math.min(
+    Math.max(0, firstVisible - TIMELINE_BUFFER_ROWS / 2),
+    Math.max(0, count - capacity)
+  )
+  return { start, end: Math.min(count, start + capacity) }
+}
+
 export type DataGroupId =
   | "shots"
   | "distribution"
