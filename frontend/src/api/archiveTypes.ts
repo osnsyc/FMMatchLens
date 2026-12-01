@@ -1,5 +1,8 @@
 export type ArchiveSummary = {
   matchId: string
+  archiveId?: number
+  homeTeamUid?: number
+  awayTeamUid?: number
   fileName?: string
   relativePath?: string
   competitionFolder?: string
@@ -12,6 +15,8 @@ export type ArchiveSummary = {
   awayName?: string
   homeClubUid?: number
   awayClubUid?: number
+  favorite?: boolean
+  lastViewedAt?: number
   matchDate?: string
   homeGoals: number
   awayGoals: number

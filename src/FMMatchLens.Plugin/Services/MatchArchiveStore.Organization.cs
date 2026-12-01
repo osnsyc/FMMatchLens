@@ -24,7 +24,7 @@ internal sealed partial class MatchArchiveStore
     private static readonly object ArchiveMoveGate = new();
 
     private IEnumerable<string> EnumerateArchivePaths() => EnumerateDirectory(_directory);
-    private static IEnumerable<string> EnumerateDirectory(string directory)
+    internal static IEnumerable<string> EnumerateDirectory(string directory)
     {
         foreach (var path in Directory.EnumerateFiles(directory, "*.fmlens", SearchOption.TopDirectoryOnly)) yield return path;
         foreach (var child in Directory.EnumerateDirectories(directory))
@@ -52,6 +52,7 @@ internal sealed partial class MatchArchiveStore
         if (!File.Exists(path)) return;
         path = TrySetFinalFileName(path, id, date, home, away, hg, ag, competition, name);
         WriteCaptureStatus(path, false, false, first, last, missing, competition, name);
+        Database?.Notify(path);
     }
 
 }

@@ -7,6 +7,8 @@ internal sealed class PluginOptions
 {
     public PluginOptions(ConfigFile config)
     {
+        EnableSqliteDatabase = config.Bind("Archive", "EnableSqliteDatabase", false,
+            "Restart required. Enable the shared SQLite archive database and server-side Match Library search. Initialization runs in the background after capture-hook installation; scans incrementally index new/changed .fmlens files across restarts.");
         CaptureNonFirstTeams = config.Bind("Capture", "CaptureNonFirstTeams", false,
             "Restart required. Additionally archive native mode 0 non-first-team matches, including your reserves/youth. Independent of CaptureNonLiveMatches. Live paired capture always remains enabled.");
         CaptureNonLiveMatches = config.Bind("Capture", "CaptureNonLiveMatches", false,
@@ -45,6 +47,7 @@ internal sealed class PluginOptions
     }
 
     public ConfigEntry<string> LogMode { get; }
+    public ConfigEntry<bool> EnableSqliteDatabase { get; }
     public ConfigEntry<bool> CaptureNonFirstTeams { get; }
     public ConfigEntry<bool> CaptureNonLiveMatches { get; }
     public ConfigEntry<bool> CaptureDetailedMatches { get; }

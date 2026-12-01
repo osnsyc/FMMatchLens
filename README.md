@@ -211,6 +211,7 @@ CaptureDetailedMatches = false
 Mode = release
 
 [Archive]
+EnableSqliteDatabase = false
 Compression = Fast
 ChunkTicks = 2400
 MaxChunkLatencyMs = 60000
@@ -223,6 +224,7 @@ QueueCapacity = 8
 | `Capture.CaptureNonLiveMatches` | `false` | Additionally archive mode 0 first-team matches outside live viewing. |
 | `Capture.CaptureDetailedMatches` | `false` | Additionally archive mode 1 matches simulated at full detail. |
 | `Logging.Mode` | `release` | `release` writes key status messages, memory thresholds, warnings and errors; `debug` also writes Hook and frame diagnostics. |
+| `Archive.EnableSqliteDatabase` | `false` | Restart required. Enable a shared SQLite database at `data/db.sqlite`, incremental indexing and server-side Match Library search. Keep the packaged SQLite DLLs and `native` directory beside the plugin. See [database design and platform notes](docs/sqlite-database.md). |
 | `Archive.Compression` | `Fast` | `Fast` uses independent zlib-wrapped Deflate chunks; `None` disables chunk compression. |
 | `Archive.ChunkTicks` | `2400` | Maximum captured ticks in one independently recoverable chunk. With the default capture rate of about 4 ticks per second, this is roughly 10 in-game minutes. The chunk is submitted when this limit or `MaxChunkLatencyMs` is reached, whichever comes first. |
 | `Archive.MaxChunkLatencyMs` | `60000` | Maximum delay in milliseconds before submitting a partial chunk. The default 60 seconds is mainly a fallback for pauses or unusually slow tick production; during a normal match, `ChunkTicks` usually triggers first. |
@@ -315,18 +317,18 @@ Build outputs:
 
 | Component | Output directory |
 | --- | --- |
-| Plugin | `src/FMMatchLens.Plugin/bin/Release/net6.0/` |
+| Plugin | `src/FMMatchLens.Plugin/bin/Release/net6.0/plugins/FMMatchLens/` |
 | Dashboard | `frontend/dist/` |
 
 ### Install a local development build
 
-After completing a Release build, copy the plugin DLL into the existing BepInEx installation:
+After completing a Release build, copy the complete installable plugin directory into the existing BepInEx installation:
 
 ```powershell
 $gameRoot = "C:\Path\To\Football Manager 2026"
 $pluginRoot = Join-Path $gameRoot "BepInEx\plugins\FMMatchLens"
 New-Item -ItemType Directory -Force -Path $pluginRoot
-Copy-Item "src\FMMatchLens.Plugin\bin\Release\net6.0\FMMatchLens.Plugin.dll" $pluginRoot -Force
+Copy-Item "src\FMMatchLens.Plugin\bin\Release\net6.0\plugins\FMMatchLens\*" $pluginRoot -Recurse -Force
 ```
 
 Start the game and search the BepInEx log for `FMMatchLens` to confirm that it loaded. Set `Logging.Mode` to `debug` and restart the game when investigating Hook or data collection problems.

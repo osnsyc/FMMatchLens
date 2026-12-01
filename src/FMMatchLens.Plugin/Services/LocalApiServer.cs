@@ -1,3 +1,5 @@
+using FMMatchLens.Plugin.Persistence;
+using FMMatchLens.Plugin.Persistence.Queries;
 using FMMatchLens.Plugin.Diagnostics;
 using FMMatchLens.Plugin.Domain;
 using System.Net;
@@ -138,6 +140,12 @@ internal sealed class LocalApiServer : IDisposable
             }
 
             var path = context.Request.Url?.AbsolutePath ?? "/";
+
+            if (path.StartsWith("/api/library/", StringComparison.Ordinal))
+            {
+                await HandleLibraryRequestAsync(context, path, cancellationToken).ConfigureAwait(false);
+                return;
+            }
 
             if (path.StartsWith("/api/assets/", StringComparison.Ordinal))
             {
@@ -286,6 +294,80 @@ internal sealed class LocalApiServer : IDisposable
         response.Close();
     }
 
+    private async Task HandleLibraryRequestAsync(HttpListenerContext context, string path, CancellationToken cancellationToken)
+    {
+        var database = _archives.Database;
+        if (path == "/api/library/status" && context.Request.HttpMethod == "GET")
+        {
+            await WriteJsonAsync(context.Response, _archives.DatabaseStatus, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+        if (database is null)
+        {
+            context.Response.StatusCode = 503;
+            await WriteJsonAsync(context.Response, new { error = "database_disabled" }, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+        var request = context.Request;
+        if (path == "/api/library/matches" && request.HttpMethod == "GET")
+        {
+            var q = request.QueryString;
+            var uid = uint.TryParse(q["competitionUid"], out var parsedUid) ? (uint?)parsedUid : null;
+            var query = new LibraryQuery(q["season"] ?? "all", q["saveId"] ?? "all", q["scope"] ?? "all", uid,
+                (q["search"] ?? "")[..Math.Min(q["search"]?.Length ?? 0, 512)], q["from"] ?? "", q["to"] ?? "",
+                q["sort"] ?? "matchDate", q["desc"] != "false", ParseQueryInt(q["page"], 0), ParseQueryInt(q["pageSize"], 50));
+            await WriteJsonAsync(context.Response, database.Query(query), cancellationToken).ConfigureAwait(false);
+            return;
+        }
+        if (path == "/api/library/refresh" && request.HttpMethod == "POST")
+        {
+            var scanId = database.RequestScan();
+            await WriteJsonAsync(context.Response, new { scanId }, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+        if (path == "/api/library/preferences" && request.HttpMethod == "POST")
+        {
+            // Bound both fixed and chunked request bodies before deserializing.
+            using var buffer = new MemoryStream();
+            var chunk = new byte[8192];
+            int read;
+            while ((read = await request.InputStream.ReadAsync(chunk, cancellationToken).ConfigureAwait(false)) > 0)
+            {
+                if (buffer.Length + read > 4 * 1024 * 1024)
+                {
+                    context.Response.StatusCode = 413;
+                    await WriteJsonAsync(context.Response, new { error = "preferences_too_large" }, cancellationToken).ConfigureAwait(false);
+                    return;
+                }
+                buffer.Write(chunk, 0, read);
+            }
+            try
+            {
+                var prefs = JsonSerializer.Deserialize<LibraryPreferences>(buffer.ToArray(), ArchiveDatabase.Json);
+                if (prefs?.Favorites is null || prefs.Viewed is null) throw new JsonException("Missing preferences.");
+                database.SavePreferences(prefs);
+            }
+            catch (JsonException)
+            {
+                context.Response.StatusCode = 400;
+                await WriteJsonAsync(context.Response, new { error = "invalid_preferences" }, cancellationToken).ConfigureAwait(false);
+                return;
+            }
+            await WriteJsonAsync(context.Response, new { ok = true }, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+        var segments = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (segments.Length == 5 && segments[2] == "matches" && segments[4] == "preview" && request.HttpMethod == "GET")
+        {
+            var preview = database.Preview(Uri.UnescapeDataString(segments[3]));
+            if (preview is null) context.Response.StatusCode = 404;
+            await WriteJsonAsync(context.Response, preview, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+        context.Response.StatusCode = 404;
+        await WriteJsonAsync(context.Response, new { error = "not_found" }, cancellationToken).ConfigureAwait(false);
+    }
+
     private async Task HandleArchiveRequestAsync(HttpListenerContext context, string path, CancellationToken cancellationToken)
     {
         var segments = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
@@ -367,7 +449,7 @@ internal sealed class LocalApiServer : IDisposable
     private static void AddCorsHeaders(HttpListenerResponse response)
     {
         response.Headers["Access-Control-Allow-Origin"] = "*";
-        response.Headers["Access-Control-Allow-Methods"] = "GET, OPTIONS";
+        response.Headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS";
         response.Headers["Access-Control-Allow-Headers"] = "Content-Type";
     }
 

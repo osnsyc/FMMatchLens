@@ -4,6 +4,10 @@ export interface TeamPreviewStats {
   clearCutChances?: number
   passesCompleted?: number
   passesAttempted?: number
+  progressivePasses?: number
+  finalThirdPasses?: number
+  crosses?: number
+  crossesCompleted?: number
   corners?: number
   fouls?: number
   tacklesWon?: number

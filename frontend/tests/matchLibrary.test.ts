@@ -142,9 +142,164 @@ describe("match library queries", () => {
 })
 
 describe("archive library integration", () => {
+  it("waits for deferred initialization before refreshing and querying", async () => {
+    let polls = 0
+    let initialized = false
+    const fetch = vi.fn(async (url: string) => {
+      if (url.endsWith("/status")) {
+        initialized = ++polls >= 3
+        return {
+          ok: true,
+          json: async () => ({
+            enabled: true,
+            initializing: !initialized,
+            ready: initialized,
+            indexing: !initialized,
+            completedScanId: 1,
+          }),
+        }
+      }
+      expect(initialized).toBe(true)
+      return {
+        ok: true,
+        json: async () =>
+          url.endsWith("/refresh")
+            ? { scanId: 1 }
+            : { items: [], competitions: [], seasons: [], saves: [] },
+      }
+    })
+    vi.stubGlobal("fetch", fetch)
+    const repo = createLibraryRepository("http://deferred")
+    repo.invalidate?.()
+    await repo.list(defaultQuery)
+    expect(fetch.mock.calls.some(([url]) => url.endsWith("/refresh"))).toBe(
+      true
+    )
+  })
+
+  it("falls back to legacy archives if background initialization fails", async () => {
+    let polls = 0
+    const fetch = vi.fn(async (url: string) => ({
+      ok: true,
+      json: async () =>
+        url.endsWith("/status")
+          ? ++polls === 1
+            ? { enabled: true, initializing: true }
+            : {
+                enabled: false,
+                initializing: false,
+                lastError: "schema failure",
+              }
+          : { items: [archive(1)], pageCount: 1 },
+    }))
+    vi.stubGlobal("fetch", fetch)
+    const repo = createLibraryRepository("http://init-failure")
+    repo.invalidate?.()
+    expect((await repo.list(defaultQuery)).totalLibrary).toBe(1)
+    expect(
+      fetch.mock.calls.some(([url]) => url.includes("/api/archives?"))
+    ).toBe(true)
+    expect(fetch.mock.calls.some(([url]) => url.endsWith("/refresh"))).toBe(
+      false
+    )
+  })
+
+  it("uses server-side filters and paging without downloading the archive collection", async () => {
+    const fetch = vi.fn(async (url: string) => ({
+      ok: true,
+      json: async () =>
+        url.endsWith("/status")
+          ? { enabled: true, indexing: false }
+          : url.endsWith("/preferences")
+            ? { ok: true }
+            : {
+                items: [archive(42, { favorite: true })],
+                page: 3,
+                pageCount: 100,
+                totalCount: 5000,
+                totalLibrary: 100000,
+                scopeCount: 9000,
+                storageBytes: 1000000,
+                competitions: [],
+                seasons: ["2026/27"],
+                saves: [],
+              },
+    }))
+    vi.stubGlobal("fetch", fetch)
+    const repo = createLibraryRepository("http://database")
+    const result = await repo.list({
+      ...defaultQuery,
+      search: "中文 2-1",
+      page: 3,
+    })
+    expect(result).toMatchObject({ page: 3, totalLibrary: 100000 })
+    expect(result.items[0]).toMatchObject({ matchId: "42", favorite: true })
+    const calls = fetch.mock.calls.map(([url]) => url)
+    expect(calls.some((url) => url.includes("/api/archives"))).toBe(false)
+    const request = new URL(calls.find((url) => url.includes("/matches?"))!)
+    expect(request.searchParams.get("search")).toBe("中文 2-1")
+    expect(request.searchParams.get("page")).toBe("3")
+    await repo.setFavorite(["42"], false)
+    expect(fetch.mock.calls.at(-1)![0]).toBe(
+      "http://database/api/library/preferences"
+    )
+  })
+
+  it("uses the dedicated database preview endpoint", async () => {
+    const fetch = vi.fn(async (url: string) => ({
+      ok: true,
+      json: async () =>
+        url.endsWith("/status")
+          ? { enabled: true, indexing: false }
+          : url.endsWith("/preview")
+            ? {
+                h: [1.5, 60, 10, 5, 2, 100, 80, 3, 4, 25, 17, 12, 5],
+                a: [0.5, 40, 5, 1, 0, 80, 60, 1, 2, 15, 9, 6, 2],
+                p: [42, 1, 8.2],
+                n: "Winner",
+              }
+            : { items: [], competitions: [], seasons: [], saves: [] },
+    }))
+    vi.stubGlobal("fetch", fetch)
+    const repo = createLibraryRepository("http://preview")
+    await repo.list(defaultQuery)
+    const preview = await repo.preview!(
+      toLibraryArchive(archive(1, { homeTeamUid: 11, awayTeamUid: 2 }))
+    )
+    expect(preview).toMatchObject({
+      homeLogo: "assets/club/11",
+      homeXg: 1.5,
+      homePossession: 60,
+      homePreviewStats: {
+        passesAttempted: 100,
+        passesCompleted: 80,
+        corners: 3,
+        fouls: 4,
+        progressivePasses: 25,
+        finalThirdPasses: 17,
+        crosses: 12,
+        crossesCompleted: 5,
+      },
+      awayPreviewStats: {
+        corners: 1,
+        fouls: 2,
+        progressivePasses: 15,
+        finalThirdPasses: 9,
+        crosses: 6,
+        crossesCompleted: 2,
+      },
+      playerOfTheMatch: { name: "Winner", rating: 8.2, side: "home" },
+    })
+    expect(fetch.mock.calls.at(-1)![0]).toBe(
+      "http://preview/api/library/matches/1/preview"
+    )
+  })
+
   it("loads every backend page, caches filters and maps the selected archive to its compact page", async () => {
     const rows = Array.from({ length: 53 }, (_, i) => archive(i))
     const fetch = vi.fn(async (url: string) => {
+      if (url.endsWith("/api/library/status"))
+        return { ok: true, json: async () => ({ enabled: false }) }
       const page = Number(new URL(url).searchParams.get("page"))
       return {
         ok: true,
@@ -175,10 +330,10 @@ describe("archive library integration", () => {
         (m) => m.matchId
       )
     ).toEqual(["1"])
-    expect(fetch).toHaveBeenCalledTimes(2)
+    expect(fetch).toHaveBeenCalledTimes(3)
     repo.invalidate?.()
     await repo.list(defaultQuery)
-    expect(fetch).toHaveBeenCalledTimes(4)
+    expect(fetch).toHaveBeenCalledTimes(5)
   })
 
   it("honors cancellation, reports HTTP failures and avoids connections in online demo mode", async () => {
@@ -250,7 +405,126 @@ describe("archive library integration", () => {
   })
   it("maps summary club IDs to transparent badge assets for table rows", () => {
     expect(
-      toLibraryArchive(archive(1, { homeClubUid: 12, awayClubUid: 34 }))
+      toLibraryArchive(
+        archive(1, {
+          homeClubUid: 12,
+          awayClubUid: 34,
+          homeTeamUid: 100,
+          awayTeamUid: 200,
+        })
+      )
     ).toMatchObject({ homeLogo: "assets/club/12", awayLogo: "assets/club/34" })
+  })
+})
+
+describe("database refresh completion", () => {
+  it("reports a failed requested scan without fetching old rows", async () => {
+    const fetch = vi.fn(async (url: string) => ({
+      ok: true,
+      json: async () =>
+        url.endsWith("/refresh")
+          ? { scanId: 3 }
+          : {
+              enabled: true,
+              ready: true,
+              indexing: false,
+              completedScanId: 2,
+              failedScanId: 3,
+              scanError: "directory unavailable",
+            },
+    }))
+    vi.stubGlobal("fetch", fetch)
+    const repo = createLibraryRepository("http://failed-refresh")
+    repo.invalidate?.()
+    await expect(repo.list(defaultQuery)).rejects.toThrow(
+      "directory unavailable"
+    )
+    expect(fetch.mock.calls.some(([url]) => url.includes("/matches?"))).toBe(
+      false
+    )
+  })
+  it("waits for the requested scan even when an existing database is ready", async () => {
+    let polls = 0
+    let completed = 4
+    const fetch = vi.fn(async (url: string) => {
+      if (url.endsWith("/refresh"))
+        return { ok: true, json: async () => ({ scanId: 5 }) }
+      if (url.endsWith("/status")) {
+        if (++polls >= 3) completed = 5
+        return {
+          ok: true,
+          json: async () => ({
+            enabled: true,
+            ready: true,
+            indexing: completed < 5,
+            completedScanId: completed,
+          }),
+        }
+      }
+      expect(completed).toBe(5)
+      return {
+        ok: true,
+        json: async () => ({
+          items: [],
+          competitions: [],
+          seasons: [],
+          saves: [],
+        }),
+      }
+    })
+    vi.stubGlobal("fetch", fetch)
+    const repo = createLibraryRepository("http://refresh")
+    repo.invalidate?.()
+    await repo.list(defaultQuery)
+    expect(polls).toBe(3)
+    expect(
+      fetch.mock.calls.filter(([url]) => url.includes("/matches?"))
+    ).toHaveLength(1)
+  })
+
+  it("retains the pending scan after cancellation and does not query stale rows", async () => {
+    const controller = new AbortController()
+    let readyToFinish = false
+    let statuses = 0
+    const fetch = vi.fn(async (url: string) => {
+      if (url.endsWith("/refresh"))
+        return { ok: true, json: async () => ({ scanId: 7 }) }
+      if (url.endsWith("/status")) {
+        if (++statuses === 2) controller.abort()
+        return {
+          ok: true,
+          json: async () => ({
+            enabled: true,
+            ready: true,
+            indexing: !readyToFinish,
+            completedScanId: readyToFinish ? 7 : 6,
+          }),
+        }
+      }
+      expect(readyToFinish).toBe(true)
+      return {
+        ok: true,
+        json: async () => ({
+          items: [],
+          competitions: [],
+          seasons: [],
+          saves: [],
+        }),
+      }
+    })
+    vi.stubGlobal("fetch", fetch)
+    const repo = createLibraryRepository("http://cancel-refresh")
+    repo.invalidate?.()
+    await expect(
+      repo.list(defaultQuery, controller.signal)
+    ).rejects.toBeDefined()
+    expect(fetch.mock.calls.some(([url]) => url.includes("/matches?"))).toBe(
+      false
+    )
+    readyToFinish = true
+    await repo.list(defaultQuery)
+    expect(
+      fetch.mock.calls.filter(([url]) => url.endsWith("/refresh"))
+    ).toHaveLength(1)
   })
 })

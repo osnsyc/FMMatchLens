@@ -42,7 +42,7 @@ public sealed class Plugin : BasePlugin
 
         var dataPath = Path.Combine(Paths.PluginPath, "FMMatchLens", "data");
         var archiveOptions = options.GetArchiveWriteOptions();
-        _archiveStore = new MatchArchiveStore(Path.Combine(dataPath, "matches"), archiveOptions);
+        _archiveStore = new MatchArchiveStore(Path.Combine(dataPath, "matches"), archiveOptions, options.EnableSqliteDatabase.Value);
         PluginLogger.Info($"Archive writer compression: {archiveOptions.Compression}, chunk ticks: {archiveOptions.ChunkTicks}.");
         _graphicsAssets = new GameGraphicsResolver(GameGraphicsLookup.Resolve);
         var realtimeTimeline = new RealtimeMatchTimeline(_archiveStore, _graphicsAssets);
@@ -61,7 +61,11 @@ public sealed class Plugin : BasePlugin
         _apiServer.Start();
         _gameMatchTickHook = new GameMatchTickHook(realtimeTimeline, options.GetCaptureOptions());
         PluginLogger.Info($"Match capture options: {options.GetCaptureOptions()}; realtime dashboard uses live paired instances.");
-        if (!_gameMatchTickHook.Start())
+        if (_gameMatchTickHook.Start())
+        {
+            _archiveStore.StartDatabase();
+        }
+        else
         {
             if (_gameMatchTickHook.ShouldRetry)
             {
@@ -96,6 +100,7 @@ public sealed class Plugin : BasePlugin
     {
         if (_gameMatchTickHook is null || _gameMatchTickHook.IsStarted)
         {
+            if (_gameMatchTickHook?.IsStarted == true) _archiveStore?.StartDatabase();
             _hookRetryTimer?.Dispose();
             _hookRetryTimer = null;
             return;
@@ -110,6 +115,7 @@ public sealed class Plugin : BasePlugin
         {
             if (_gameMatchTickHook.Start(false))
             {
+                _archiveStore?.StartDatabase();
                 _hookRetryTimer?.Dispose();
                 _hookRetryTimer = null;
             }
