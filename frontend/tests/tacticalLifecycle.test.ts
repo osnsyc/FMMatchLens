@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest"
-import { Container, Graphics, Sprite, Texture } from "pixi.js"
+import { Container, Graphics, Sprite, Text, Texture } from "pixi.js"
+import { interpolateMotionFrame } from "@/components/tactical/shared/core/interpolation"
 import { MotionRenderer } from "@/components/tactical/shared/renderer/MotionRenderer"
 import { PixiTacticalRenderer } from "@/components/tactical/PixiTacticalRenderer"
 import type { TacticalPlayback } from "@/components/tactical/playback/core/types"
@@ -36,13 +37,121 @@ function addPlayer(renderer: MotionRenderer, playerId = 1) {
 }
 
 describe("motion renderer resource lifecycle with real Pixi objects", () => {
+  it("shows new holders immediately, retains two names and evicts the oldest", () => {
+    const renderer = motionRenderer()
+    const players = [1, 2, 3].map((playerId) => ({
+      playerId,
+      team: "home" as const,
+      shirtName: `PLAYER ${playerId}`,
+      x: playerId * 20,
+      y: 50,
+      velocityXPerTick: 0,
+      velocityYPerTick: 0,
+    }))
+    const labels = renderer.container.children.slice(2) as Text[]
+    const names = () =>
+      labels
+        .filter((label) => label.visible)
+        .map((label) => label.text)
+        .sort()
+    const render = (tick: number, now: number, ballHolderPlayerId?: number) =>
+      renderer.renderFrame({ tick, players, ballHolderPlayerId }, now)
+    try {
+      render(1, 0, 1)
+      expect(names()).toEqual(["PLAYER 1"])
+      render(2, 50, 2)
+      expect(names()).toEqual(["PLAYER 1", "PLAYER 2"])
+      render(3, 100, 1)
+      expect(names()).toEqual(["PLAYER 1", "PLAYER 2"])
+      players[0].x = 35
+      render(4, 150)
+      expect(labels.find((label) => label.text === "PLAYER 1")?.x).toBe(35)
+      render(5, 200, 3)
+      expect(names()).toEqual(["PLAYER 1", "PLAYER 3"])
+      render(6, 449)
+      expect(names()).toEqual(["PLAYER 1", "PLAYER 3"])
+      render(7, 450)
+      expect(names()).toEqual(["PLAYER 3"])
+      render(8, 550)
+      expect(names()).toEqual([])
+      render(9, 600, 2)
+      expect(names()).toEqual(["PLAYER 2"])
+      render(1, 650, 1)
+      expect(names()).toEqual(["PLAYER 1"])
+      renderer.clear()
+      expect(names()).toEqual([])
+      expect(labels.every((label) => label.text === "")).toBe(true)
+      render(1, 651, 2)
+      expect(names()).toEqual(["PLAYER 2"])
+    } finally {
+      renderer.destroy()
+    }
+    expect(labels.every((label) => label.destroyed)).toBe(true)
+  })
+  it("uses plain theme-colored labels, follows interpolation and hides removed players", () => {
+    const renderer = motionRenderer()
+    const players = [1, 2].map((playerId) => ({
+      playerId,
+      team: "home" as const,
+      shirtName: `PLAYER ${playerId}`,
+      x: playerId * 25,
+      y: 50,
+      velocityXPerTick: 0,
+      velocityYPerTick: 0,
+    }))
+    const current = { tick: 1, ballHolderPlayerId: 1, players }
+    const next = { tick: 2, ballHolderPlayerId: 2, players }
+    const labels = renderer.container.children.slice(2) as Text[]
+    try {
+      renderer.renderFrame(interpolateMotionFrame(current, next, 0.5), 0)
+      expect(labels[0].text).toBe("PLAYER 1")
+      expect(labels[0].y).toBeLessThan(50)
+      renderer.renderFrame(interpolateMotionFrame(current, next, 1), 1)
+      expect(labels[1].text).toBe("PLAYER 2")
+      expect(labels.every((label) => label.visible)).toBe(true)
+      renderer.resize(200, 200)
+      expect(labels[0].x).toBe(50)
+      expect(labels[1].x).toBe(100)
+      renderer.updateAppearance({
+        home: 0xff0000,
+        away: 0x0000ff,
+        foreground: 0xffffff,
+        nameColor: 0x123456,
+      })
+      for (const label of labels) {
+        expect(label.style.fill).toBe(0x123456)
+        expect(label.style.fontWeight).toBe("normal")
+        expect(label.style.stroke).toBeNull()
+      }
+      renderer.renderFrame({ tick: 3, players: [] }, 2)
+      expect(labels.every((label) => !label.visible)).toBe(true)
+      renderer.renderFrame(
+        {
+          tick: 4,
+          ballHolderPlayerId: 1,
+          players: [{ ...players[0], shirtName: "" }],
+        },
+        3
+      )
+      expect(labels.every((label) => !label.visible)).toBe(true)
+    } finally {
+      renderer.destroy()
+    }
+  })
   it("updates existing and new marker sizes on resize and preserves ball elevation", () => {
     const renderer = motionRenderer()
     try {
       const { marker } = addPlayer(renderer)
       expect(marker.scale.x).toBeCloseTo(14 / 20)
+      const names = renderer.container.children.slice(2) as Text[]
+      const relativeNameSize = (diameter = 20 * marker.scale.x) =>
+        names.map(
+          (label) => (Number(label.style.fontSize) * label.scale.x) / diameter
+        )
+      relativeNameSize().forEach((ratio) => expect(ratio).toBeCloseTo(0.6))
       renderer.resize(800, 400)
       expect(marker.scale.x).toBeCloseTo(18 / 20)
+      relativeNameSize().forEach((ratio) => expect(ratio).toBeCloseTo(0.6))
       const frame = {
         tick: 2,
         players: [],
@@ -52,6 +161,7 @@ describe("motion renderer resource lifecycle with real Pixi objects", () => {
       const ball = renderer.container.children[1] as Sprite
       expect(ball.width).toBeCloseTo(18 * 0.6 * (1 + 300 / 900))
       renderer.resize(600, 300)
+      relativeNameSize(15).forEach((ratio) => expect(ratio).toBeCloseTo(0.6))
       expect(ball.width).toBeCloseTo(15 * 0.6 * (1 + 300 / 900))
       const next = addPlayer(renderer, 2).marker
       expect(next.scale.x).toBeCloseTo(15 / 20)

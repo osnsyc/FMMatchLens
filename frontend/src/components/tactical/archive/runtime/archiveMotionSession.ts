@@ -90,6 +90,7 @@ export class ArchiveMotionSession {
       projectPositionToTacticalBoard(x, y, rotate, halfWidth, halfLength)
     const frame: TacticalMotionFrame = {
       tick: raw.tick,
+      ballHolderPlayerId: raw.ballHolderPlayerId,
       pitchDimensions: { length: halfLength * 2, width: halfWidth * 2 },
       players: raw.players
         .filter(
@@ -102,6 +103,7 @@ export class ArchiveMotionSession {
             playerId: p.playerId,
             team: p.team,
             shirtNumber: detail?.shirtNumber ?? detail?.squadNumber,
+            shirtName: detail?.shirtName,
             isGoalkeeper: formationGoalkeeper(raw, p, detail),
             ...project(p.x, p.y),
             positionMeters: projectPositionToPitchMeters(

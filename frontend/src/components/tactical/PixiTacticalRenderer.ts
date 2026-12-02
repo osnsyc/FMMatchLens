@@ -63,6 +63,7 @@ type ResolvedAppearance = {
   negative: number
   contrast: number
   foreground: number
+  nameColor: number
 }
 
 type MarkerRecord = {
@@ -978,6 +979,7 @@ export class PixiTacticalRenderer {
       ),
       negative: this.resolveCssColor("var(--status-negative)", 0xff7188),
       contrast: this.resolveCssColor(appearance.tokens.eventContrast, 0xf4f0ff),
+      nameColor: this.resolveCssColor("var(--text-muted)", 0x94a3b8),
       foreground: this.resolveCssColor(
         appearance.tokens.eventMarkerForeground,
         0x0a0f1e
@@ -1008,6 +1010,7 @@ export class PixiTacticalRenderer {
       homeGoalkeeperColor: this.appearance.homeGoalkeeperColor,
       awayGoalkeeperColor: this.appearance.awayGoalkeeperColor,
       foreground: this.resolvedAppearance.foreground,
+      nameColor: this.resolvedAppearance.nameColor,
       important: this.resolvedAppearance.important,
       negative: this.resolvedAppearance.negative,
       neutral: this.resolvedAppearance.background,

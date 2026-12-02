@@ -66,19 +66,24 @@ describe("buildDribblePlayback", () => {
   it("selects the event tick range and transforms coordinates and angles", () => {
     const frames = [8, 9, 10, 11, 12].map((tick) => frame(tick))
     const players = new Map<number, MatchPlayer>([
-      [7, { id: 7, shirtNumber: 9 } as MatchPlayer],
+      [7, { id: 7, shirtNumber: 9, shirtName: "TEST PLAYER" } as MatchPlayer],
     ])
 
+    frames.forEach((frame) => {
+      frame.ballHolderPlayerId = 7
+    })
     const playback = buildDribblePlayback(event, frames, players)
 
     expect(playback?.frames.map((item) => item.tick)).toEqual([9, 10, 11])
     expect(playback?.frames[0].players[0]).toMatchObject({
       playerId: 7,
       shirtNumber: 9,
+      shirtName: "TEST PLAYER",
       x: 35,
       y: 37.5,
       angleDegrees: 0,
     })
+    expect(playback?.frames[0].ballHolderPlayerId).toBe(7)
     expect(playback?.frames[0].players[0].velocityXPerTick).toBeCloseTo(0)
     expect(playback?.frames[0].players[0].velocityYPerTick).toBeCloseTo(-1)
     expect(playback?.frames[0].ball).toMatchObject({

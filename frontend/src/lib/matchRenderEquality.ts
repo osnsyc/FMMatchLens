@@ -23,6 +23,7 @@ export function samePlayerLabels(
           player.id === candidate?.id &&
           player.uid === candidate.uid &&
           player.name === candidate.name &&
+          player.shirtName === candidate.shirtName &&
           player.team === candidate.team &&
           player.shirtNumber === candidate.shirtNumber
         )

@@ -63,6 +63,7 @@ export function interpolateMotionFrame(
   const nextBall = next.ball ?? currentBall
   return {
     tick: current.tick + (next.tick - current.tick) * clamp(progress, 0, 1),
+    ballHolderPlayerId: current.ballHolderPlayerId,
     pitchDimensions: current.pitchDimensions,
     players: current.players.map((player) =>
       interpolateMotionPlayer(

@@ -3,6 +3,7 @@ export type TacticalMotionPlayer = {
   playerId: number
   team: TeamSide
   shirtNumber?: number
+  shirtName?: string
   isGoalkeeper?: boolean
   x: number
   y: number
@@ -24,6 +25,7 @@ export type TacticalMotionBall = {
 
 export type TacticalMotionFrame = {
   tick: number
+  ballHolderPlayerId?: number
   pitchDimensions?: { length: number; width: number }
   players: readonly TacticalMotionPlayer[]
   ball?: TacticalMotionBall

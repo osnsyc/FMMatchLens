@@ -14,6 +14,7 @@ import { LIVE_MOTION_DELAY_MS, sampleLiveClock } from "./liveMotionClock"
 import { continuousRate, LiveMotionRate } from "./liveMotionRate"
 export type MotionPlayerDetails = {
   shirtNumber?: number
+  shirtName?: string
   isGoalkeeper?: boolean
 }
 export class LiveMotionSession {
@@ -155,6 +156,7 @@ export class LiveMotionSession {
           )
         frame = {
           tick: s.tick,
+          ballHolderPlayerId: s.ballHolderPlayerId,
           pitchDimensions: {
             length: s.halfPitchLength * 2,
             width: s.halfPitchWidth * 2,

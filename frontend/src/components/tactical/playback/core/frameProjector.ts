@@ -58,6 +58,7 @@ export function buildPlaybackFrames(
         playerId: player.playerId,
         team: player.team,
         shirtNumber: details?.shirtNumber ?? details?.squadNumber,
+        shirtName: details?.shirtName,
         isGoalkeeper: formationGoalkeeper(frame, player, details),
         x: position.x,
         y: position.y,
@@ -87,7 +88,12 @@ export function buildPlaybackFrames(
       })
     }
     if (playbackPlayers.length > 0) {
-      playbackFrames.push({ tick: frame.tick, players: playbackPlayers, ball })
+      playbackFrames.push({
+        tick: frame.tick,
+        ballHolderPlayerId: frame.ballHolderPlayerId,
+        players: playbackPlayers,
+        ball,
+      })
     }
   }
   return playbackFrames

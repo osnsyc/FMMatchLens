@@ -4,6 +4,7 @@ import {
   Graphics,
   GraphicsContext,
   Sprite,
+  Text,
   type Texture,
 } from "pixi.js"
 import type {
@@ -17,6 +18,7 @@ export type MotionRendererAppearance = {
   away: number
   fontFamily?: string[]
   foreground: number
+  nameColor?: number
   homeGoalkeeperColor?: number
   awayGoalkeeperColor?: number
 }
@@ -26,6 +28,8 @@ const MOTION_MARKER_MIN_DIAMETER = 14
 const MOTION_MARKER_MAX_DIAMETER = 18
 // Preserve the original 12:20 ball-to-player diameter ratio.
 const MOTION_BALL_PLAYER_DIAMETER_RATIO = 12 / 20
+const MOTION_NAME_PLAYER_DIAMETER_RATIO = 0.6
+const HOLDER_MISSING_GRACE_MS = 350
 type MotionMarkerGeometry = {
   key: string
   body: GraphicsContext
@@ -47,6 +51,12 @@ export class MotionRenderer {
   readonly container = new Container()
   private readonly playerLayer = new Container()
   private readonly ball: Sprite
+  private readonly holderNames: {
+    label: Text
+    playerId?: number
+    lastSeen: number
+  }[] = []
+  private frameTime = 0
   private readonly markers = new Map<number, MotionMarkerRecord>()
   private readonly geometries = new Map<string, MotionMarkerGeometry>()
   private readonly visiblePlayers = new Set<number>()
@@ -68,10 +78,30 @@ export class MotionRenderer {
     this.ball = new Sprite(ballTexture)
     this.ball.anchor.set(0.5)
     this.container.addChild(this.playerLayer, this.ball)
+    for (let index = 0; index < 2; index++) {
+      const label = new Text({
+        text: "",
+        style: {
+          fontFamily: appearance.fontFamily ?? ["sans-serif"],
+          fontSize:
+            MOTION_MARKER_RADIUS * 2 * MOTION_NAME_PLAYER_DIAMETER_RATIO,
+          fill: appearance.nameColor ?? appearance.foreground,
+          align: "center",
+        },
+      })
+      label.anchor.set(0.5, 1)
+      label.visible = false
+      this.holderNames.push({ label, lastSeen: 0 })
+      this.container.addChild(label)
+    }
     this.updateSizes()
   }
-  renderFrame(frame: TacticalMotionFrame) {
+  renderFrame(frame: TacticalMotionFrame, now = performance.now()) {
+    if (this.frame && frame.tick < this.frame.tick) {
+      this.clearHolderNames()
+    }
     this.frame = frame
+    this.frameTime = now
     const visible = this.visiblePlayers
     visible.clear()
     for (let index = 0; index < Math.min(frame.players.length, 64); index++) {
@@ -87,21 +117,71 @@ export class MotionRenderer {
     }
     if (frame.ball) this.positionBall(frame.ball)
     else this.ball.visible = false
+    const holder =
+      frame.ballHolderPlayerId != null && visible.has(frame.ballHolderPlayerId)
+        ? frame.players.find(
+            (player) => player.playerId === frame.ballHolderPlayerId
+          )
+        : undefined
+    if (holder?.shirtName?.trim()) {
+      // New holders appear immediately; evict the oldest when both slots are occupied.
+      const slot =
+        this.holderNames.find((entry) => entry.playerId === holder.playerId) ??
+        this.holderNames.find((entry) => entry.playerId == null) ??
+        this.holderNames.reduce((oldest, entry) =>
+          entry.lastSeen < oldest.lastSeen ? entry : oldest
+        )
+      slot.playerId = holder.playerId
+      slot.lastSeen = now
+      if (slot.label.text !== holder.shirtName.trim())
+        slot.label.text = holder.shirtName.trim()
+    }
+    for (const slot of this.holderNames) {
+      const displayed = frame.players.find(
+        (player) =>
+          player.playerId === slot.playerId && visible.has(player.playerId)
+      )
+      if (!displayed || now - slot.lastSeen >= HOLDER_MISSING_GRACE_MS) {
+        slot.playerId = undefined
+        slot.label.visible = false
+        continue
+      }
+      slot.label.visible = true
+      slot.label.position.set(
+        (displayed.x / 100) * this.width,
+        (displayed.y / 100) * this.height -
+          MOTION_MARKER_RADIUS * this.markerScale -
+          6 * this.markerScale
+      )
+    }
   }
   resize(width: number, height: number) {
     this.width = width
     this.height = height
     this.updateSizes()
-    if (this.frame) this.renderFrame(this.frame)
+    if (this.frame) this.renderFrame(this.frame, this.frameTime)
   }
   updateAppearance(appearance: MotionRendererAppearance) {
     this.appearance = appearance
+    for (const { label } of this.holderNames) {
+      label.style.fontFamily = appearance.fontFamily ?? ["sans-serif"]
+      label.style.fill = appearance.nameColor ?? appearance.foreground
+    }
     for (const marker of this.markers.values()) this.drawMarker(marker)
   }
   clear() {
     this.frame = undefined
     this.clearMarkers()
     this.ball.visible = false
+    this.clearHolderNames()
+  }
+  private clearHolderNames() {
+    for (const slot of this.holderNames) {
+      slot.playerId = undefined
+      slot.lastSeen = 0
+      slot.label.visible = false
+      slot.label.text = ""
+    }
   }
   destroy() {
     this.clear()
@@ -243,6 +323,9 @@ export class MotionRenderer {
     )
     this.markerScale = diameter / (MOTION_MARKER_RADIUS * 2)
     this.ballBaseSize = diameter * MOTION_BALL_PLAYER_DIAMETER_RATIO
+    for (const { label } of this.holderNames) {
+      label.scale.set(this.markerScale)
+    }
     for (const marker of this.markers.values()) {
       marker.container.scale.set(this.markerScale)
     }

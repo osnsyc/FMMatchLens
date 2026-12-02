@@ -34,6 +34,7 @@ export function useLiveTacticalMotion(
         id,
         {
           shirtNumber: p.shirtNumber ?? p.squadNumber,
+          shirtName: p.shirtName,
           isGoalkeeper:
             (
               p.inPossession?.position ??
