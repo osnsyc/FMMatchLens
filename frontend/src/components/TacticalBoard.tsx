@@ -15,12 +15,18 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type CSSProperties,
   type RefObject,
 } from "react"
 import { createPortal } from "react-dom"
 import { useTranslation } from "react-i18next"
-import { ArrowUp01Icon, Clock01Icon } from "@hugeicons/core-free-icons"
+import {
+  ArrowUp01Icon,
+  ArrowLeft01Icon,
+  ArrowRight01Icon,
+  Clock01Icon,
+} from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import { Button } from "@/components/ui/button"
@@ -92,7 +98,19 @@ import {
   shotChainPlaybackTickRange,
 } from "@/components/tactical/playback/builders/shotChainPlayback"
 import { useTacticalPlayback } from "@/components/tactical/playback/hooks/useTacticalPlayback"
-import type { PlaybackText } from "@/components/tactical/playback/core/types"
+import type {
+  PlaybackText,
+  TacticalPlayback,
+} from "@/components/tactical/playback/core/types"
+import {
+  eventCompletionTick,
+  playbackEventNeighbors,
+} from "@/components/tactical/playback/core/playbackRange"
+import {
+  needsDisplayRotation,
+  withPlaybackContext,
+  buildPlaybackFrames,
+} from "@/components/tactical/playback/core/frameProjector"
 
 type TacticalBoardProps = {
   liveMotionSource?: LiveMotionSource
@@ -118,6 +136,17 @@ type HoveredTacticalPoint = {
 }
 
 const emptyShotChains: readonly ShotChain[] = []
+const playbackControlClassName =
+  "inline-flex aspect-square h-auto min-h-0 w-full min-w-0 items-center justify-center overflow-hidden rounded-[var(--radius-control)] border p-0 shadow-sm outline-none disabled:pointer-events-none disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-ring"
+const idlePlaybackSnapshot = {
+  tick: 0,
+  playing: false,
+  speed: 1,
+  buffering: false,
+  activeEventIds: [] as readonly string[],
+}
+const subscribeIdlePlayback = () => () => {}
+const getIdlePlaybackSnapshot = () => idlePlaybackSnapshot
 const allTimelineMetrics = Object.fromEntries(
   metrics.map((metric) => [metric.id, true])
 )
@@ -196,8 +225,11 @@ export const TacticalBoard = memo(function TacticalBoard({
 
   const groupLabel = (group: (typeof groups)[number]) =>
     t(`dataMap.groups.${group.id}`, { defaultValue: group.label })
-  const metricLabel = (metric: DataMetric) =>
-    t(`dataMap.events.${metric.id}`, { defaultValue: metric.label })
+  const metricLabel = useCallback(
+    (metric: DataMetric) =>
+      t(`dataMap.events.${metric.id}`, { defaultValue: metric.label }),
+    [t]
+  )
   const resolvePlaybackText = useCallback(
     (text: PlaybackText) =>
       t(text.key, { defaultValue: text.defaultValue, ...text.values }),
@@ -281,14 +313,28 @@ export const TacticalBoard = memo(function TacticalBoard({
           0,
           event.tick - DRIBBLE_PLAYBACK_SEARCH_RADIUS_TICKS
         ),
-        toTick: event.tick + DRIBBLE_PLAYBACK_SEARCH_RADIUS_TICKS,
-        build: (frames) => buildDribblePlayback(event, frames, playerById),
+        toTick:
+          eventCompletionTick(event) + DRIBBLE_PLAYBACK_SEARCH_RADIUS_TICKS,
+        build: (frames) =>
+          withPlaybackContext(
+            buildDribblePlayback(event, frames, playerById),
+            match.tacticalEvents
+          ),
+        project: (frames) =>
+          buildPlaybackFrames(
+            frames,
+            0,
+            frames.length - 1,
+            playerById,
+            needsDisplayRotation(event)
+          ),
       })
     },
-    [filteredTacticalEvents, playerById, startPlayback]
+    [filteredTacticalEvents, match.tacticalEvents, playerById, startPlayback]
   )
   const selectShotChain = useCallback(
     (chain: ShotChain) => {
+      if (!chain.events.length) return
       const range = shotChainPlaybackTickRange(chain)
       startPlayback({
         id: chain.id,
@@ -297,10 +343,22 @@ export const TacticalBoard = memo(function TacticalBoard({
           range.startTick - SHOT_CHAIN_PLAYBACK_PADDING_TICKS
         ),
         toTick: range.endTick + SHOT_CHAIN_PLAYBACK_PADDING_TICKS,
-        build: (frames) => buildShotChainPlayback(chain, frames, playerById),
+        build: (frames) =>
+          withPlaybackContext(
+            buildShotChainPlayback(chain, frames, playerById),
+            match.tacticalEvents
+          ),
+        project: (frames) =>
+          buildPlaybackFrames(
+            frames,
+            0,
+            frames.length - 1,
+            playerById,
+            needsDisplayRotation(chain.events[0])
+          ),
       })
     },
-    [playerById, startPlayback]
+    [match.tacticalEvents, playerById, startPlayback]
   )
   const appearance = useMemo(
     () => ({
@@ -552,14 +610,15 @@ export const TacticalBoard = memo(function TacticalBoard({
           className="tactical-board-layout flex min-h-0 min-w-0 flex-1 items-stretch gap-2 overflow-hidden px-3 pt-0 pb-3"
           style={pitchStyle}
         >
-          {liveMode && isPanelActive && (
+          {(liveMode || tacticalPlayback) && isPanelActive && (
             <TacticalEventTimeline
               key={match.matchId}
               match={match}
               metricLabel={metricLabel}
+              playback={tacticalPlayback}
             />
           )}
-          {!liveMode && (
+          {!liveMode && !tacticalPlayback && (
             <aside className="tactical-board-sidebar min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto py-1">
               {selectedMetricGroups.length > 0 ? (
                 <ul className="space-y-2.5">
@@ -896,163 +955,314 @@ function TacticalAssociationRow({
 function TacticalEventTimeline({
   match,
   metricLabel,
+  playback = null,
 }: {
   match: MatchSnapshot
   metricLabel: (metric: DataMetric) => string
+  playback?: TacticalPlayback | null
 }) {
   const { t } = useTranslation()
   const scrollRef = useRef<HTMLDivElement>(null)
+  const controller = playback?.controller
+  const cursor = useSyncExternalStore(
+    controller?.subscribe ?? subscribeIdlePlayback,
+    controller?.getSnapshot ?? getIdlePlaybackSnapshot
+  )
+  const timelineEvents = playback?.contextEvents ?? match.tacticalEvents
+  const chronological = playback != null
+  const cutoffTick = chronological ? null : match.clock.elapsedTick
   const points = useMemo(
     () =>
       buildTacticalScene(
-        match.tacticalEvents.filter(
-          (event) => event.tick <= match.clock.elapsedTick
-        ),
+        cutoffTick == null
+          ? timelineEvents
+          : timelineEvents.filter((event) => event.tick <= cutoffTick),
         allTimelineMetrics
-      ).points.sort((left, right) => right.tick - left.tick),
-    [match.tacticalEvents, match.clock.elapsedTick]
+      ).points.sort((left, right) =>
+        chronological ? left.tick - right.tick : right.tick - left.tick
+      ),
+    [timelineEvents, cutoffTick, chronological]
   )
   const players = useMemo(
     () => new Map(match.players.map((player) => [player.id, player])),
     [match.players]
   )
+  let activeTick = -1
+  if (playback)
+    for (const point of points) {
+      if (point.tick <= cursor.tick) activeTick = point.tick
+    }
+  const activeEventIds = useMemo(
+    () => (playback ? new Set(cursor.activeEventIds) : undefined),
+    [playback, cursor.activeEventIds]
+  )
+  const navigationRange =
+    playback?.navigationRange ??
+    (playback
+      ? {
+          startTick: playback.frames[0].tick,
+          endTick: playback.frames.at(-1)!.tick,
+        }
+      : undefined)
+  const available = points.filter(
+    (point) =>
+      navigationRange &&
+      point.tick >= navigationRange.startTick &&
+      point.tick <= navigationRange.endTick
+  )
+  const { previous, next } = playbackEventNeighbors(available, cursor.tick)
   return (
     <aside
-      className="tactical-board-sidebar relative min-h-0 min-w-0 flex-1"
+      className="tactical-board-sidebar relative flex min-h-0 min-w-0 flex-1 flex-col"
       aria-label={t("dataMap.eventTimeline")}
     >
-      <div
-        ref={scrollRef}
-        className="h-full overflow-x-hidden overflow-y-auto py-1"
-      >
-        {points.length === 0 ? (
-          <p className="text-[10px] text-muted-foreground">
-            {t("dataMap.noTimelineEvents")}
-          </p>
-        ) : (
-          <TacticalTimelineRows
-            points={points}
-            players={players}
-            match={match}
-            metricLabel={metricLabel}
-            scrollRef={scrollRef}
-          />
-        )}
+      <div className="relative min-h-0 flex-1">
+        <div
+          ref={scrollRef}
+          className="h-full overflow-x-hidden overflow-y-auto py-1"
+        >
+          {points.length === 0 ? (
+            <p className="text-[10px] text-muted-foreground">
+              {t("dataMap.noTimelineEvents")}
+            </p>
+          ) : (
+            <TacticalTimelineRows
+              points={points}
+              players={players}
+              match={match}
+              metricLabel={metricLabel}
+              scrollRef={scrollRef}
+              activeTick={playback ? activeTick : undefined}
+              activeEventIds={activeEventIds}
+            />
+          )}
+        </div>
+        {!controller && <TimelineScrollTop scrollRef={scrollRef} />}
       </div>
-      <TimelineScrollTop scrollRef={scrollRef} />
+      {controller && (
+        <div
+          className="absolute bottom-2 left-1/2 grid -translate-x-1/2 grid-cols-4 gap-x-[2.5%]"
+          style={{
+            width: "min(6rem, max(0px, calc((100% - 0.5rem) * 2 / 3)))",
+            containerType: "inline-size",
+          }}
+          aria-busy={cursor.buffering}
+        >
+          <button
+            type="button"
+            className={`${playbackControlClassName} border-[var(--control-border)] bg-background/80 text-foreground backdrop-blur-sm hover:bg-accent hover:text-accent-foreground`}
+            disabled={!previous}
+            aria-label={t("dataMap.previousEvent")}
+            onClick={() => previous && controller.seek(previous.tick)}
+          >
+            <HugeiconsIcon
+              icon={ArrowLeft01Icon}
+              className="size-2 max-h-[55%] max-w-[55%]"
+            />
+          </button>
+          <button
+            type="button"
+            className={`${playbackControlClassName} border-primary bg-primary text-primary-foreground hover:bg-primary/80`}
+            aria-label={t(cursor.playing ? "timeline.pause" : "timeline.play")}
+            onClick={() => controller.setPlaying(!cursor.playing)}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              className="size-2 max-h-[55%] max-w-[55%]"
+              fill="currentColor"
+              aria-hidden="true"
+            >
+              {cursor.playing ? (
+                <path d="M6 4h4v16H6zm8 0h4v16h-4z" />
+              ) : (
+                <path d="M7 4v16l14-8z" />
+              )}
+            </svg>
+          </button>
+          <button
+            type="button"
+            className={`${playbackControlClassName} border-[var(--control-border)] bg-background/80 text-foreground backdrop-blur-sm hover:bg-accent hover:text-accent-foreground`}
+            disabled={!next}
+            aria-label={t("dataMap.nextEvent")}
+            onClick={() => next && controller.seek(next.tick)}
+          >
+            <HugeiconsIcon
+              icon={ArrowRight01Icon}
+              className="size-2 max-h-[55%] max-w-[55%]"
+            />
+          </button>
+          <button
+            type="button"
+            className={`${playbackControlClassName} border-[var(--control-border)] bg-background/80 text-[min(6px,8cqw)] text-foreground tabular-nums backdrop-blur-sm hover:bg-accent hover:text-accent-foreground`}
+            aria-label={`${t("timeline.speed")}: ${cursor.speed}X`}
+            onClick={() =>
+              controller.setSpeed(
+                cursor.speed === 0.5 ? 1 : cursor.speed === 1 ? 2 : 0.5
+              )
+            }
+          >
+            {cursor.speed}X
+          </button>
+        </div>
+      )}
     </aside>
   )
 }
 
-const TacticalTimelineRows = memo(function TacticalTimelineRows({
-  points,
-  players,
-  match,
-  metricLabel,
-  scrollRef,
-}: {
-  points: readonly TacticalRenderPoint[]
-  players: ReadonlyMap<number, MatchPlayer>
-  match: MatchSnapshot
-  metricLabel: (metric: DataMetric) => string
-  scrollRef: RefObject<HTMLDivElement | null>
-}) {
-  const { t } = useTranslation()
-  const [windowState, setWindowState] = useState({ first: 0, rowHeight: 48 })
-  useEffect(() => {
-    const element = scrollRef.current
-    if (!element) return
-    const update = () => {
-      // Keep 30 rows sufficient even in unusually tall panels.
-      const rowHeight = Math.max(
-        48,
-        Math.ceil(element.clientHeight / TIMELINE_VISIBLE_ROWS)
-      )
-      const first = Math.floor(element.scrollTop / rowHeight)
-      setWindowState((previous) =>
-        previous.first === first && previous.rowHeight === rowHeight
-          ? previous
-          : { first, rowHeight }
-      )
-    }
-    update()
-    element.addEventListener("scroll", update, { passive: true })
-    const observer = new ResizeObserver(update)
-    observer.observe(element)
-    return () => {
-      element.removeEventListener("scroll", update)
-      observer.disconnect()
-    }
-  }, [scrollRef])
-  const { start, end } = timelineWindow(points.length, windowState.first)
-  const playerName = (id: number) =>
-    players.get(id)?.name ?? t("dataMap.unknownPlayer")
-  return (
-    <ol
-      className="relative ml-2 border-l border-border/70"
-      style={{ height: points.length * windowState.rowHeight + 32 }}
-    >
-      {points.slice(start, end).map((point, index) => {
-        const metric = metricById.get(point.metricId)!
-        const color =
-          match[point.team].color ?? `var(--team-${point.team}-fallback)`
-        const associatedIds = [
-          ...new Set(
-            [point.receiverPlayerId, point.counterpart?.playerId].filter(
-              (id): id is number => id != null && id !== point.playerId
-            )
-          ),
-        ]
-        return (
-          <li
-            key={point.id}
-            aria-posinset={start + index + 1}
-            aria-setsize={points.length}
-            className="absolute inset-x-0 pr-1 pb-3 pl-3"
-            style={{
-              top: (start + index) * windowState.rowHeight,
-              height: windowState.rowHeight,
-            }}
-          >
-            <span className="absolute top-0.5 -left-[7px] bg-background">
-              <MarkerGlyph
-                shape={metric.shape}
-                variant={metric.variant}
-                decoration={metric.decoration}
-                color={color}
-                size={13}
-              />
-            </span>
-            <div
-              title={`${metricLabel(metric)} · ${formatMatchTick(point.displayTick)}`}
-              className="mb-0.5 truncate text-[10px] leading-4 font-medium"
-            >
-              {metricLabel(metric)} ·{" "}
-              <span className="font-normal text-muted-foreground tabular-nums">
-                {formatMatchTick(point.displayTick)}
-              </span>
-            </div>
-            <div
-              title={[
-                playerName(point.playerId),
-                ...associatedIds.map(playerName),
-              ].join(" → ")}
-              className="truncate text-[10px] leading-4"
-            >
-              {playerName(point.playerId)}
-              {associatedIds.map((id) => (
-                <span key={id} className="text-muted-foreground">
-                  {" "}
-                  → {playerName(id)}
-                </span>
-              ))}
-            </div>
-          </li>
+const TacticalTimelineRows = memo(
+  function TacticalTimelineRows({
+    points,
+    players,
+    match,
+    metricLabel,
+    scrollRef,
+    activeTick,
+    activeEventIds,
+  }: {
+    points: readonly TacticalRenderPoint[]
+    players: ReadonlyMap<number, MatchPlayer>
+    match: MatchSnapshot
+    metricLabel: (metric: DataMetric) => string
+    scrollRef: RefObject<HTMLDivElement | null>
+    activeTick?: number
+    activeEventIds?: ReadonlySet<string>
+  }) {
+    const { t } = useTranslation()
+    const [windowState, setWindowState] = useState({ first: 0, rowHeight: 48 })
+    useEffect(() => {
+      const element = scrollRef.current
+      if (!element) return
+      const update = () => {
+        // Keep 30 rows sufficient even in unusually tall panels.
+        const rowHeight = Math.max(
+          48,
+          Math.ceil(element.clientHeight / TIMELINE_VISIBLE_ROWS)
         )
-      })}
-    </ol>
-  )
-})
+        const first = Math.floor(element.scrollTop / rowHeight)
+        setWindowState((previous) =>
+          previous.first === first && previous.rowHeight === rowHeight
+            ? previous
+            : { first, rowHeight }
+        )
+      }
+      update()
+      element.addEventListener("scroll", update, { passive: true })
+      const observer = new ResizeObserver(update)
+      observer.observe(element)
+      return () => {
+        element.removeEventListener("scroll", update)
+        observer.disconnect()
+      }
+    }, [scrollRef])
+    const { start, end } = timelineWindow(points.length, windowState.first)
+    useEffect(() => {
+      if (activeTick == null || activeTick < 0) return
+      const element = scrollRef.current
+      const index = points.findIndex((point) => point.tick === activeTick)
+      if (!element || index < 0) return
+      const top = index * windowState.rowHeight
+      const viewportHeight = Math.max(0, element.clientHeight - 44)
+      if (
+        top < element.scrollTop ||
+        top + windowState.rowHeight > element.scrollTop + viewportHeight
+      )
+        element.scrollTo({ top: Math.max(0, top - viewportHeight / 2) })
+    }, [activeTick, points, scrollRef, windowState.rowHeight])
+    const playerName = (id: number) =>
+      players.get(id)?.name ?? t("dataMap.unknownPlayer")
+    return (
+      <ol
+        className="relative ml-2 border-l border-border/70"
+        style={{
+          height:
+            points.length * windowState.rowHeight +
+            (activeTick == null ? 32 : 44),
+        }}
+      >
+        {points.slice(start, end).map((point, index) => {
+          const metric = metricById.get(point.metricId)!
+          const color =
+            match[point.team].color ?? `var(--team-${point.team}-fallback)`
+          const associatedIds = [
+            ...new Set(
+              [point.receiverPlayerId, point.counterpart?.playerId].filter(
+                (id): id is number => id != null && id !== point.playerId
+              )
+            ),
+          ]
+          const mutedClass =
+            activeEventIds && !activeEventIds.has(point.id) ? "opacity-40" : ""
+          return (
+            <li
+              key={point.id}
+              aria-posinset={start + index + 1}
+              aria-setsize={points.length}
+              aria-current={activeEventIds?.has(point.id) ? "step" : undefined}
+              className="absolute inset-x-0 pr-1 pb-3 pl-3"
+              style={{
+                top: (start + index) * windowState.rowHeight,
+                height: windowState.rowHeight,
+              }}
+            >
+              <span
+                className={`absolute top-0.5 -left-[7px] bg-background transition-opacity ${mutedClass}`}
+              >
+                <MarkerGlyph
+                  shape={metric.shape}
+                  variant={metric.variant}
+                  decoration={metric.decoration}
+                  color={color}
+                  size={13}
+                />
+              </span>
+              <div
+                title={`${metricLabel(metric)} · ${formatMatchTick(point.displayTick)}`}
+                className="mb-0.5 text-[10px] leading-4 font-medium"
+              >
+                <span
+                  className={`block truncate transition-opacity ${mutedClass}`}
+                >
+                  {metricLabel(metric)} ·{" "}
+                  <span className="font-normal text-muted-foreground tabular-nums">
+                    {formatMatchTick(point.displayTick)}
+                  </span>
+                </span>
+              </div>
+              <div
+                title={[
+                  playerName(point.playerId),
+                  ...associatedIds.map(playerName),
+                ].join(" → ")}
+                className="text-[10px] leading-4"
+              >
+                <span
+                  className={`block truncate transition-opacity ${mutedClass}`}
+                >
+                  {playerName(point.playerId)}
+                  {associatedIds.map((id) => (
+                    <span key={id} className="text-muted-foreground">
+                      {" "}
+                      → {playerName(id)}
+                    </span>
+                  ))}
+                </span>
+              </div>
+            </li>
+          )
+        })}
+      </ol>
+    )
+  },
+  (previous, next) =>
+    previous.points === next.points &&
+    previous.metricLabel === next.metricLabel &&
+    previous.scrollRef === next.scrollRef &&
+    previous.activeTick === next.activeTick &&
+    previous.activeEventIds === next.activeEventIds &&
+    previous.match.home.color === next.match.home.color &&
+    previous.match.away.color === next.match.away.color &&
+    samePlayerLabels(previous.match.players, next.match.players)
+)
 
 function TimelineScrollTop({
   scrollRef,
@@ -1073,8 +1283,7 @@ function TimelineScrollTop({
     <button
       type="button"
       aria-label={t("dataMap.backToTop")}
-      title={t("dataMap.backToTop")}
-      className="absolute bottom-2 left-1/2 flex size-7 -translate-x-1/2 items-center justify-center rounded-[var(--radius-control)] bg-primary/60 text-primary-foreground shadow-sm backdrop-blur-sm transition-colors hover:bg-primary/85 focus-visible:outline-2 focus-visible:outline-ring"
+      className="absolute bottom-2 left-1/2 flex size-7 -translate-x-1/2 items-center justify-center rounded-[var(--radius-control)] bg-primary text-primary-foreground shadow-sm hover:bg-primary/85 focus-visible:outline-2 focus-visible:outline-ring"
       onClick={() =>
         scrollRef.current?.scrollTo({
           top: 0,

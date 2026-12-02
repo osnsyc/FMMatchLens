@@ -954,6 +954,8 @@ const resources = {
         noSelection: "未选择数据",
         unknownPlayer: "未知球员",
         eventTimeline: "事件时间流",
+        previousEvent: "上一个事件",
+        nextEvent: "下一个事件",
         backToTop: "返回顶部",
         noTimelineEvents: "暂无比赛事件",
         groups: {
@@ -1980,6 +1982,8 @@ const resources = {
         noSelection: "No data selected",
         unknownPlayer: "Unknown player",
         eventTimeline: "Event timeline",
+        previousEvent: "Previous event",
+        nextEvent: "Next event",
         backToTop: "Back to top",
         noTimelineEvents: "No match events",
         groups: {

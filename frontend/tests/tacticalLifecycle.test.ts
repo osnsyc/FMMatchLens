@@ -337,6 +337,48 @@ describe("parallel live overlays", () => {
 })
 
 describe("event reveal suspension", () => {
+  it("keeps static lines hidden when a reveal callback runs during playback", () => {
+    const baseLayers = new Container()
+    const trajectoryLayer = new Container()
+    const shotChainLayer = new Container()
+    const markerLayer = new Container()
+    const selectionLayer = new Container()
+    baseLayers.addChild(
+      trajectoryLayer,
+      shotChainLayer,
+      markerLayer,
+      selectionLayer
+    )
+    const renderer = Object.assign(
+      Object.create(PixiTacticalRenderer.prototype),
+      {
+        baseLayers,
+        trajectoryLayer,
+        shotChainLayer,
+        markerLayer,
+        selectionLayer,
+        selectedShotId: "shot",
+        chainMarkerByEventId: new Map(),
+      }
+    )
+    try {
+      renderer.setBaseLayersVisible(false)
+      renderer.syncShotChainReveal()
+      expect(shotChainLayer.visible).toBe(true)
+      expect(baseLayers.visible).toBe(false)
+      expect(shotChainLayer.parent).toBe(baseLayers)
+      renderer.setBaseLayersVisible(true)
+      expect(baseLayers.visible).toBe(true)
+      expect(shotChainLayer.visible).toBe(true)
+      renderer.selectedShotId = null
+      renderer.syncShotChainReveal()
+      renderer.setBaseLayersVisible(false)
+      renderer.setBaseLayersVisible(true)
+      expect(shotChainLayer.visible).toBe(false)
+    } finally {
+      baseLayers.destroy({ children: true })
+    }
+  })
   it("resumes an interrupted reveal and returns to an idle scheduler", () => {
     let id = 0
     const callbacks = new Map<number, FrameRequestCallback>()

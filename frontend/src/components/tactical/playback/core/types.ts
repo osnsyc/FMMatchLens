@@ -1,4 +1,6 @@
 import type { TeamSide } from "@/types/match"
+import type { TacticalEventPoint } from "@/types/match"
+import type { TacticalPlaybackController } from "./playbackRange"
 
 import type {
   TacticalMotionPlayer,
@@ -104,6 +106,26 @@ export type TacticalPlayback = {
   frames: readonly TacticalMotionFrame[]
   trail?: PlaybackTrail
   overlays: readonly PlaybackOverlay[]
+  controller?: TacticalPlaybackController
+  contextEvents?: readonly TacticalEventPoint[]
+  navigationRange?: PlaybackRange
+  frameSource?: PlaybackFrameSource
+}
+
+export type PlaybackFrameWindow = {
+  frames: readonly TacticalMotionFrame[]
+  fromTick: number
+  toTick: number
+}
+
+export interface PlaybackFrameSource {
+  getWindow(tick: number): PlaybackFrameWindow | undefined
+  ensure(
+    fromTick: number,
+    toTick: number,
+    signal: AbortSignal
+  ): Promise<PlaybackFrameWindow | undefined>
+  dispose(): void
 }
 
 export type DribblePlayback = TacticalPlayback & {

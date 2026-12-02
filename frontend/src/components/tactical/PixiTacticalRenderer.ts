@@ -100,6 +100,7 @@ export const TACTICAL_EVENT_OVERSCAN_PX = 16
 export class PixiTacticalRenderer {
   private readonly renderer: Renderer
   private readonly stage = new Container()
+  private readonly baseLayers = new Container()
   private readonly trajectoryLayer = new Container()
   private readonly shotChainLayer = new Container()
   private readonly markerLayer = new Container()
@@ -212,13 +213,16 @@ export class PixiTacticalRenderer {
       this.scheduler,
       this.motionRenderer
     )
-    this.stage.addChild(
-      this.pitchControlRenderer.container,
-      this.convexHullRenderer.container,
+    this.baseLayers.addChild(
       this.trajectoryLayer,
       this.shotChainLayer,
       this.markerLayer,
-      this.selectionLayer,
+      this.selectionLayer
+    )
+    this.stage.addChild(
+      this.pitchControlRenderer.container,
+      this.convexHullRenderer.container,
+      this.baseLayers,
       this.playbackRenderer.trailLayer,
       this.motionRenderer.container,
       this.convexHullRenderer.labels,
@@ -1033,10 +1037,9 @@ export class PixiTacticalRenderer {
   }
 
   private setBaseLayersVisible(visible: boolean) {
-    this.trajectoryLayer.visible = visible
-    this.shotChainLayer.visible = visible
-    this.markerLayer.visible = visible
-    this.selectionLayer.visible = visible
+    // Reveal callbacks can change child visibility while playback is active.
+    // Keep the whole static scene hidden independently of those animations.
+    this.baseLayers.visible = visible
   }
 
   private renderOnce() {
