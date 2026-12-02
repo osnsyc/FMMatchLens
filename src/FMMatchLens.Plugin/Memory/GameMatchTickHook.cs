@@ -295,6 +295,7 @@ internal sealed partial class GameMatchTickHook : IDisposable
             DrainTickRecords();
         if (_activeSession is { } session) CloseSession(session, false, "plugin stop");
         StopMode0Archives();
+        _scheduleFilterStates.Clear();
         FlushPendingDiagnostics();
         _playerUids.Invalidate();
         ClearRatingCaptureState();
@@ -377,6 +378,24 @@ internal sealed partial class GameMatchTickHook : IDisposable
         MatchUpdateDelegate original, nint match, uint mode, int targetTick)
     {
         VirtualMemory.InvalidateActiveReadScopes();
+        var filterState = CheckEarlyScheduleFilter(match, out var excluded);
+        try
+        {
+            if (excluded)
+            {
+                var previousScope = _mode1MatchScope;
+                _mode1MatchScope = null;
+                try { original(match, mode, targetTick); }
+                finally { _mode1MatchScope = previousScope; }
+                return;
+            }
+            InvokeAllowedMatch(original, match, mode, targetTick);
+        }
+        finally { ObserveScheduleFilterReturn(match, filterState); }
+    }
+
+    private void InvokeAllowedMatch(MatchUpdateDelegate original, nint match, uint mode, int targetTick)
+    {
         var startedAtUtc = DateTimeOffset.UtcNow;
         var startedTimestamp = Stopwatch.GetTimestamp();
         var nativeReturn = InvokeWithMode1MatchScope(original, match, mode, targetTick, startedAtUtc);
@@ -1666,7 +1685,7 @@ internal sealed partial class GameMatchTickHook : IDisposable
             }
             return null;
         }
-        state.MatchDate ??= ReadTemporaryMatchDate(match);
+        state.MatchDate ??= ReadMatchDate(match);
         return CaptureMetadataPayload(session, source, state.MatchDate);
     }
 
@@ -1795,14 +1814,10 @@ internal sealed partial class GameMatchTickHook : IDisposable
 
     private static long FallbackPlayerIdentity(int slot) => -(long)(slot + 1);
 
-    private string? ReadTemporaryMatchDate(nint match)
+    private string? ReadMatchDate(nint match)
     {
-        // TODO: This is a temporary match-date solution. Reading the date from the
-        // home team's schedule is sufficient for current metadata, but a direct,
-        // authoritative field should be located in GAME_MATCH instead.
-        var schedule = ReadHomeSchedule(match);
-        if (schedule == default) return null;
-        return ReadFmDate(schedule + Offsets.Schedule.CurrentMatch + Offsets.ScheduleMatch.Date);
+        return _memoryReader.TryReadUInt64(match + Offsets.GameMatch.MatchDate, out var raw)
+            ? GameMatchDateDecoder.Decode(raw) : null;
     }
 
     private (string? StageName, string? RoundName, string? LegName) ReadFixtureNames(nint match)

@@ -100,7 +100,7 @@ internal sealed partial class GameMatchTickHook
             {
                 state.MetadataAt = record.CapturedTimestamp + Stopwatch.Frequency;
                 var metadataStarted = Stopwatch.GetTimestamp();
-                try { CaptureMetadataPayload(session, record, ReadTemporaryMatchDate(record.MatchAddress))?.Invoke(); }
+                try { CaptureMetadataPayload(session, record, ReadMatchDate(record.MatchAddress))?.Invoke(); }
                 catch (Exception ex)
                 {
                     QueueDiagnostic(DiagnosticSeverity.Warning, $"GAME_MATCH mode0 metadata unavailable: generation={record.InstanceGeneration}, {ex.Message}");

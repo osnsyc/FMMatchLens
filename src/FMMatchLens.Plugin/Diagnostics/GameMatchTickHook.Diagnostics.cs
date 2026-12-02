@@ -107,7 +107,7 @@ internal sealed partial class GameMatchTickHook
                 {
                     state.Metadata = $"home=[{DescribeDiagnosticTeam(value.HomeTeam)}], " +
                         $"away=[{DescribeDiagnosticTeam(value.AwayTeam)}], " +
-                        $"dateFromHomeSchedule={DiagnosticText(ReadTemporaryMatchDate(match))}";
+                        $"matchDate={DiagnosticText(ReadMatchDate(match))}";
                 }
                 catch { Interlocked.Increment(ref _advanceDiagnosticDrops); }
                 if (state.Calls == 1) QueueAdvanceDiagnosticEvent(match, state, now, "started");

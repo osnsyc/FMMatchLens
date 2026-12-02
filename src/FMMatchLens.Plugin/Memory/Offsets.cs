@@ -4,6 +4,9 @@ internal static class Offsets
 {
     public static class GameMatch
     {
+        // Serialized 64-bit field: year=(raw>>17)&0x7FFF, dayOfYear=(raw>>8)&0x1FF.
+        // Remaining bits are not part of the decoded calendar date.
+        public const int MatchDate = 0x28;
         public const int Competition = 0x678;
         public const int CompetitionId = 0x684;
         public const int CompetitionPrimaryColour = 0x68C;
