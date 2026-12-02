@@ -372,7 +372,7 @@ internal sealed partial class GameMatchTickHook
         {
             state.MetadataAt = record.CapturedTimestamp + Stopwatch.Frequency;
             var metadataStarted = Stopwatch.GetTimestamp();
-            try { CaptureMetadataPayload(state.Session, record, ReadTemporaryMatchDate(scope.Match))?.Invoke(); }
+            try { CaptureMetadataPayload(state.Session, record, ReadMatchDate(scope.Match))?.Invoke(); }
             catch (Exception ex)
             {
                 state.MetadataFailures++;
@@ -401,6 +401,11 @@ internal sealed partial class GameMatchTickHook
         state.Session = null;
         try
         {
+            if (reason == "schedule_mismatch")
+            {
+                session.Timeline.DiscardBackgroundMatch();
+                return;
+            }
             session.Timeline.MarkEnded(session.Animated);
             var path = session.Timeline.CompletedArchivePath;
             if (path is not null)
