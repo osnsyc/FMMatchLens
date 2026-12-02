@@ -448,7 +448,8 @@ export function MatchLibraryDialog({
       header: () => t("matchLibrary.stage"),
       cell: ({ row: { original: m } }) => (
         <span className="block truncate text-[11px] whitespace-nowrap">
-          {[m.stageName, m.roundName, m.legName].filter(Boolean).join(" ") || "—"}
+          {[m.stageName, m.roundName, m.legName].filter(Boolean).join(" ") ||
+            "—"}
         </span>
       ),
     },
@@ -967,6 +968,17 @@ export function MatchLibraryDialog({
                     <TableRow
                       key={r.id}
                       data-active={r.id === activeId}
+                      data-duplicate={
+                        r.original.duplicateGroupId != null || undefined
+                      }
+                      style={
+                        r.original.duplicateGroupId != null
+                          ? {
+                              backgroundColor:
+                                "color-mix(in srgb, var(--status-negative) 18%, transparent)",
+                            }
+                          : undefined
+                      }
                       aria-selected={r.id === activeId}
                       tabIndex={0}
                       onClick={() => setActiveId(r.id)}

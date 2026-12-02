@@ -25,9 +25,9 @@ internal static class DatabaseMigrationChecks
         new DatabaseInitializer(fresh).Initialize();
         using (var db = fresh.Open())
         {
-            Check(Convert.ToInt32(Scalar(db, "PRAGMA user_version")) == 2, "Fresh database schema version");
+            Check(Convert.ToInt32(Scalar(db, "PRAGMA user_version")) == 3, "Fresh database schema version");
             Check(Convert.ToInt32(Scalar(db, "PRAGMA application_id")) == DatabaseMigrator.ApplicationId, "Database identity");
-            Check(Convert.ToInt32(Scalar(db, "SELECT COUNT(*) FROM database_migrations")) == 2, "Migrations recorded");
+            Check(Convert.ToInt32(Scalar(db, "SELECT COUNT(*) FROM database_migrations")) == 3, "Migrations recorded");
             Check(Convert.ToInt32(Scalar(db, "SELECT [notnull] FROM pragma_table_info('archives') WHERE name='modified_ticks'")) == 1,
                 "Initial schema includes required archive fingerprints");
         }
@@ -97,7 +97,7 @@ internal static class DatabaseMigrationChecks
         await Task.WhenAll(Task.Run(() => new DatabaseInitializer(concurrent).Initialize()),
             Task.Run(() => new DatabaseInitializer(concurrent).Initialize()));
         using (var db = concurrent.Open())
-            Check(Convert.ToInt32(Scalar(db, "SELECT COUNT(*) FROM database_migrations")) == 2, "Concurrent initialization applies migrations once");
+            Check(Convert.ToInt32(Scalar(db, "SELECT COUNT(*) FROM database_migrations")) == 3, "Concurrent initialization applies migrations once");
         Check(new TestMigration(2, "LineEndings", "SELECT 1;\r\n").Checksum ==
             new TestMigration(2, "LineEndings", "SELECT 1;\n").Checksum, "Checksums are platform independent");
         Console.WriteLine("Database migration checks passed.");
