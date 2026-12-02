@@ -1,6 +1,7 @@
 export type ArchiveSummary = {
   matchId: string
   archiveId?: number
+  duplicateGroupId?: number | null
   homeTeamUid?: number
   awayTeamUid?: number
   fileName?: string

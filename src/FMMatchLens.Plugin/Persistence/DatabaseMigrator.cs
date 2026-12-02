@@ -11,7 +11,7 @@ internal sealed class DatabaseMigrator
     private readonly IReadOnlyList<DatabaseMigration> _migrations;
     public int CurrentVersion => _migrations.Count;
 
-    public DatabaseMigrator() : this(new DatabaseMigration[] { new V001_InitialDatabase(), new V002_FixtureNames() }) { }
+    public DatabaseMigrator() : this(new DatabaseMigration[] { new V001_InitialDatabase(), new V002_FixtureNames(), new V003_ArchiveDuplicates() }) { }
 
     internal DatabaseMigrator(IReadOnlyList<DatabaseMigration> migrations)
     {

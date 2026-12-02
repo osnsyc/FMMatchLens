@@ -68,6 +68,7 @@ internal sealed class MatchLibraryQueries
             HomeTeamUid = Uid("home_team_uid"), AwayTeamUid = Uid("away_team_uid"),
             HomeClubUid = Uid("home_club_uid"), AwayClubUid = Uid("away_club_uid"),
             Favorite = Number("favorite") != 0,
+            DuplicateGroupId = r.IsDBNull(r.GetOrdinal("duplicate_group_id")) ? null : Number("duplicate_group_id"),
             LastViewedAt = r.IsDBNull(r.GetOrdinal("last_viewed_at")) ? null : Number("last_viewed_at")
         };
     }

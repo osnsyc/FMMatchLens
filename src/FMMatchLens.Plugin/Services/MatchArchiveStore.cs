@@ -392,6 +392,7 @@ internal sealed record MatchArchiveSummary(
     public uint? HomeClubUid { get; init; }
     public uint? AwayClubUid { get; init; }
     public long? ArchiveId { get; init; }
+    public long? DuplicateGroupId { get; init; }
     public uint? HomeTeamUid { get; init; }
     public uint? AwayTeamUid { get; init; }
     public bool Favorite { get; init; }

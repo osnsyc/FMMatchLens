@@ -38,6 +38,17 @@ function archive(
 afterEach(() => vi.unstubAllGlobals())
 
 describe("match library queries", () => {
+  it("preserves database duplicate groups through conversion and pagination", () => {
+    const rows = [
+      archive(1, { duplicateGroupId: 42 }),
+      archive(2, { duplicateGroupId: 42 }),
+      archive(3),
+    ].map(toLibraryArchive)
+    const page = queryLibrary(rows, { ...defaultQuery, pageSize: 1 })
+    expect(page.items).toHaveLength(1)
+    expect(page.items[0].duplicateGroupId).toBe(42)
+    expect(rows[2].duplicateGroupId).toBeUndefined()
+  })
   it.each([true, false])(
     "sorts recently viewed matches by match date (descending: %s)",
     (desc) => {
