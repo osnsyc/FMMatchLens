@@ -17,7 +17,7 @@ import {
   Cancel01Icon,
   FolderArchiveIcon,
   RefreshIcon,
-  RadioIcon,
+  LiveStreaming01Icon,
   FileUploadIcon,
   Search01Icon,
   StarIcon,
@@ -628,7 +628,7 @@ export function MatchLibraryDialog({
                 }}
               >
                 <HugeiconsIcon
-                  icon={RadioIcon}
+                  icon={LiveStreaming01Icon}
                   className="size-4 shrink-0 text-primary"
                 />
                 <span className="min-w-0">

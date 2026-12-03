@@ -89,6 +89,20 @@ describe("app shortcuts", () => {
     expect(bindingError("F11", "tactical", {})).toBe("reserved")
   })
 
+  it("cycles tactical presets with Alt+X unless the binding is changed or cleared", () => {
+    const altX = keyboardEvent("x", { altKey: true })
+    expect(shortcutForKeyboardEvent(altX)?.id).toBe("tacticalPreset")
+    expect(shortcutForKeyboardEvent(keyboardEvent("x"))).toBeUndefined()
+    expect(bindingError("Alt+X", "mapMode", {})).toBe("tacticalPreset")
+
+    const custom = { tacticalPreset: "Alt+P" }
+    expect(shortcutForKeyboardEvent(altX, custom)).toBeUndefined()
+    expect(
+      shortcutForKeyboardEvent(keyboardEvent("p", { altKey: true }), custom)?.id
+    ).toBe("tacticalPreset")
+    expect(shortcutForKeyboardEvent(altX, { tacticalPreset: "" })).toBeUndefined()
+  })
+
   it("normalizes recording and ignores events already consumed by overlays", () => {
     expect(keyboardBinding(keyboardEvent(" ", { altKey: true }))).toBe(
       "Alt+Space"

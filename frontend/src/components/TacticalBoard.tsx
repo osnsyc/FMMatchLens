@@ -3,6 +3,7 @@ import {
   useStoredPreference,
 } from "@/hooks/useStoredPreference"
 import { parseMetricSelection } from "@/lib/preferences"
+import { tacticalPresetCycleEventName } from "@/lib/appShortcuts"
 import type { LiveMotionSource, LiveMotionStatus } from "@/api/liveMotionSource"
 import type {
   ReplayMotionSource,
@@ -25,13 +26,23 @@ import {
   ArrowUp01Icon,
   ArrowLeft01Icon,
   ArrowRight01Icon,
+  ChartRelationshipIcon,
   Clock01Icon,
+  LiveStreaming01Icon,
+  Progress02Icon,
+  Progress03Icon,
+  Progress04Icon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import {
+  ContextMenuGroup,
+  ContextMenuItem,
+} from "@/components/ui/context-menu"
+import { HoverCardHint } from "@/components/ui/hover-card"
 import { MultiStateButton } from "@/components/ui/multi-state-button"
 import {
   DropdownMenu,
@@ -150,6 +161,27 @@ const getIdlePlaybackSnapshot = () => idlePlaybackSnapshot
 const allTimelineMetrics = Object.fromEntries(
   metrics.map((metric) => [metric.id, true])
 )
+const metricPresetIds = ["1", "2", "3"] as const
+const metricPresetIcons = {
+  "1": Progress02Icon,
+  "2": Progress03Icon,
+  "3": Progress04Icon,
+}
+type MetricPresetId = (typeof metricPresetIds)[number]
+type MetricPresets = Partial<Record<MetricPresetId, Record<string, boolean>>>
+
+function parseMetricPresets(value: unknown): MetricPresets {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {}
+
+  const saved = value as Record<string, unknown>
+  const presets: MetricPresets = {}
+  for (const id of metricPresetIds) {
+    if (Object.hasOwn(saved, id)) {
+      presets[id] = parseMetricSelection(saved[id], initialSelectedMetrics)
+    }
+  }
+  return presets
+}
 
 export const TacticalBoard = memo(function TacticalBoard({
   liveMotionSource,
@@ -189,12 +221,54 @@ export const TacticalBoard = memo(function TacticalBoard({
     initialSelectedMetrics,
     (value) => parseMetricSelection(value, initialSelectedMetrics)
   )
+  const [metricPresetId, setMetricPresetId] = useStoredChoice<MetricPresetId>(
+    "tactical.metricPreset",
+    metricPresetIds[0],
+    metricPresetIds
+  )
+  const [metricPresets, setMetricPresets] = useStoredPreference<MetricPresets>(
+    "tactical.metricPresets",
+    {},
+    parseMetricPresets
+  )
   const [hovered, setHovered] = useState<HoveredTacticalPoint | null>(null)
   const {
     playback: tacticalPlayback,
     startPlayback,
     clearPlayback,
   } = useTacticalPlayback(loadTickFrames)
+  const savedMetricSelection = metricPresets[metricPresetId] ?? initialSelectedMetrics
+  const hasUnsavedMetrics = metrics.some(
+    ({ id }) => selectedMetrics[id] !== savedMetricSelection[id]
+  )
+  const metricPresetLabel = t("dataMap.metricPresets.label", { number: metricPresetId })
+  const metricPresetHint = hasUnsavedMetrics
+    ? t("dataMap.metricPresets.unsaved", { preset: metricPresetLabel })
+    : metricPresetLabel
+  const eventsLabel = t("dataMap.liveMotion.backToEvents")
+  const liveLabel = t("dataMap.liveMotion.enable")
+  const currentModeLabel = liveMode ? liveLabel : eventsLabel
+
+  const applyMetricPreset = useCallback((selection: Record<string, boolean>) => {
+    setSelectedMetrics(selection)
+    setSelectedShotId(null)
+    setHovered(null)
+    clearPlayback()
+  }, [clearPlayback, setSelectedMetrics])
+
+  const selectMetricPreset = useCallback((id: MetricPresetId) => {
+    setMetricPresetId(id)
+    applyMetricPreset(metricPresets[id] ?? initialSelectedMetrics)
+  }, [applyMetricPreset, metricPresets, setMetricPresetId])
+
+  useEffect(() => {
+    const cycleMetricPreset = () => {
+      const nextIndex = (metricPresetIds.indexOf(metricPresetId) + 1) % metricPresetIds.length
+      selectMetricPreset(metricPresetIds[nextIndex])
+    }
+    window.addEventListener(tacticalPresetCycleEventName, cycleMetricPreset)
+    return () => window.removeEventListener(tacticalPresetCycleEventName, cycleMetricPreset)
+  }, [metricPresetId, selectMetricPreset])
 
   useEffect(() => {
     const selectTourMetricGroup = (event: Event) => {
@@ -414,31 +488,81 @@ export const TacticalBoard = memo(function TacticalBoard({
 
   return (
     <section className="flex h-full min-h-0 flex-col overflow-hidden">
-      <CardHeader className="tactical-header-controls flex shrink-0 flex-row items-center gap-3 px-4 py-2">
+      <CardHeader className="tactical-header-controls flex shrink-0 flex-row items-center gap-2 px-4 py-2">
         <CardTitle className="shrink-0 text-sm font-semibold @max-[420px]/card-header:hidden">
           {t("panels.dataMap")}
         </CardTitle>
 
-        <Button
-          type="button"
-          variant="control"
-          size="sm"
-          className="shrink-0 px-1.5 text-[10px]"
-          disabled={!motionAvailable}
-          aria-pressed={liveMode}
-          onClick={() => {
-            clearPlayback()
-            setSelectedShotId(null)
-            setHovered(null)
-            setMode(liveMode ? "events" : "liveMotion")
-          }}
-        >
-          {t(
-            liveMode
-              ? "dataMap.liveMotion.backToEvents"
-              : "dataMap.liveMotion.enable"
-          )}
-        </Button>
+        <HoverCardHint content={currentModeLabel}>
+          <MultiStateButton<"events" | "liveMotion">
+            value={liveMode ? "liveMotion" : "events"}
+            variant="control"
+            size="icon-sm"
+            disabled={!motionAvailable}
+            showLabel={false}
+            aria-label={currentModeLabel}
+            onValueChange={(nextMode) => {
+              if (nextMode === mode) return
+              clearPlayback()
+              setSelectedShotId(null)
+              setHovered(null)
+              setMode(nextMode)
+            }}
+            states={[
+              {
+                value: "events",
+                label: eventsLabel,
+                icon: <HugeiconsIcon icon={ChartRelationshipIcon} className="size-4" aria-hidden="true" />,
+              },
+              {
+                value: "liveMotion",
+                label: liveLabel,
+                icon: <HugeiconsIcon icon={LiveStreaming01Icon} className="size-4" aria-hidden="true" />,
+              },
+            ]}
+          />
+        </HoverCardHint>
+        {!liveMode && (
+          <HoverCardHint content={metricPresetHint}>
+            <MultiStateButton
+              value={metricPresetId}
+              onValueChange={selectMetricPreset}
+              variant="control"
+              size="icon-sm"
+              className="relative"
+              showLabel={false}
+              aria-label={metricPresetHint}
+              states={metricPresetIds.map((id) => ({
+                value: id,
+                label: t("dataMap.metricPresets.label", { number: id }),
+                icon: (
+                  <>
+                    <HugeiconsIcon icon={metricPresetIcons[id]} className="size-4" aria-hidden="true" />
+                    {hasUnsavedMetrics && id === metricPresetId && (
+                      <span aria-hidden="true" className="absolute top-0.5 left-0.5 text-[9px] leading-none text-primary">*</span>
+                    )}
+                  </>
+                ),
+              }))}
+              contextMenuClassName="min-w-28"
+              contextMenuContent={
+                <ContextMenuGroup>
+                  <ContextMenuItem onClick={() => {
+                    setMetricPresets((current) => ({ ...current, [metricPresetId]: selectedMetrics }))
+                  }}>
+                    {t("dataMap.metricPresets.save")}
+                  </ContextMenuItem>
+                  <ContextMenuItem onClick={() => {
+                    setMetricPresets((current) => ({ ...current, [metricPresetId]: undefined }))
+                    applyMetricPreset(initialSelectedMetrics)
+                  }}>
+                    {t("dataMap.metricPresets.reset")}
+                  </ContextMenuItem>
+                </ContextMenuGroup>
+              }
+            />
+          </HoverCardHint>
+        )}
         {liveMode && (
           <Button
             type="button"

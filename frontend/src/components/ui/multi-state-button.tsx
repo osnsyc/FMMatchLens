@@ -89,6 +89,9 @@ export type MultiStateButtonProps<T extends string = string> = Omit<
    * @default "min-w-40"
    */
   contextMenuClassName?: string
+
+  /** Custom context menu items. Defaults to the state picker. */
+  contextMenuContent?: React.ReactNode
 }
 
 /**
@@ -119,6 +122,7 @@ export function MultiStateButton<T extends string = string>({
   showLabel = true,
   contextMenuAlign = "start",
   contextMenuClassName = "min-w-40",
+  contextMenuContent,
   disabled,
   onClick,
   ...buttonProps
@@ -207,7 +211,7 @@ export function MultiStateButton<T extends string = string>({
         align={contextMenuAlign}
         className={contextMenuClassName}
       >
-        <ContextMenuRadioGroup
+        {contextMenuContent ?? <ContextMenuRadioGroup
           value={value}
           onValueChange={(nextValue) => {
             const nextState = states.find((state) => state.value === nextValue)
@@ -235,7 +239,7 @@ export function MultiStateButton<T extends string = string>({
               <span>{state.label}</span>
             </ContextMenuRadioItem>
           ))}
-        </ContextMenuRadioGroup>
+        </ContextMenuRadioGroup>}
       </ContextMenuContent>
     </ContextMenu>
   )

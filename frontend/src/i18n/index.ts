@@ -306,6 +306,7 @@ const resources = {
         zen: "沉浸模式",
         matchStats: "专注比赛数据",
         tactical: "专注战术板",
+        tacticalPreset: "战术板预设切换",
         heatmap: "专注热图",
         mapMode: "热图 / 传球网络",
         formation: "专注阵型",
@@ -926,6 +927,12 @@ const resources = {
         blocked: "被封堵",
       },
       dataMap: {
+        metricPresets: {
+          label: "配置{{number}}",
+          unsaved: "{{preset}}（未保存）",
+          save: "保存",
+          reset: "重置",
+        },
         pitchControl: {
           label: "空间控制",
         },
@@ -1336,6 +1343,7 @@ const resources = {
         zen: "Immersive mode",
         matchStats: "Match stats focus",
         tactical: "Tactical board focus",
+        tacticalPreset: "Tactical presets",
         heatmap: "Heatmap focus",
         mapMode: "Heatmap / Pass Map",
         formation: "Formation focus",
@@ -1965,6 +1973,12 @@ const resources = {
         blocked: "Blocked",
       },
       dataMap: {
+        metricPresets: {
+          label: "Preset {{number}}",
+          unsaved: "{{preset}} (unsaved)",
+          save: "Save",
+          reset: "Reset",
+        },
         pitchControl: {
           label: "Pitch Control",
         },

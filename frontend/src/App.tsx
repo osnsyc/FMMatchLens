@@ -74,6 +74,7 @@ import {
 import {
   shortcutForKeyboardEvent,
   playbackToggleEventName,
+  tacticalPresetCycleEventName,
   type DashboardFocusPanel,
 } from "@/lib/appShortcuts"
 import { useExploreTour } from "@/features/explore-tour/useExploreTour"
@@ -552,6 +553,9 @@ export function App() {
           break
         case "playback":
           window.dispatchEvent(new Event(playbackToggleEventName))
+          break
+        case "tacticalPreset":
+          window.dispatchEvent(new Event(tacticalPresetCycleEventName))
           break
         case "theme":
           if (!schemeLocked) {

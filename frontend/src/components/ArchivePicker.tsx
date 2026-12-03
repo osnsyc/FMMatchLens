@@ -20,7 +20,7 @@ import {
   HelpCircleIcon,
   Loading03Icon,
   FlushedIcon,
-  RadioIcon,
+  LiveStreaming01Icon,
   RefreshIcon,
   Tick02Icon,
   Happy01Icon,
@@ -270,7 +270,10 @@ export function ArchivePicker({
               className="size-3.5 shrink-0 text-primary"
             />
           ) : (
-            <span className="size-2 shrink-0 rounded-full bg-primary ring-2 ring-primary/20" />
+            <HugeiconsIcon
+              icon={LiveStreaming01Icon}
+              className="size-3.5 shrink-0 text-primary"
+            />
           )}
           <span className="min-w-0 flex-1 truncate text-left">
             {dragging
@@ -347,7 +350,7 @@ export function ArchivePicker({
           <div className="shrink-0 space-y-1.5 border-b border-border/70 p-2">
             <SourceButton
               selected={!selectedId}
-              icon={RadioIcon}
+              icon={LiveStreaming01Icon}
               title={t("timeline.liveMatch")}
               subtitle={t("timeline.liveClock", {
                 time: `${liveMinute}:${String(liveSecond).padStart(2, "0")}`,
@@ -450,7 +453,7 @@ function SourceButton({
   onClick,
 }: {
   selected: boolean
-  icon: typeof RadioIcon
+  icon: typeof LiveStreaming01Icon
   title: string
   subtitle: string
   onClick: () => void

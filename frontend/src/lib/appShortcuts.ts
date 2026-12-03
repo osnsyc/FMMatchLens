@@ -2,6 +2,7 @@ export type DashboardFocusPanel =
   "matchStats" | "tactical" | "heatmap" | "formation"
 
 export const playbackToggleEventName = "fmmatchlens:toggle-playback"
+export const tacticalPresetCycleEventName = "fmmatchlens:cycle-tactical-preset"
 
 export type AppShortcut = {
   id:
@@ -14,7 +15,8 @@ export type AppShortcut = {
     | "playback"
     | "theme"
     | "fullscreen"
-  key: "z" | "m" | "t" | "h" | "f" | " " | "d" | "f11"
+    | "tacticalPreset"
+  key: "z" | "m" | "t" | "h" | "f" | " " | "d" | "f11" | "x"
   displayKey: string
   labelKey: string
   requiresMatch: boolean
@@ -87,6 +89,14 @@ export const appShortcuts: readonly AppShortcut[] = [
     labelKey: "shortcuts.fullscreen",
     requiresMatch: false,
     handled: false,
+  },
+  {
+    id: "tacticalPreset",
+    key: "x",
+    displayKey: "Alt+X",
+    labelKey: "shortcuts.tacticalPreset",
+    requiresMatch: true,
+    altKey: true,
   },
 ]
 
