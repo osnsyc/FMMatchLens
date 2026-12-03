@@ -5,11 +5,19 @@ This file records the project's important changes. Version numbers follow [Seman
 
 ## [Unreleased]
 
+## [0.9.0-exp.fullcap.2]
+
 ### Added
 
+- Duplicate archive detection using team and club UIDs, match date and competition UID, with persisted duplicate groups and highlighted Library rows.
 - Fixture stage, round and leg names in archives (2.13), SQLite (V002, automatic upgrade) and Library views. Older archives remain supported.
 - Optional SQLite archive database (`Archive.EnableSqliteDatabase`, disabled by default), shared by live, mode0 and mode1 capture. Includes background incremental reconciliation, FTS5 substring search, persisted favorites/view history and final-frame previews through dedicated Library endpoints. Release packages currently include only the Windows x64 native SQLite library.
 - Detailed match archive library with competition, season and date filters, search, sorting, local favorites, recently viewed matches, and previews from archived match data. Switch between the library and the existing compact picker with the title-bar Details / Compact buttons; the view preference is remembered.
+
+### Fixed
+
+- Filter native replay instances early by checking reciprocal scheduled opponents and matching native and scheduled match dates.
+- Use the native match date for archive filenames and metadata instead of the home team's next scheduled match date.
 
 ## [0.9.0-exp.fullcap.1]
 
