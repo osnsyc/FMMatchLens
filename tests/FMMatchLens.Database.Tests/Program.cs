@@ -29,6 +29,7 @@ try
 {
     await DatabaseMigrationChecks.Run(Path.Combine(testRoot, "migration-checks"));
     await IncrementalIndexChecks.Run(Path.Combine(testRoot, "incremental-checks"));
+    await IncompleteArchiveChecks.Run(Path.Combine(testRoot, "incomplete-checks"));
     void Check(bool value, string message) { if (!value) throw new Exception(message); }
     async Task Until(Func<bool> predicate)
     {

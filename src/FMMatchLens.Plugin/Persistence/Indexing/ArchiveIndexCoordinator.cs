@@ -25,12 +25,15 @@ internal sealed class ArchiveIndexCoordinator : IDisposable
     private readonly ArchiveIndexWriter _writer;
     private readonly ArchiveReconciler _reconciler;
     private readonly DatabaseDiagnostics _diagnostics;
-    internal ArchiveIndexCoordinator(SqliteConnectionFactory connections, DatabaseDiagnostics diagnostics)
+    private readonly IncompleteArchiveCleanup _startupCleanup;
+    private bool _startupCleanupComplete;
+    internal ArchiveIndexCoordinator(SqliteConnectionFactory connections, DatabaseDiagnostics diagnostics, DateTime startupTimeUtc)
     {
         _diagnostics = diagnostics;
         _connections = connections;
         _writer = new ArchiveIndexWriter(connections.Options.ArchiveRoot);
         _reconciler = new ArchiveReconciler(connections.Options.ArchiveRoot, _writer);
+        _startupCleanup = new IncompleteArchiveCleanup(connections.Options.ArchiveRoot, startupTimeUtc);
         using (var db = Open()) _ready = Convert.ToInt64(Scalar(db, "SELECT COUNT(*) FROM archives")) > 0;
         _worker = Task.Run(RunAsync);
         RequestScan();
@@ -78,6 +81,11 @@ internal sealed class ArchiveIndexCoordinator : IDisposable
                         var started = Stopwatch.GetTimestamp();
                         var allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
                         _reconciler.Reconcile(db, _stop.Token);
+                        if (!_startupCleanupComplete)
+                        {
+                            _startupCleanup.Run(db, _stop.Token);
+                            _startupCleanupComplete = true;
+                        }
                         _diagnostics.Reconciled(started, allocatedBefore);
                         _ready = true;
                         lock (_scanGate) { _completedScanId = work.ScanId; _indexing = _queuedScanId != 0; }

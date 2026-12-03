@@ -12,8 +12,9 @@ internal sealed class ArchiveDatabase : IDisposable
     private readonly ArchiveIndexCoordinator _indexing;
     private readonly MatchLibraryQueries _queries;
     private readonly LibraryPreferencesStore _preferences;
-    public ArchiveDatabase(string root)
+    public ArchiveDatabase(string root, DateTime? startupTimeUtc = null)
     {
+        var startup = startupTimeUtc ?? DateTime.UtcNow;
         var started = Stopwatch.GetTimestamp();
         var allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
         var diagnostics = new DatabaseDiagnostics();
@@ -22,7 +23,7 @@ internal sealed class ArchiveDatabase : IDisposable
         _queries = new MatchLibraryQueries(connections);
         _preferences = new LibraryPreferencesStore(connections);
         diagnostics.Initialized(started, allocatedBefore);
-        _indexing = new ArchiveIndexCoordinator(connections, diagnostics);
+        _indexing = new ArchiveIndexCoordinator(connections, diagnostics, startup);
     }
     public object Status => _indexing.Status;
     public long RequestScan() => _indexing.RequestScan();

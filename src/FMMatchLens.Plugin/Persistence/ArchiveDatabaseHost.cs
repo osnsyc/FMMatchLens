@@ -7,6 +7,7 @@ internal sealed class ArchiveDatabaseHost : IDisposable
 {
     private readonly object _gate = new();
     private readonly string _root;
+    private readonly DateTime _startupTimeUtc = DateTime.UtcNow;
     private Task? _initialization;
     private ArchiveDatabase? _database;
     private bool _disposed;
@@ -38,7 +39,7 @@ internal sealed class ArchiveDatabaseHost : IDisposable
             {
                 try
                 {
-                    var database = new ArchiveDatabase(_root);
+                    var database = new ArchiveDatabase(_root, _startupTimeUtc);
                     lock (_gate)
                     {
                         if (!_disposed) { Volatile.Write(ref _database, database); return; }
