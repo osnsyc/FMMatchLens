@@ -6,6 +6,7 @@ import {
   readPreference,
   writePreference,
 } from "../src/lib/preferences"
+import { defaultKeyStatOrder, parseKeyStatOrder } from "../src/lib/playerStatMetrics"
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -57,5 +58,16 @@ describe("panel preferences", () => {
     })).toEqual({ goals: false, shots: true, newMetric: false })
     expect(parseMetricSelection(null, { goals: true })).toEqual({ goals: true })
     expect(parseMetricSelection([], { goals: true })).toEqual({ goals: true })
+  })
+
+  it("preserves saved column order, removes stale and duplicate IDs, and appends new columns", () => {
+    expect(parseKeyStatOrder(["shots", "minutes", "goals", "shots", false])).toEqual([
+      "shots",
+      "goals",
+      ...defaultKeyStatOrder.filter((id) => id !== "shots" && id !== "goals"),
+    ])
+    expect(parseKeyStatOrder(null)).toEqual(defaultKeyStatOrder)
+    expect(defaultKeyStatOrder).toEqual(expect.arrayContaining(["matchSharpness", "overallPhysicalCondition", "morale"]))
+    expect(defaultKeyStatOrder).not.toContain("minutes")
   })
 })

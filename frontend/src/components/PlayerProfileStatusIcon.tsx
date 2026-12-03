@@ -1,5 +1,6 @@
 import { useId } from "react"
 import { useTranslation } from "react-i18next"
+import { cn } from "@/lib/utils"
 
 type PlayerProfileStatus = "condition" | "sharpness" | "morale"
 
@@ -85,9 +86,11 @@ const labelKeys = {
 export function PlayerProfileStatusIcon({
   status,
   value,
+  className,
 }: {
   status: PlayerProfileStatus
   value?: number
+  className?: string
 }) {
   const { t } = useTranslation()
   const fillClipId = useId()
@@ -106,7 +109,7 @@ export function PlayerProfileStatusIcon({
       viewBox="0 0 32 32"
       width={32}
       height={32}
-      className="inline-block size-[calc(2.5em+0.125rem)] shrink-0 align-middle"
+      className={cn("inline-block size-[calc(2.5em+0.125rem)] shrink-0 align-middle", className)}
       style={{ color: playerStatusColor(status, level) }}
     >
       <defs>

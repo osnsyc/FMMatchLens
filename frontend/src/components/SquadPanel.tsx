@@ -1,14 +1,15 @@
 import { useStoredChoice } from "@/hooks/useStoredPreference"
 import { playerStatPosition } from "@/lib/playerStatPosition"
-import { playerStatGroups, type PlayerMetric, type StatGroupId } from "@/lib/playerStatMetrics"
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { defaultKeyStatOrder, defaultKeyStatSelection, keyStatColumns, playerStatColumns, playerStatGroups, type PlayerMetric, type StatGroupId } from "@/lib/playerStatMetrics"
+import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react"
 import { useTranslation } from "react-i18next"
-import { Pin02Icon, SidebarLeft01Icon, StarIcon } from "@hugeicons/core-free-icons"
+import { GripVerticalIcon, Pin02Icon, SidebarLeft01Icon, SlidersHorizontalIcon, StarIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import { StatusGlyph } from "@/components/PlayerMatchStatus"
 import { getPlayerMatchStatuses, type PlayerStatus } from "@/lib/playerMatchStatus"
 import { PlayerProfileStatusIcon } from "@/components/PlayerProfileStatusIcon"
+import { PlayerStatColumnEditor } from "@/components/PlayerStatColumnEditor"
 import { FootAbilityIcon, displayAttributeValue, footAbilityTier } from "@/components/FootAbility"
 import { Avatar, AvatarBadge, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
@@ -22,10 +23,12 @@ import {
   DrawerTitle,
 } from "@/components/ui/drawer"
 import { ScrollArea } from "@/components/ui/scroll-area"
+import { Popover, PopoverTrigger } from "@/components/ui/popover"
 import { Separator } from "@/components/ui/separator"
 import {
   HoverCard,
   HoverCardContent,
+  HoverCardHint,
   HoverCardTrigger,
 } from "@/components/ui/hover-card"
 import { NativeTabs } from "@/components/ui/tabs"
@@ -50,7 +53,14 @@ import { sameSquadPlayers } from "@/lib/matchRenderEquality"
 import { setPlayerProfileBackdrop } from "@/lib/playerProfileBackdrop"
 import { exploreTourCloseOverlaysEventName } from "@/features/explore-tour/exploreTourEvents"
 
-type SquadPanelProps = {
+type KeyStatPreferencesProps = {
+  keyStatSelection: Record<string, boolean>
+  onKeyStatSelectionChange: Dispatch<SetStateAction<Record<string, boolean>>>
+  keyStatOrder: readonly string[]
+  onKeyStatOrderChange: Dispatch<SetStateAction<string[]>>
+}
+
+type SquadPanelProps = KeyStatPreferencesProps & {
   title: string
   pomUid?: number
   teamUid?: number
@@ -225,6 +235,10 @@ export const SquadPanel = memo(function SquadPanel({
   onPlayerDetailsPreview,
   onPlayerDetailsPreviewEnd,
   onPlayerDetailsPin,
+  keyStatSelection,
+  onKeyStatSelectionChange,
+  keyStatOrder,
+  onKeyStatOrderChange,
   tacticalSelectionActive = false,
   tacticalSelectedPlayerIds = emptyPlayerIdSet,
   onTacticalPlayerToggle,
@@ -647,6 +661,10 @@ export const SquadPanel = memo(function SquadPanel({
           side={side}
           teamColor={resolvedTeamColor}
           rect={drawerRect}
+          keyStatSelection={keyStatSelection}
+          onKeyStatSelectionChange={onKeyStatSelectionChange}
+          keyStatOrder={keyStatOrder}
+          onKeyStatOrderChange={onKeyStatOrderChange}
           onClose={() => setIsStatsDrawerOpen(false)}
         />
       )}
@@ -660,6 +678,10 @@ function sameSquadPanelProps(previous: SquadPanelProps, next: SquadPanelProps) {
     && previous.pomUid === next.pomUid
     && previous.teamUid === next.teamUid
     && previous.side === next.side
+    && previous.keyStatSelection === next.keyStatSelection
+    && previous.onKeyStatSelectionChange === next.onKeyStatSelectionChange
+    && previous.keyStatOrder === next.keyStatOrder
+    && previous.onKeyStatOrderChange === next.onKeyStatOrderChange
     && previous.teamColor === next.teamColor
     && previous.pinnedPlayerId === next.pinnedPlayerId
     && previous.attackingOpponent === next.attackingOpponent
@@ -1693,8 +1715,12 @@ function TeamStatsDrawer({
   side,
   teamColor,
   rect,
+  keyStatSelection,
+  onKeyStatSelectionChange,
+  keyStatOrder,
+  onKeyStatOrderChange,
   onClose,
-}: {
+}: KeyStatPreferencesProps & {
   open: boolean
   title: string
   players: MatchPlayer[]
@@ -1716,25 +1742,34 @@ function TeamStatsDrawer({
     playerDataScopes,
   )
   const [sort, setSort] = useState<PlayerSort>({ kind: "initial" })
-  const width = Math.min(window.innerWidth - 24, 1440)
-  const groups = playerStatGroups.filter((item) => item.fields.some((field) =>
-    allPlayers.some((player) => playerMetricValue(player, field, dataScope) != null)
-  ))
-  const group = groups.find((item) => item.id === activeGroup) ?? groups[0] ?? playerStatGroups[0]
-  const fields = group.fields.filter((field) => allPlayers.some((player) => playerMetricValue(player, field, dataScope) != null))
-  const sortMetric = sort.kind === "metric"
-    ? group.fields.find((field) => field.id === sort.metricId)
+  const [isEditingColumns, setIsEditingColumns] = useState(false)
+  const columnEditorTriggerId = useId()
+  const width = Math.min(window.innerWidth - 24, 1680)
+  const availableFields = new Set(playerStatColumns
+    .filter((field) => allPlayers.some((player) => playerMetricValue(player, field, dataScope) != null))
+    .map((field) => field.id))
+  const groups = playerStatGroups.filter((item) => item.id === "key" || item.fields.some((field) => availableFields.has(field.id)))
+  const group = groups.find((item) => item.id === activeGroup) ?? playerStatGroups[0]
+  const isKeyGroup = group.id === "key"
+  const fields = isKeyGroup
+    ? keyStatColumns.filter((field) => keyStatSelection[field.id])
+      .sort((left, right) => keyStatOrder.indexOf(left.id) - keyStatOrder.indexOf(right.id))
+    : group.fields.filter((field) => availableFields.has(field.id))
+  const sortMetricId = sort.kind === "metric" ? sort.metricId : undefined
+  const sortMetric = sortMetricId && availableFields.has(sortMetricId)
+    ? fields.find((field) => field.id === sortMetricId)
     : undefined
+  const activeSort: PlayerSort = sort.kind === "metric" && !sortMetric ? { kind: "initial" } : sort
   const sortedPlayers = (() => {
-    if (sort.kind === "initial") return players
-    const direction = sort.direction === "desc" ? -1 : 1
+    if (activeSort.kind === "initial") return players
+    const direction = activeSort.direction === "desc" ? -1 : 1
     return players
       .map((player, index) => ({ player, index }))
       .sort((left, right) => {
-        const leftValue = sort.kind === "number"
+        const leftValue = activeSort.kind === "number"
           ? left.player.shirtNumber
           : sortMetric ? playerMetricValue(left.player, sortMetric, dataScope) : undefined
-        const rightValue = sort.kind === "number"
+        const rightValue = activeSort.kind === "number"
           ? right.player.shirtNumber
           : sortMetric ? playerMetricValue(right.player, sortMetric, dataScope) : undefined
         if (leftValue == null && rightValue == null) return left.index - right.index
@@ -1749,6 +1784,7 @@ function TeamStatsDrawer({
     const nextGroup = playerStatGroups.find((item) => item.id === value)
     if (!nextGroup) return
     setActiveGroup(nextGroup.id)
+    setIsEditingColumns(false)
     setSort({ kind: "initial" })
   }
 
@@ -1761,7 +1797,31 @@ function TeamStatsDrawer({
   const toggleSort = (metricId: string) => {
     setSort((current) => current.kind === "metric" && current.metricId === metricId
       ? { kind: "metric", metricId, direction: current.direction === "desc" ? "asc" : "desc" }
-      : { kind: "metric", metricId, direction: group.fields.find((field) => field.id === metricId)?.lowerIsBetter ? "asc" : "desc" })
+      : { kind: "metric", metricId, direction: fields.find((field) => field.id === metricId)?.lowerIsBetter ? "asc" : "desc" })
+  }
+
+  const changeKeyStatSelection = (metricId: string, checked: boolean) => {
+    onKeyStatSelectionChange((current) => ({ ...current, [metricId]: checked }))
+    if (!checked && sortMetricId === metricId) setSort({ kind: "initial" })
+  }
+
+  const resetKeyStatSelection = () => {
+    onKeyStatSelectionChange(defaultKeyStatSelection)
+    onKeyStatOrderChange(defaultKeyStatOrder)
+    if (sortMetricId && !defaultKeyStatSelection[sortMetricId]) setSort({ kind: "initial" })
+  }
+
+  const moveKeyStatColumn = (sourceId: string, targetId: string) => {
+    onKeyStatOrderChange((current) => {
+      const from = current.indexOf(sourceId)
+      const to = current.indexOf(targetId)
+      if (from === -1 || to === -1 || from === to) return current
+
+      const next = [...current]
+      next.splice(from, 1)
+      next.splice(to, 0, sourceId)
+      return next
+    })
   }
 
   const toggleNumberSort = () => {
@@ -1773,7 +1833,11 @@ function TeamStatsDrawer({
   return (
     <Drawer
       open={open}
-      onOpenChange={(nextOpen) => { if (!nextOpen) onClose() }}
+      onOpenChange={(nextOpen) => {
+        if (nextOpen) return
+        setIsEditingColumns(false)
+        onClose()
+      }}
       swipeDirection={side === "home" ? "left" : "right"}
     >
       <DrawerContent
@@ -1814,30 +1878,57 @@ function TeamStatsDrawer({
           </DrawerClose>
         </DrawerHeader>
 
-        <div className="scrollbar-hidden shrink-0 overflow-x-auto border-b px-3 py-2">
-          <NativeTabs
-            items={groups.map((item) => ({ id: item.id, label: t(`playerData.groups.${item.id}`), content: null }))}
-            renderContent={false}
-            value={group.id}
-            onValueChange={selectGroup}
-            className="w-max max-w-none"
-            listClassName="h-6 w-max min-w-full"
-            triggerClassName="h-5 px-2 py-0 text-[10px]"
-          />
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b px-3 py-2">
+          <div className="scrollbar-hidden min-w-0 overflow-x-auto">
+            <NativeTabs
+              items={groups.map((item) => ({ id: item.id, label: t(`playerData.groups.${item.id}`), content: null }))}
+              renderContent={false}
+              value={group.id}
+              onValueChange={selectGroup}
+              className="w-max max-w-none"
+              listClassName="h-6 w-max min-w-full"
+              triggerClassName="h-5 px-2 py-0 text-[10px]"
+            />
+          </div>
+          {isKeyGroup && (
+            <Popover
+              open={open && isEditingColumns}
+              onOpenChange={setIsEditingColumns}
+              triggerId={columnEditorTriggerId}
+            >
+              <PopoverTrigger
+                id={columnEditorTriggerId}
+                render={<Button type="button" variant="outline" size="sm" />}
+              >
+                <HugeiconsIcon icon={SlidersHorizontalIcon} aria-hidden="true" />
+                {t("playerData.editColumns")}
+              </PopoverTrigger>
+              <PlayerStatColumnEditor
+                selection={keyStatSelection}
+                onChange={changeKeyStatSelection}
+                onReset={resetKeyStatSelection}
+              />
+            </Popover>
+          )}
         </div>
 
         <div className="scrollbar-hidden min-h-0 flex-1 overflow-auto">
-          {fields.length === 0 ? <p className="p-6 text-center text-sm text-muted-foreground">{t("playerData.noStats")}</p> : <PlayerStatsTable
+          <PlayerStatsTable
             players={sortedPlayers}
             allPlayers={allPlayers}
             fields={fields}
+            availableFields={availableFields}
             scope={dataScope}
-            sort={sort}
+            sort={activeSort}
             teamColor={teamColor}
+            onMoveColumn={isKeyGroup ? moveKeyStatColumn : undefined}
             onResetSort={() => setSort({ kind: "initial" })}
             onNumberSort={toggleNumberSort}
             onMetricSort={toggleSort}
-          />}
+          />
+          {availableFields.size === 0 && (
+            <p className="p-6 text-center text-sm text-muted-foreground">{t("playerData.noStats")}</p>
+          )}
         </div>
       </DrawerContent>
     </Drawer>
@@ -1848,9 +1939,11 @@ function PlayerStatsTable({
   players,
   allPlayers,
   fields,
+  availableFields,
   scope,
   sort,
   teamColor,
+  onMoveColumn,
   onResetSort,
   onNumberSort,
   onMetricSort,
@@ -1858,69 +1951,130 @@ function PlayerStatsTable({
   players: MatchPlayer[]
   allPlayers: MatchPlayer[]
   fields: PlayerMetric[]
+  availableFields: ReadonlySet<string>
   scope: PlayerDataScope
   sort: PlayerSort
   teamColor: string
+  onMoveColumn?: (sourceId: string, targetId: string) => void
   onResetSort: () => void
   onNumberSort: () => void
   onMetricSort: (metricId: string) => void
 }) {
   const { t } = useTranslation()
-  const availableFields = useMemo(() => new Set(fields
-    .filter((field) => scope === "match" || (
-      field.seasonValue && allPlayers.some((player) => playerMetricValue(player, field, scope) != null)
-    ))
-    .map((field) => field.id)), [allPlayers, fields, scope])
+  const [draggedColumn, setDraggedColumn] = useState<string>()
+  const [dropTarget, setDropTarget] = useState<string>()
+  const clearColumnDrag = () => {
+    setDraggedColumn(undefined)
+    setDropTarget(undefined)
+  }
   const maxima = useMemo(() => {
     const team = new Map<string, number>()
     const match = new Map<string, number>()
     for (const field of fields) {
+      if (field.statusIcon) continue
       team.set(field.id, maxMetricValue(players, field, scope))
       match.set(field.id, maxMetricValue(allPlayers, field, scope))
     }
     return { team, match }
   }, [allPlayers, fields, players, scope])
 
+  const header = (
+    <thead className="sticky top-0 z-30 bg-card shadow-sm">
+      <tr>
+        <th className="sticky left-0 z-40 overflow-hidden border-b border-r bg-card p-0 text-center">
+          <SortHeaderButton
+            label={t("common.number")}
+            active={sort.kind === "number"}
+            direction={sort.kind === "number" ? sort.direction : undefined}
+            onClick={onNumberSort}
+          />
+        </th>
+        <th className="sticky left-11 z-40 overflow-hidden border-b border-r bg-card p-0 text-left">
+          <SortHeaderButton label={t("common.player")} active={sort.kind === "initial"} align="left" onClick={onResetSort} />
+        </th>
+        <th className="sticky left-[172px] z-40 overflow-hidden border-b border-r bg-card px-1.5 py-2 text-center">{t("common.position")}</th>
+        {fields.map((field, index) => {
+          const active = sort.kind === "metric" && sort.metricId === field.id
+          const disabled = !availableFields.has(field.id)
+          const label = t(`playerData.metrics.${field.id}`)
+          return (
+            <th
+              key={field.id}
+              className={`overflow-hidden border-b border-r bg-card p-0 text-center ${disabled ? "bg-muted/40" : ""} ${dropTarget === field.id ? "ring-1 ring-primary ring-inset" : ""}`}
+              onDragOver={onMoveColumn && ((event) => {
+                if (!draggedColumn || draggedColumn === field.id) return
+                event.preventDefault()
+                event.dataTransfer.dropEffect = "move"
+                setDropTarget(field.id)
+              })}
+              onDrop={onMoveColumn && ((event) => {
+                if (!draggedColumn) return
+                event.preventDefault()
+                onMoveColumn(draggedColumn, field.id)
+                clearColumnDrag()
+              })}
+            >
+              <div className="flex items-stretch">
+                {onMoveColumn && (
+                  <HoverCardHint content={t("playerData.moveColumnHint")}>
+                    <button
+                      type="button"
+                      draggable
+                      aria-label={t("playerData.moveColumn", { column: label })}
+                      aria-keyshortcuts="ArrowLeft ArrowRight"
+                      className="flex w-4 shrink-0 cursor-grab items-center justify-center text-muted-foreground hover:bg-muted/60 hover:text-foreground focus-visible:outline-1 focus-visible:-outline-offset-1 focus-visible:outline-ring active:cursor-grabbing"
+                      onDragStart={(event) => {
+                        event.dataTransfer.effectAllowed = "move"
+                        event.dataTransfer.setData("text/plain", field.id)
+                        setDraggedColumn(field.id)
+                      }}
+                      onDragEnd={clearColumnDrag}
+                      onKeyDown={(event) => {
+                        if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return
+                        const target = fields[index + (event.key === "ArrowLeft" ? -1 : 1)]
+                        if (!target) return
+                        event.preventDefault()
+                        onMoveColumn(field.id, target.id)
+                        event.currentTarget.focus()
+                      }}
+                    >
+                      <HugeiconsIcon icon={GripVerticalIcon} className="pointer-events-none size-3" aria-hidden="true" />
+                    </button>
+                  </HoverCardHint>
+                )}
+                <div className="grid min-w-0 flex-1">
+                  <HoverCardHint content={label}>
+                    <SortHeaderButton
+                      label={t(`playerData.headers.${field.id}`)}
+                      accessibleLabel={label}
+                      active={active}
+                      direction={active ? sort.direction : undefined}
+                      disabled={disabled}
+                      compact={Boolean(onMoveColumn)}
+                      onClick={() => onMetricSort(field.id)}
+                    />
+                  </HoverCardHint>
+                </div>
+              </div>
+            </th>
+          )
+        })}
+      </tr>
+    </thead>
+  )
+
+  const metricColumnWidth = onMoveColumn ? 96 : 84
+  const tableWidth = 220 + fields.length * metricColumnWidth
+
   return (
-    <table className="table-fixed border-separate border-spacing-0 text-xs" style={{ width: 220 + fields.length * 84, minWidth: 220 + fields.length * 84, maxWidth: 220 + fields.length * 84 }}>
+    <table className="table-fixed border-separate border-spacing-0 text-xs" style={{ width: tableWidth, minWidth: tableWidth, maxWidth: tableWidth }}>
       <colgroup>
         <col style={{ width: 44 }} />
         <col style={{ width: 128 }} />
         <col style={{ width: 48 }} />
-        {fields.map((field) => <col key={field.id} style={{ width: 84 }} />)}
+        {fields.map((field) => <col key={field.id} style={{ width: metricColumnWidth }} />)}
       </colgroup>
-      <thead className="sticky top-0 z-30 bg-card shadow-sm">
-        <tr>
-          <th className="sticky left-0 z-40 overflow-hidden border-b border-r bg-card p-0 text-center">
-            <SortHeaderButton
-              label={t("common.number")}
-              active={sort.kind === "number"}
-              direction={sort.kind === "number" ? sort.direction : undefined}
-              onClick={onNumberSort}
-            />
-          </th>
-          <th className="sticky left-11 z-40 overflow-hidden border-b border-r bg-card p-0 text-left">
-            <SortHeaderButton label={t("common.player")} active={sort.kind === "initial"} align="left" onClick={onResetSort} />
-          </th>
-          <th className="sticky left-[172px] z-40 overflow-hidden border-b border-r bg-card px-1.5 py-2 text-center">{t("common.position")}</th>
-          {fields.map((field) => {
-            const active = sort.kind === "metric" && sort.metricId === field.id
-            const disabled = !availableFields.has(field.id)
-            return (
-              <th key={field.id} className={`overflow-hidden border-b border-r bg-card p-0 text-center ${disabled ? "bg-muted/40" : ""}`}>
-                <SortHeaderButton
-                  label={t(`playerData.headers.${field.id}`)}
-                  title={t(`playerData.metrics.${field.id}`)}
-                  active={active}
-                  direction={active ? sort.direction : undefined}
-                  disabled={disabled}
-                  onClick={() => onMetricSort(field.id)}
-                />
-              </th>
-            )
-          })}
-        </tr>
-      </thead>
+      {header}
       <tbody>
         {players.map((player) => (
           <tr key={player.id} className={!player.isOnPitch ? "text-muted-foreground" : ""}>
@@ -1934,14 +2088,16 @@ function PlayerStatsTable({
             {fields.map((field) => {
               const disabled = !availableFields.has(field.id)
               const value = disabled ? undefined : playerMetricValue(player, field, scope)
-              const highlight = field.lowerIsBetter ? "" : metricHighlightClass(
+              const highlight = field.lowerIsBetter || field.statusIcon ? "" : metricHighlightClass(
                 value,
                 maxima.team.get(field.id),
                 maxima.match.get(field.id),
               )
               return (
                 <td key={field.id} className={`overflow-hidden truncate border-b border-r px-1.5 py-2 text-center font-medium tabular-nums ${disabled ? "bg-muted/35 text-muted-foreground/35" : highlight}`}>
-                  {value == null ? "-" : field.format ? field.format(value) : String(Math.round(value))}
+                  {field.statusIcon ? (
+                    <PlayerProfileStatusIcon status={field.statusIcon} value={value} className="size-4" />
+                  ) : value == null ? "-" : field.format ? field.format(value) : String(Math.round(value))}
                 </td>
               )
             })}
@@ -1974,18 +2130,20 @@ function metricHighlightClass(value: number | undefined, teamMaximum?: number, m
 
 function SortHeaderButton({
   label,
-  title,
+  accessibleLabel,
   active,
   direction,
   disabled = false,
+  compact = false,
   align = "center",
   onClick,
 }: {
   label: string
-  title?: string
+  accessibleLabel?: string
   active: boolean
   direction?: SortDirection
   disabled?: boolean
+  compact?: boolean
   align?: "left" | "center"
   onClick: () => void
 }) {
@@ -1993,8 +2151,8 @@ function SortHeaderButton({
     <button
       type="button"
       disabled={disabled}
-      aria-label={title ?? label}
-      className={`flex w-full items-center gap-1 px-2 py-2 font-medium transition-colors enabled:hover:bg-muted/60 enabled:hover:text-foreground disabled:cursor-not-allowed disabled:text-muted-foreground/35 ${align === "left" ? "justify-start" : "justify-center"} ${active ? "text-foreground" : "text-muted-foreground"}`}
+      aria-label={accessibleLabel ?? label}
+      className={`flex w-full min-w-0 items-center py-2 font-medium transition-colors enabled:hover:bg-muted/60 enabled:hover:text-foreground disabled:cursor-not-allowed disabled:text-muted-foreground/35 ${compact ? "gap-0.5 px-0.5" : "gap-1 px-2"} ${align === "left" ? "justify-start" : "justify-center"} ${active ? "text-foreground" : "text-muted-foreground"}`}
       onClick={onClick}
     >
       <span className="min-w-0 truncate">{label}</span>

@@ -47,7 +47,7 @@ const labels: Record<string, [string, string, string?, string?]> = {
   savesTipped: ["指尖扑救", "Saves tipped", "指尖扑救", "Tipped"],
   penaltiesSaved: ["扑出点球", "Penalties saved", "扑点", "PK saved"], penaltiesFaced: ["面对点球", "Penalties faced", "面对点球", "PK faced"],
   distance: ["跑动距离（千米）", "Distance (km)", "跑动 km", "Dist km"], sprints: ["冲刺次数", "Sprints", "冲刺", "Sprints"],
-  overallPhysicalCondition: ["身体状态", "Physical condition", "体能", "Condition"], matchSharpness: ["比赛状态", "Match sharpness", "比赛状态", "Sharpness"],
+  overallPhysicalCondition: ["身体状态", "Physical condition", "体能", "Condition"], matchSharpness: ["比赛状态", "Match sharpness", "比赛状态", "Sharpness"], morale: ["士气", "Morale"],
   yellowCards: ["黄牌", "Yellow cards", "黄牌", "Yellow"], redCards: ["红牌", "Red cards", "红牌", "Red"],
   fouls: ["犯规", "Fouls"], fouled: ["被犯规", "Fouled"], offsides: ["越位", "Offsides"], ownGoals: ["乌龙球", "Own goals"],
   corners: ["角球", "Corners"], attackingFreeKicks: ["前场任意球", "Attacking free kicks", "前场任意球", "Att FK"],

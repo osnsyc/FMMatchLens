@@ -1,5 +1,7 @@
 import { useAppSettings } from "@/lib/appSettings"
-import { useStoredChoice } from "@/hooks/useStoredPreference"
+import { useStoredChoice, useStoredPreference } from "@/hooks/useStoredPreference"
+import { defaultKeyStatOrder, defaultKeyStatSelection, parseKeyStatOrder } from "@/lib/playerStatMetrics"
+import { parseMetricSelection } from "@/lib/preferences"
 import { LiveMotionSource } from "@/api/liveMotionSource"
 import { ReplayMotionSource } from "@/api/replay/replayMotionSource"
 import {
@@ -166,6 +168,16 @@ function AnimatedDashboardCard({
 export function App() {
   const appSettings = useAppSettings()
   const { t, i18n } = useTranslation()
+  const [keyStatSelection, setKeyStatSelection] = useStoredPreference(
+    "squad.keyStats",
+    defaultKeyStatSelection,
+    (value) => parseMetricSelection(value, defaultKeyStatSelection),
+  )
+  const [keyStatOrder, setKeyStatOrder] = useStoredPreference(
+    "squad.keyStatOrder",
+    defaultKeyStatOrder,
+    parseKeyStatOrder,
+  )
   const {
     settings,
     resolvedScheme,
@@ -894,6 +906,10 @@ export function App() {
                   pomUid={match.isFullTime ? match.pomUid : undefined}
                   teamUid={match.home.uid}
                   side="home"
+                  keyStatSelection={keyStatSelection}
+                  onKeyStatSelectionChange={setKeyStatSelection}
+                  keyStatOrder={keyStatOrder}
+                  onKeyStatOrderChange={setKeyStatOrder}
                   players={homePlayers}
                   allPlayers={match.players}
                   events={match.events}
@@ -1073,6 +1089,10 @@ export function App() {
                   pomUid={match.isFullTime ? match.pomUid : undefined}
                   teamUid={match.away.uid}
                   side="away"
+                  keyStatSelection={keyStatSelection}
+                  onKeyStatSelectionChange={setKeyStatSelection}
+                  keyStatOrder={keyStatOrder}
+                  onKeyStatOrderChange={setKeyStatOrder}
                   players={awayPlayers}
                   allPlayers={match.players}
                   events={match.events}

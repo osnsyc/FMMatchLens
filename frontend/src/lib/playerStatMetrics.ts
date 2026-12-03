@@ -6,6 +6,7 @@ export type PlayerMetric = {
   seasonValue?: (stats: PlayerSeasonStatsSlot) => number | undefined
   format?: (value: number) => string
   lowerIsBetter?: boolean
+  statusIcon?: "condition" | "sharpness" | "morale"
 }
 
 const integer = (value: number) => Math.round(value).toString()
@@ -49,6 +50,11 @@ const goals = metric("goals", undefined, "goals")
 const assists = metric("assists", undefined, "assists")
 const chances = metric("chancesCreated", "chancesCreated")
 const passRate = rate("passAccuracy", "passesCompleted", "passes", "passesCompleted", "passesAttempted")
+const profileStatusMetrics = [
+  { ...metric("matchSharpness"), statusIcon: "sharpness" },
+  { ...metric("overallPhysicalCondition"), statusIcon: "condition" },
+  { ...metric("morale"), statusIcon: "morale" },
+] satisfies PlayerMetric[]
 
 export const playerStatGroups = [
   {
@@ -176,3 +182,38 @@ export const playerStatGroups = [
 ] satisfies Array<{ id: string; fields: PlayerMetric[] }>
 
 export type StatGroupId = typeof playerStatGroups[number]["id"]
+
+// Keep the preset columns first and list metrics shared by multiple tabs only once.
+const columnsById = new Map<string, PlayerMetric>()
+const columnCategories = new Map<string, StatGroupId>()
+for (const group of playerStatGroups) {
+  for (const field of group.fields) {
+    if (!columnsById.has(field.id)) columnsById.set(field.id, field)
+    if (group.id !== "key" && !columnCategories.has(field.id)) {
+      columnCategories.set(field.id, group.id)
+    }
+  }
+}
+export const playerStatColumns = [...columnsById.values(), ...profileStatusMetrics]
+export const keyStatColumns = playerStatColumns.filter((field) => columnCategories.get(field.id) !== "season")
+export const playerStatColumnGroups = playerStatGroups
+  .filter(({ id }) => id !== "season")
+  .map(({ id, fields }) => ({
+    id,
+    fields: (id === "key" ? [...fields, ...profileStatusMetrics] : fields)
+      .filter((field) => (columnCategories.get(field.id) ?? "key") === id),
+  }))
+
+const presetKeyStatIds = new Set(playerStatGroups[0].fields.map((field) => field.id))
+export const defaultKeyStatSelection = Object.fromEntries(
+  keyStatColumns.map((field) => [field.id, presetKeyStatIds.has(field.id)]),
+)
+export const defaultKeyStatOrder = keyStatColumns.map(({ id }) => id)
+
+export function parseKeyStatOrder(value: unknown): string[] {
+  if (!Array.isArray(value)) return defaultKeyStatOrder
+
+  const validIds = new Set(defaultKeyStatOrder)
+  const savedIds = value.filter((id): id is string => typeof id === "string" && validIds.has(id))
+  return [...new Set([...savedIds, ...defaultKeyStatOrder])]
+}
