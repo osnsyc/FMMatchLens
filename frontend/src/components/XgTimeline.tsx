@@ -29,6 +29,7 @@ import {
 import { NativeTabs } from "@/components/ui/tabs"
 import { XgMap } from "@/components/XgMap"
 import { samePlayerLabels } from "@/lib/matchRenderEquality"
+import { buildXgChartTimeline, latestChartMinute, matchChartAxis } from "@/lib/matchChartTimeline"
 import type {
   MatchSnapshot,
   TeamSide,
@@ -74,19 +75,23 @@ export const XgTimeline = memo(function XgTimeline({
     match.away.color ?? "var(--team-away-fallback)"
 
   const timeline = useMemo(
-    () => buildTimeline(
+    () => mode === "timeline" ? buildXgChartTimeline(
       match.xgTimeline,
       match.clock.minute,
       match.home.stats.xg,
       match.away.stats.xg
-    ),
-    [match.away.stats.xg, match.clock.minute, match.home.stats.xg, match.xgTimeline]
+    ) : [],
+    [match.away.stats.xg, match.clock.minute, match.home.stats.xg, match.xgTimeline, mode]
   )
 
   const goalMarkers = useMemo(
     () =>
-      buildGoalMarkers(match.events, match.players, timeline),
+      timeline.length ? buildGoalMarkers(match.events, match.players, timeline) : [],
     [match.events, match.players, timeline]
+  )
+  const { end: domainEnd, ticks: xTicks } = useMemo(
+    () => matchChartAxis(Math.max(timeline.at(-1)?.minute ?? 0, latestChartMinute(goalMarkers))),
+    [goalMarkers, timeline],
   )
 
   const chartConfig = {
@@ -100,14 +105,12 @@ export const XgTimeline = memo(function XgTimeline({
     },
   } satisfies ChartConfig
 
-  const maxXg = Math.max(
-    match.home.stats.xg,
-    match.away.stats.xg,
-    ...timeline.flatMap((point) => [point.home, point.away])
-  )
-
-  // Keep 20% headroom so goal markers stay inside the plotting area.
-  const yMax = Math.max(0.5, Math.ceil(maxXg * 1.2 * 10) / 10)
+  const yMax = useMemo(() => {
+    let maxXg = Math.max(match.home.stats.xg, match.away.stats.xg)
+    for (const point of timeline) maxXg = Math.max(maxXg, point.home, point.away)
+    // Keep 20% headroom so goal markers stay inside the plotting area.
+    return Math.max(0.5, Math.ceil(maxXg * 1.2 * 10) / 10)
+  }, [match.away.stats.xg, match.home.stats.xg, timeline])
 
   return (
     <section className="flex h-full min-h-0 flex-col overflow-hidden">
@@ -134,7 +137,7 @@ export const XgTimeline = memo(function XgTimeline({
         {mode === "map" ? (
           <XgMap match={match} homeColor={homeColor} awayColor={awayColor} />
         ) : (
-        <div className="relative flex min-h-0 flex-1">
+        <div className="relative flex min-h-0 min-w-0 flex-1">
           <div className={`xg-score-summary pointer-events-none absolute top-2 z-10 flex items-center gap-2 ${reportMode ? "left-[52px]" : "left-10"}`}>
             <span
               className="text-sm leading-none font-semibold tabular-nums"
@@ -152,7 +155,7 @@ export const XgTimeline = memo(function XgTimeline({
           </div>
           <ChartContainer
             config={chartConfig}
-            className={`min-h-0 flex-1 pb-3 pt-0 ${reportMode ? "px-6" : "px-3"}`}
+            className={`aspect-auto min-h-0 min-w-0 flex-1 overflow-hidden pb-3 pt-0 ${reportMode ? "px-6" : "px-3"}`}
           >
             <ComposedChart
             data={timeline}
@@ -172,16 +175,11 @@ export const XgTimeline = memo(function XgTimeline({
             <XAxis
               dataKey="minute"
               type="number"
-              domain={[0, 90]}
-              ticks={[
-                0,
-                15,
-                30,
-                45,
-                60,
-                75,
-                90,
-              ]}
+              domain={[0, domainEnd]}
+              ticks={xTicks}
+              allowDataOverflow
+              niceTicks="none"
+              interval="preserveStartEnd"
               tickLine={false}
               axisLine={false}
               tickFormatter={(value) =>
@@ -385,37 +383,6 @@ function GoalMarkerLabel({
   )
 }
 
-function buildTimeline(
-  xgTimeline: MatchSnapshot["xgTimeline"],
-  currentMinute: number,
-  homeXg: number,
-  awayXg: number
-): XgTimelinePoint[] {
-  if (xgTimeline.length) {
-    const throughMinute = Math.max(0, currentMinute)
-    const byMinute = new Map<number, XgTimelinePoint>()
-    byMinute.set(0, { minute: 0, home: 0, away: 0 })
-
-    for (const point of xgTimeline) {
-      if (point.minute >= 0 && point.minute <= throughMinute) {
-        byMinute.set(point.minute, point)
-      }
-    }
-
-    return [...byMinute.values()].sort((left, right) => left.minute - right.minute)
-  }
-
-  const current = {
-    minute: Math.max(0, currentMinute),
-    home: homeXg,
-    away: awayXg,
-  }
-
-  return current.minute === 0
-    ? [current]
-    : [{ minute: 0, home: 0, away: 0 }, current]
-}
-
 function buildGoalMarkers(
   events: MatchSnapshot["events"],
   players: MatchSnapshot["players"],
@@ -486,27 +453,13 @@ function sameXgTimelineProps(previous: XgTimelineProps, next: XgTimelineProps) {
 }
 
 function xgAtMinute(
-  points: XgTimelinePoint[],
+  points: readonly XgTimelinePoint[],
   minute: number,
   team: TeamSide
 ) {
-  const sorted = [...points].sort(
-    (a, b) =>
-      a.minute - b.minute
-  )
-
-  let current =
-    sorted[0]?.[team] ?? 0
-
-  for (const point of sorted) {
-    if (
-      point.minute > minute
-    ) {
-      break
-    }
-
-    current = point[team]
+  // The chart timeline is already sorted by minute.
+  for (let index = points.length - 1; index >= 0; index -= 1) {
+    if (points[index].minute <= minute) return points[index][team]
   }
-
-  return current
+  return points[0]?.[team] ?? 0
 }

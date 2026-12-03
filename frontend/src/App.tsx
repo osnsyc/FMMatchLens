@@ -986,11 +986,11 @@ export function App() {
                   }`}
                 >
                   <AnimatedDashboardCard active={focusedPanel !== "formation"}>
-                    <Momentum match={match} visible={focusedPanel == null} />
+                    {focusedPanel == null && <Momentum match={match} />}
                   </AnimatedDashboardCard>
 
                   <AnimatedDashboardCard active={focusedPanel !== "formation"}>
-                    <XgTimeline match={match} />
+                    {focusedPanel == null && <XgTimeline match={match} />}
                   </AnimatedDashboardCard>
 
                   <AnimatedDashboardCard>
