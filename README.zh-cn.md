@@ -221,9 +221,9 @@ QueueCapacity = 8
 
 | 配置项 | 默认值 | 说明 |
 | --- | --- | --- |
-| `Capture.CaptureNonFirstTeams` | `false` | 额外采集 mode 0 非一线队比赛，包括青年队和预备队。 |
-| `Capture.CaptureNonLiveMatches` | `false` | 额外采集实时直播配对以外的 mode 0 一线队比赛。 |
-| `Capture.CaptureDetailedMatches` | `false` | 独立采集全细节模拟的 mode 1 比赛。 |
+| `Capture.CaptureNonFirstTeams` | `false` | 允许采集非 Live 双实例且双方均为非一线队（青年队、预备队等）的比赛，适用于 mode 0 和 mode 1；mode 1 还需开启 `CaptureDetailedMatches`。Live 双实例捕获始终开启。 |
+| `Capture.CaptureNonLiveMatches` | `false` | 额外采集 Live 双实例以外、至少一方为一线队的 mode 0 比赛。 |
+| `Capture.CaptureDetailedMatches` | `false` | 采集全细节模拟的 mode 1 比赛；双方均为非一线队时，还需开启 `CaptureNonFirstTeams`。 |
 | `Logging.Mode` | `release` | `release` 输出关键状态、内存阈值通知、警告和错误；`debug` 额外输出 Hook 与帧诊断信息。 |
 | `Archive.EnableSqliteDatabase` | `false` | 重启生效。启用 `data/db.sqlite` 共享数据库、增量索引和 Match Library 后端检索。安装时需保留插件旁的 SQLite DLL 和 `native` 目录。参见[数据库设计与平台说明](docs/sqlite-database.md)。 |
 | `Archive.Compression` | `Fast` | `Fast` 使用独立的 zlib 封装 Deflate 块；`None` 禁用数据块压缩。 |

@@ -21,6 +21,7 @@ if (args.Length == 2 && args[0] == "--profile")
 }
 PreviewProjectionChecks.Run();
 DuplicateArchiveChecks.Run();
+MatchCaptureRuleChecks.Run();
 
 var testRoot = Path.Combine(Path.GetTempPath(), "fmmatchlens-database-" + Guid.NewGuid().ToString("N"));
 var root = Path.Combine(testRoot, "matches");

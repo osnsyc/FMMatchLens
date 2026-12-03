@@ -10,11 +10,11 @@ internal sealed class PluginOptions
         EnableSqliteDatabase = config.Bind("Archive", "EnableSqliteDatabase", false,
             "Restart required. Enable the shared SQLite archive database and server-side Match Library search. Initialization runs in the background after capture-hook installation; scans incrementally index new/changed .fmlens files across restarts.");
         CaptureNonFirstTeams = config.Bind("Capture", "CaptureNonFirstTeams", false,
-            "Restart required. Additionally archive native mode 0 non-first-team matches, including your reserves/youth. Independent of CaptureNonLiveMatches. Live paired capture always remains enabled.");
+            "Restart required. Allow non-live matches where both teams are non-first teams, including reserves/youth. Applies to mode 0 and mode 1; mode 1 also requires CaptureDetailedMatches. Mode 0 is independent of CaptureNonLiveMatches. Live paired capture always remains enabled.");
         CaptureNonLiveMatches = config.Bind("Capture", "CaptureNonLiveMatches", false,
-            "Restart required. Additionally archive native mode 0 first-team matches outside live paired capture: holiday, quick skips and upcoming opponents. Non-first-team mode 0 matches use CaptureNonFirstTeams.");
+            "Restart required. Additionally archive native mode 0 matches with at least one first team outside live paired capture: holiday, quick skips and upcoming opponents. Mode 0 matches where both teams are non-first teams use CaptureNonFirstTeams.");
         CaptureDetailedMatches = config.Bind("Capture", "CaptureDetailedMatches", false,
-            "Restart required. Additionally archive all native mode 1 matches from competitions simulated at full detail, regardless of team type or the other two switches. Requires Windows x64 and validated stage signatures inside an identified advance function.");
+            "Restart required. Additionally archive native mode 1 matches from competitions simulated at full detail. Matches where both teams are non-first teams also require CaptureNonFirstTeams. Independent of CaptureNonLiveMatches. Requires Windows x64 and validated stage signatures inside an identified advance function.");
         LogMode = config.Bind(
             "Logging",
             "Mode",
