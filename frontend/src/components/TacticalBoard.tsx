@@ -743,7 +743,7 @@ export const TacticalBoard = memo(function TacticalBoard({
             />
           )}
           {!liveMode && !tacticalPlayback && (
-            <aside className="tactical-board-sidebar min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto py-1">
+            <aside className="tactical-board-sidebar min-h-0 flex-1 overflow-x-hidden overflow-y-auto py-1">
               {selectedMetricGroups.length > 0 ? (
                 <ul className="space-y-2.5">
                   {selectedMetricGroups.map(
@@ -1137,7 +1137,7 @@ function TacticalEventTimeline({
   const { previous, next } = playbackEventNeighbors(available, cursor.tick)
   return (
     <aside
-      className="tactical-board-sidebar relative flex min-h-0 min-w-0 flex-1 flex-col"
+      className="tactical-board-sidebar relative flex min-h-0 flex-1 flex-col"
       aria-label={t("dataMap.eventTimeline")}
     >
       <div className="relative min-h-0 flex-1">

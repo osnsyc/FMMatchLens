@@ -769,19 +769,24 @@
 
   .tactical-board-layout {
     container-type: size;
+    --tactical-sidebar-min-width: 0px;
     --tactical-fitted-pitch-width: min(
-      max(0px, 100cqw - 0.5rem),
+      max(0px, 100cqw - 0.5rem - var(--tactical-sidebar-min-width)),
       calc(max(0px, 100cqh - 2 * var(--tactical-pitch-gutter, 16px)) * var(--pitch-aspect-ratio, 1.5441) + 2 * var(--tactical-pitch-gutter, 16px))
     );
   }
 
+  .tactical-board-layout:has(> .tactical-board-sidebar) {
+    --tactical-sidebar-min-width: min(8rem, 40cqw);
+  }
+
   /* Share surplus width between the sidebar and breathing room on the right. */
   .tactical-board-sidebar {
+    min-width: var(--tactical-sidebar-min-width);
     max-width: max(10rem, calc((100cqw - var(--tactical-fitted-pitch-width) - 0.5rem) / 2));
   }
 
-  /* Size the pitch before assigning the remaining space to either sidebar.
-     Keep the renderer's overscan in the calculation on both axes. */
+  /* Fit the pitch after reserving the sidebar minimum, including overscan. */
   .tactical-pitch-viewport {
     container-type: size;
     width: var(--tactical-fitted-pitch-width);
