@@ -337,8 +337,13 @@ internal sealed partial class GameMatchTickHook
         }
         state.Identity = record.Identity;
         state.Coverage.Finished |= record.FinishedByFlags;
-        if (record.IsTerminal || state.Closed || record.Identity is not { HasTeams: true } ||
-            !MatchCaptureRules.AllowsBackgroundMatch(_captureOptions, record.Identity, 1)) return;
+        if (record.IsTerminal || state.Closed || record.Identity is not { HasTeams: true }) return;
+        if (!MatchCaptureRules.AllowsBackgroundMatch(_captureOptions, record.Identity, 1))
+        {
+            // Team types may become available after the first observation; discard an already opened writer too.
+            if (state.Session is not null) CloseMode1MatchStream(state, "capture_mode_excluded");
+            return;
+        }
         if (_activeSession is { } live && (live.Animated == scope.Match || live.Simulation == scope.Match))
         { if (state.Session is not null) CloseMode1MatchStream(state, "live_related"); return; }
         if (!state.Coverage.WantsFrame(record.Tick, finalRefresh && record.FinishedByFlags)) return;
@@ -401,7 +406,7 @@ internal sealed partial class GameMatchTickHook
         state.Session = null;
         try
         {
-            if (reason == "schedule_mismatch")
+            if (reason is "schedule_mismatch" or "capture_mode_excluded")
             {
                 session.Timeline.DiscardBackgroundMatch();
                 return;
