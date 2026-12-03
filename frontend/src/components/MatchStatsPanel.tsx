@@ -1,7 +1,7 @@
-import { memo, type CSSProperties } from "react"
+import { memo, useState, type CSSProperties } from "react"
 import { useTranslation } from "react-i18next"
-import { useStoredChoice } from "@/hooks/useStoredPreference"
-import { Analytics01Icon, AdventureIcon, ShieldCogIcon } from "@hugeicons/core-free-icons"
+import { useStoredChoice, useStoredPreference } from "@/hooks/useStoredPreference"
+import { Analytics01Icon, AdventureIcon, GripVerticalIcon, ShieldCogIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import {
@@ -10,6 +10,7 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import { ScrollArea } from "@/components/ui/scroll-area"
+import { Button } from "@/components/ui/button"
 import { NativeTabs } from "@/components/ui/tabs"
 import { sameTeamStats } from "@/lib/matchRenderEquality"
 import type {
@@ -116,25 +117,16 @@ const defenceRows: StatRow[] = [
   { label: "stats.redCards", source: "redCards", lowerIsBetter: true },
 ]
 
-// Keep the first two focused columns stable. Future rows overflow into the
-// independently scrollable third column instead of making every column scroll.
-const focusedStaticColumnCapacity = 9
-
 function focusedRowColumns(rows: readonly StatRow[]) {
-  const firstColumnSize = Math.min(
-    focusedStaticColumnCapacity,
-    Math.ceil(rows.length / 3)
-  )
-  const remainingAfterFirst = rows.length - firstColumnSize
-  const secondColumnSize = Math.min(
-    focusedStaticColumnCapacity,
-    Math.ceil(remainingAfterFirst / 2)
-  )
+  const baseSize = Math.floor(rows.length / 3)
+  const remainder = rows.length % 3
+  const firstColumnSize = baseSize + (remainder > 0 ? 1 : 0)
+  const secondColumnEnd = firstColumnSize + baseSize + (remainder > 1 ? 1 : 0)
 
   return [
     rows.slice(0, firstColumnSize),
-    rows.slice(firstColumnSize, firstColumnSize + secondColumnSize),
-    rows.slice(firstColumnSize + secondColumnSize),
+    rows.slice(firstColumnSize, secondColumnEnd),
+    rows.slice(secondColumnEnd),
   ]
 }
 
@@ -159,6 +151,21 @@ const groups: Array<{
       rows: defenceRows,
     },
   ]
+
+type StatOrder = Partial<Record<StatGroup, StatSource[]>>
+
+function parseStatOrder(value: unknown): StatOrder {
+  if (value == null || typeof value !== "object") return {}
+
+  const order: StatOrder = {}
+  for (const { id, rows } of groups) {
+    const saved = (value as Record<string, unknown>)[id]
+    if (!Array.isArray(saved)) continue
+    const sources = new Set(rows.map((row) => row.source))
+    order[id] = [...new Set(saved.filter((source): source is StatSource => sources.has(source)))]
+  }
+  return order
+}
 
 function percentage(
   value: number,
@@ -186,6 +193,15 @@ export const MatchStatsPanel = memo(function MatchStatsPanel({
 
   const [activeGroup, setActiveGroup] =
     useStoredChoice<StatGroup>("matchStats.group", "all", ["all", "attack", "defence"])
+  const [savedOrder, setSavedOrder] = useStoredPreference<StatOrder>("matchStats.order", {}, parseStatOrder)
+  const [draftOrder, setDraftOrder] = useState<StatOrder | null>(null)
+  const [drag, setDrag] = useState<{ source: StatSource; target?: StatSource } | null>(null)
+
+  if (!isFocusMode && draftOrder !== null) {
+    setDraftOrder(null)
+    setDrag(null)
+  }
+  const isEditing = isFocusMode && draftOrder !== null
 
   const homeColor =
     match.home.color ?? "var(--team-home-fallback)"
@@ -193,13 +209,29 @@ export const MatchStatsPanel = memo(function MatchStatsPanel({
   const awayColor =
     match.away.color ?? "var(--team-away-fallback)"
 
-  const activeRows =
-    groups.find(
-      (group) =>
-        group.id === activeGroup
-    )?.rows ?? allRows
+  const defaultRows = groups.find((group) => group.id === activeGroup)?.rows ?? allRows
+  const preferredOrder = (isEditing ? draftOrder : savedOrder)[activeGroup] ?? []
+  const rowsBySource = new Map(defaultRows.map((row) => [row.source, row]))
+  const activeRows = [...new Set([...preferredOrder, ...rowsBySource.keys()])]
+    .map((source) => rowsBySource.get(source)!)
 
   const focusedColumns = focusedRowColumns(activeRows)
+
+  function moveRow(source: StatSource, target: StatSource) {
+    if (source === target) return
+    const next = activeRows.map((row) => row.source)
+    const from = next.indexOf(source)
+    const to = next.indexOf(target)
+    if (from < 0 || to < 0) return
+    next.splice(from, 1)
+    next.splice(to, 0, source)
+    setDraftOrder((current) => current && { ...current, [activeGroup]: next })
+  }
+
+  function closeEditor() {
+    setDraftOrder(null)
+    setDrag(null)
+  }
 
   function numericValue(
     row: StatRow,
@@ -363,17 +395,61 @@ export const MatchStatsPanel = memo(function MatchStatsPanel({
     return 0
   }
 
-  function renderStatRow(row: StatRow, compact = false) {
+  function renderStatRow(row: StatRow, position?: { column: number; row: number }) {
+    const label = t(row.label)
+    const canMove = isEditing && position != null
     return (
       <div
         key={row.source}
         data-report-stat={exportMode ? row.source : undefined}
-        className={exportMode ? "report-stat-row" : compact ? "py-1" : "py-1.5"}
+        style={position && { gridColumn: position.column, gridRow: position.row }}
+        className={exportMode ? "report-stat-row" : position
+          ? `min-w-0 px-4 py-1 ${position.column > 1 ? "border-l border-border/70" : ""} ${drag?.target === row.source ? "bg-primary/10 ring-1 ring-primary ring-inset" : ""}`
+          : "py-1.5"}
+        onDragOver={canMove ? (event) => {
+          if (!drag || drag.source === row.source) return
+          event.preventDefault()
+          event.dataTransfer.dropEffect = "move"
+          if (drag.target !== row.source) setDrag({ ...drag, target: row.source })
+        } : undefined}
+        onDragLeave={canMove ? (event) => {
+          if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return
+          if (drag?.target === row.source) setDrag({ source: drag.source })
+        } : undefined}
+        onDrop={canMove ? (event) => {
+          if (!drag) return
+          event.preventDefault()
+          moveRow(drag.source, row.source)
+          setDrag(null)
+        } : undefined}
       >
         <div
-          className={`${compact ? "mb-1" : "mb-1.5"} truncate text-center text-xs leading-none text-muted-foreground`}
+          className={`${position ? "mb-1" : "mb-1.5"} ${canMove ? "flex items-center justify-center gap-1" : "truncate text-center"} text-xs leading-none text-muted-foreground`}
         >
-          {t(row.label)}
+          {canMove && (
+            <button
+              type="button"
+              draggable
+              aria-label={t("stats.moveMetric", { metric: label })}
+              aria-keyshortcuts="ArrowUp ArrowDown"
+              className="inline-flex size-4 shrink-0 cursor-grab items-center justify-center rounded hover:bg-muted hover:text-foreground focus-visible:outline-1 focus-visible:outline-ring active:cursor-grabbing"
+              onDragStart={(event) => {
+                event.dataTransfer.effectAllowed = "move"
+                event.dataTransfer.setData("text/plain", row.source)
+                setDrag({ source: row.source })
+              }}
+              onDragEnd={() => setDrag(null)}
+              onKeyDown={(event) => {
+                if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return
+                event.preventDefault()
+                const target = activeRows[activeRows.indexOf(row) + (event.key === "ArrowUp" ? -1 : 1)]
+                if (target) moveRow(row.source, target.source)
+              }}
+            >
+              <HugeiconsIcon icon={GripVerticalIcon} className="pointer-events-none size-3" aria-hidden="true" />
+            </button>
+          )}
+          {canMove ? <span className="truncate">{label}</span> : label}
         </div>
 
         <div className="grid grid-cols-[2.5rem_minmax(0,1fr)_2.5rem] items-center gap-1.5">
@@ -418,35 +494,59 @@ export const MatchStatsPanel = memo(function MatchStatsPanel({
 
   return (
     <section className="flex h-full min-h-0 flex-col overflow-hidden">
-      {!exportMode && <CardHeader className="grid shrink-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-3 px-4 py-2">
-        <CardTitle className="whitespace-nowrap text-sm font-semibold @max-[240px]/card-header:hidden">
+      {!exportMode && <CardHeader className={isFocusMode
+        ? "grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-4 py-2"
+        : "grid shrink-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-3 px-4 py-2"}>
+        <CardTitle className={isFocusMode
+          ? "truncate text-sm font-semibold"
+          : "whitespace-nowrap text-sm font-semibold @max-[240px]/card-header:hidden"}>
           {t(
             "panels.matchStats"
           )}
         </CardTitle>
 
+        {isFocusMode && (
+          <div className="flex items-center gap-1">
+            {isEditing && (
+              <>
+                <Button type="button" variant="ghost" size="sm" onClick={() => {
+                  setDraftOrder((current) => ({ ...current, [activeGroup]: undefined }))
+                }}>
+                  {t("stats.defaultOrder")}
+                </Button>
+                <Button type="button" variant="ghost" size="sm" onClick={closeEditor}>
+                  {t("stats.cancelOrder")}
+                </Button>
+                <Button type="button" size="sm" onClick={() => {
+                  setSavedOrder(draftOrder)
+                  closeEditor()
+                }}>
+                  {t("stats.finishOrder")}
+                </Button>
+              </>
+            )}
+            <Button type="button" variant="outline" size="sm" disabled={isEditing} onClick={() => setDraftOrder(savedOrder)}>
+              {t("stats.editOrder")}
+            </Button>
+          </div>
+        )}
         <NativeTabs
           value={activeGroup}
-          onValueChange={(
-            value
-          ) =>
-            setActiveGroup(
-              value as StatGroup
-            )
-          }
+          onValueChange={(value) => {
+            setActiveGroup(value as StatGroup)
+            setDrag(null)
+          }}
           renderContent={false}
-          className="min-w-0 max-w-none @max-[240px]/card-header:col-start-2 @max-[240px]/card-header:w-auto @max-[240px]/card-header:justify-self-end"
+          className={isFocusMode
+            ? "col-span-2 min-w-0 max-w-none"
+            : "min-w-0 max-w-none @max-[240px]/card-header:col-start-2 @max-[240px]/card-header:w-auto @max-[240px]/card-header:justify-self-end"}
           listClassName="h-6"
           triggerClassName="h-5 px-1 text-[10px]"
-          items={groups.map(
-            (group) => ({
-              id: group.id,
-              label: t(
-                group.label
-              ),
-              content: null,
-            })
-          )}
+          items={groups.map((group) => ({
+            id: group.id,
+            label: t(group.label),
+            content: null,
+          }))}
         />
       </CardHeader>}
 
@@ -461,19 +561,12 @@ export const MatchStatsPanel = memo(function MatchStatsPanel({
             ))}
           </div>
         ) : isFocusMode ? (
-          <div className="grid min-h-0 min-w-0 flex-1 grid-cols-3 px-3 pb-3 pt-0">
-            {focusedColumns.map((rows, columnIndex) => (
-              <div
-                key={columnIndex}
-                className={`min-h-0 min-w-0 px-4 ${columnIndex > 0 ? "border-l border-border/70" : ""} ${
-                  columnIndex === 2
-                    ? "scrollbar-hidden overflow-y-auto overscroll-contain"
-                    : "overflow-hidden"
-                }`}
-              >
-                {rows.map((row) => renderStatRow(row, true))}
-              </div>
-            ))}
+          <div className="scrollbar-hidden min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-3">
+            <div className="grid grid-cols-3">
+              {focusedColumns.flatMap((rows, columnIndex) => rows.map((row, rowIndex) =>
+                renderStatRow(row, { column: columnIndex + 1, row: rowIndex + 1 })
+              ))}
+            </div>
           </div>
         ) : (
           <ScrollArea className="scrollbar-hidden min-h-0 flex-1">

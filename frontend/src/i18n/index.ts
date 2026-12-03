@@ -850,6 +850,11 @@ const resources = {
         },
       },
       stats: {
+        editOrder: "编辑",
+        defaultOrder: "默认",
+        cancelOrder: "取消",
+        finishOrder: "完成",
+        moveMetric: "移动{{metric}}",
         goalsConceded: "失球数",
         chancesCreated: "创造机会",
         headersLost: "争顶失败",
@@ -1884,6 +1889,11 @@ const resources = {
         },
       },
       stats: {
+        editOrder: "Edit",
+        defaultOrder: "Default",
+        cancelOrder: "Cancel",
+        finishOrder: "Done",
+        moveMetric: "Move {{metric}}",
         goalsConceded: "Goals Conceded",
         chancesCreated: "Chances Created",
         headersLost: "Headers Lost",
