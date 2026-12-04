@@ -5,6 +5,7 @@ using FMMatchLens.Plugin.Services;
 using Microsoft.Data.Sqlite;
 using FMMatchLens.Plugin.Domain;
 using FMMatchLens.Plugin.Diagnostics;
+using FMMatchLens.Plugin.Memory;
 
 ArchiveDiagnostics.Configure(_ => { }, Console.WriteLine, _ => { });
 
@@ -32,6 +33,32 @@ try
     await IncrementalIndexChecks.Run(Path.Combine(testRoot, "incremental-checks"));
     await IncompleteArchiveChecks.Run(Path.Combine(testRoot, "incomplete-checks"));
     void Check(bool value, string message) { if (!value) throw new Exception(message); }
+    foreach (var mode in new[] { "release", "debug" })
+    {
+        PluginLogger.Configure(mode);
+        var debug = mode == "debug";
+        var coverage = new Mode1MatchStageCoverage();
+        Check(coverage.WantsFrame(1, false), $"{mode} accepts the first frame");
+        coverage.Accepted(1, false);
+        Check(!coverage.WantsFrame(1, false) && coverage.WantsFrame(1, true), $"{mode} preserves duplicate and final refresh behavior");
+        coverage.Accepted(1, true);
+        Check(coverage.LastTick == 1 && coverage.Finished, $"{mode} keeps the capture lifecycle state");
+        Check(coverage.Frames == (debug ? 1 : 0) && coverage.FinalRefreshes == (debug ? 1 : 0), $"{mode} gates coverage diagnostics");
+
+        using var archive = new MatchArchiveStore(Path.Combine(testRoot, mode, "matches"));
+        archive.Begin("capture-diagnostics", 100);
+        archive.Complete("capture-diagnostics");
+        var path = archive.LastCompletedPath;
+        Check(File.Exists(path), $"{mode} finalizes the archive");
+        Check(File.Exists(path + ".capture.json") == debug, $"{mode} gates the diagnostic sidecar");
+        Check((archive.LastArchivePerformance is not null) == debug, $"{mode} gates archive writer performance");
+
+        archive.Begin("capture-interrupted", 200);
+        archive.CloseIncomplete("capture-interrupted");
+        var interrupted = Directory.GetFiles(archive.DirectoryPath, "capture-interrupted.fmlens", SearchOption.AllDirectories).Single();
+        Check(File.Exists(interrupted + ".capture.json") == debug, $"{mode} gates the interrupted archive sidecar");
+    }
+    PluginLogger.Configure("release");
     async Task Until(Func<bool> predicate)
     {
         var deadline = DateTime.UtcNow.AddSeconds(15);

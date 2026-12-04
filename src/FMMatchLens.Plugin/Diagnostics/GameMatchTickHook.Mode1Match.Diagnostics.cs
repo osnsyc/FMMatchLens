@@ -20,10 +20,10 @@ internal sealed partial class GameMatchTickHook
 
     private void PublishMode1MatchProgress(Mode1MatchState state, bool force)
     {
+        if (state.Closed || !PluginLogger.IsDebugEnabled) return;
         var now = Stopwatch.GetTimestamp();
         if (!force && now < state.NextProgressAt) return;
         state.NextProgressAt = now + Stopwatch.Frequency;
-        if (state.Closed || !PluginLogger.IsDebugEnabled) return;
         Volatile.Write(ref state.Progress, $"generation={state.Generation}, tick={state.Coverage.LastTick}, frames={state.Coverage.Frames}, missingTicks={state.Coverage.MissingTicks}");
     }
     private void ReportMode1MatchProgress()
@@ -34,11 +34,15 @@ internal sealed partial class GameMatchTickHook
         if (!_mode1MatchHooksEnabled) return;
         var inventory = $"instances={_mode1MatchInstances.Count}, writers={Volatile.Read(ref _mode1MatchWriters)}, peakWriters={Volatile.Read(ref _mode1MatchPeakWriters)}, capacityDrops={Interlocked.Read(ref _mode1MatchCapacityDrops)}, concurrentOrNestedSkips={Interlocked.Read(ref _mode1MatchConcurrentSkips)}";
         var changed = inventory != _mode1MatchLastInventory;
-        if (changed)
-        { _mode1MatchLastInventory = inventory; QueueDiagnostic(DiagnosticSeverity.Debug, $"GAME_MATCH mode1 hook inventory: {inventory}."); }
-        foreach (var state in _mode1MatchInstances.Values)
-            if (!state.Closed && Volatile.Read(ref state.Progress) is { } progress && !ReferenceEquals(progress, state.LastReportedProgress))
-            { state.LastReportedProgress = progress; QueueDiagnostic(DiagnosticSeverity.Debug, $"GAME_MATCH mode1 progress: {progress}."); }
+        if (PluginLogger.IsDebugEnabled)
+        {
+            if (changed)
+                QueueDiagnostic(DiagnosticSeverity.Debug, $"GAME_MATCH mode1 hook inventory: {inventory}.");
+            foreach (var state in _mode1MatchInstances.Values)
+                if (!state.Closed && Volatile.Read(ref state.Progress) is { } progress && !ReferenceEquals(progress, state.LastReportedProgress))
+                { state.LastReportedProgress = progress; QueueDiagnostic(DiagnosticSeverity.Debug, $"GAME_MATCH mode1 progress: {progress}."); }
+        }
+        if (changed) _mode1MatchLastInventory = inventory;
         if (changed && (_mode1MatchCapacityDrops > 0 || _mode1MatchConcurrentSkips > 0))
             QueueDiagnostic(DiagnosticSeverity.Warning, $"GAME_MATCH mode1 capacity/concurrency: capacityDrops={_mode1MatchCapacityDrops}, concurrentOrNestedSkips={_mode1MatchConcurrentSkips}, writers={_mode1MatchWriters}.");
     }
@@ -57,7 +61,7 @@ internal sealed partial class GameMatchTickHook
             Sampling = new { MotionIntervalTicks = 1, NonMotionIntervalTicks = 40, FullPrecisionThroughTick = PreLockCaptureMaxTick,
                 state.Sampler.Frames, state.Sampler.SlowSamples, FinalOuterSnapshotForced = state.Coverage.FinalRefreshes > 0 },
             Coverage = Mode1MatchCoverageReport(state),
-            CapturePerformance = state.Performance.Snapshot(),
+            CapturePerformance = state.Performance!.Snapshot(),
             ArchivePerformance = session.Timeline.CompletedArchivePerformance,
             TimelinePerformance = session.Timeline.AppendPerformance,
             MotionEvidence = state.Motion,

@@ -19,7 +19,7 @@ internal sealed class PluginOptions
             "Logging",
             "Mode",
             "release",
-            "Log output mode: release writes startup/archive notices, memory threshold notifications and warnings/errors; debug additionally writes instance and frame diagnostics. Background capture performance is stored in capture.json.");
+            "Log output mode: release writes startup/archive notices, memory threshold notifications and warnings/errors; debug additionally collects capture diagnostics and writes detailed logs and capture.json files.");
 
         ArchiveCompression = config.Bind(
             "Archive",

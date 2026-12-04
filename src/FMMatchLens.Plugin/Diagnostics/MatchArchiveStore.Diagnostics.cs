@@ -6,7 +6,11 @@ namespace FMMatchLens.Plugin.Services;
 internal sealed partial class MatchArchiveStore
 {
     private void WriteCaptureStatus(string path, bool complete, bool ended, int first, int last, long missing,
-        uint? competitionUid, string? competitionName, double? finalizeMs = null) => File.WriteAllText(path + ".capture.json", JsonSerializer.Serialize(new
+        uint? competitionUid, string? competitionName, double? finalizeMs = null)
+    {
+        if (!PluginLogger.IsDebugEnabled) return;
+
+        File.WriteAllText(path + ".capture.json", JsonSerializer.Serialize(new
         {
             SchemaVersion = 2, Complete = complete, ContainerCompleted = ended,
             FirstTick = first, LastTick = last, MissingTicks = missing,
@@ -15,10 +19,11 @@ internal sealed partial class MatchArchiveStore
             ArchivePerformance = LastArchivePerformance, ArchiveFinalizeMs = finalizeMs,
             ArchiveCompletedAtUtc = DateTimeOffset.UtcNow
         }));
+    }
 
     internal void SaveLiveTimelinePerformance(object performance)
     {
-        if (!_retainArchiveNotice || LastCompletedPath is null) return;
+        if (!PluginLogger.IsDebugEnabled || !_retainArchiveNotice || LastCompletedPath is null) return;
         var path = LastCompletedPath + ".capture.json";
         try
         {

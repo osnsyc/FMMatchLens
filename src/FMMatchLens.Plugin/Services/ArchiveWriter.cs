@@ -59,6 +59,7 @@ internal sealed class ArchiveWriter : IDisposable
     private RealtimeMatchMetadata? _metadataSnapshot;
     private bool _homeManagerArchived;
     private bool _awayManagerArchived;
+    private readonly bool _diagnosticsEnabled = PluginLogger.IsDebugEnabled;
     private int _maxQueueDepth;
     private long _queueWaitTicks, _encodeTicks, _compressTicks, _writeTicks, _encodedChunks;
     private bool _accepting = true;
@@ -257,17 +258,23 @@ internal sealed class ArchiveWriter : IDisposable
     private void EnqueueLocked(WorkItem item)
     {
         if (_failure is not null) return;
-        var enqueueStarted = Stopwatch.GetTimestamp();
+        var enqueueStarted = _diagnosticsEnabled ? Stopwatch.GetTimestamp() : 0;
         bool added;
         try { added = _queue.TryAdd(item, millisecondsTimeout: 100); }
-        finally { Interlocked.Add(ref _queueWaitTicks, Stopwatch.GetTimestamp() - enqueueStarted); }
+        finally
+        {
+            if (_diagnosticsEnabled) Interlocked.Add(ref _queueWaitTicks, Stopwatch.GetTimestamp() - enqueueStarted);
+        }
         if (added)
         {
-            var depth = _queue.Count;
-            while (true)
+            if (_diagnosticsEnabled)
             {
-                var observed = Volatile.Read(ref _maxQueueDepth);
-                if (depth <= observed || Interlocked.CompareExchange(ref _maxQueueDepth, depth, observed) == observed) break;
+                var depth = _queue.Count;
+                while (true)
+                {
+                    var observed = Volatile.Read(ref _maxQueueDepth);
+                    if (depth <= observed || Interlocked.CompareExchange(ref _maxQueueDepth, depth, observed) == observed) break;
+                }
             }
             return;
         }
@@ -295,10 +302,10 @@ internal sealed class ArchiveWriter : IDisposable
                 switch (item)
                 {
                     case MetadataWorkItem metadata:
-                        var metadataWriteStarted = Stopwatch.GetTimestamp();
+                        var metadataWriteStarted = _diagnosticsEnabled ? Stopwatch.GetTimestamp() : 0;
                         ArchiveBinary.WriteLengthPrefixedRecord(writer, metadata.RecordType, metadata.Payload);
                         writer.Flush();
-                        Interlocked.Add(ref _writeTicks, Stopwatch.GetTimestamp() - metadataWriteStarted);
+                        if (_diagnosticsEnabled) Interlocked.Add(ref _writeTicks, Stopwatch.GetTimestamp() - metadataWriteStarted);
                         break;
                     case ChunkWorkItem chunk:
                         if (!ratingModelMetadataWritten)
@@ -312,20 +319,24 @@ internal sealed class ArchiveWriter : IDisposable
                                 ratingModelMetadataWritten = true;
                             }
                         }
-                        var stopwatch = Stopwatch.StartNew();
+                        var encodeStarted = _diagnosticsEnabled ? Stopwatch.GetTimestamp() : 0;
                         var raw = ArchiveFrameCodec.Encode(chunk.Frames);
-                        var encodeMilliseconds = stopwatch.Elapsed.TotalMilliseconds;
-                        Interlocked.Add(ref _encodeTicks, stopwatch.ElapsedTicks);
-                        stopwatch.Restart();
+                        var compressionStarted = _diagnosticsEnabled ? Stopwatch.GetTimestamp() : 0;
                         var compressed = Compress(raw, _options.Compression);
-                        var compressionMilliseconds = stopwatch.Elapsed.TotalMilliseconds;
-                        Interlocked.Add(ref _compressTicks, stopwatch.ElapsedTicks);
-                        Interlocked.Increment(ref _encodedChunks);
+                        long encodeTicks = 0, compressionTicks = 0;
+                        if (_diagnosticsEnabled)
+                        {
+                            encodeTicks = compressionStarted - encodeStarted;
+                            compressionTicks = Stopwatch.GetTimestamp() - compressionStarted;
+                            Interlocked.Add(ref _encodeTicks, encodeTicks);
+                            Interlocked.Add(ref _compressTicks, compressionTicks);
+                            Interlocked.Increment(ref _encodedChunks);
+                        }
                         var offset = stream.Position;
-                        var chunkWriteStarted = Stopwatch.GetTimestamp();
+                        var chunkWriteStarted = _diagnosticsEnabled ? Stopwatch.GetTimestamp() : 0;
                         WriteChunk(writer, chunk.Frames, raw, compressed, _options.Compression);
                         writer.Flush();
-                        Interlocked.Add(ref _writeTicks, Stopwatch.GetTimestamp() - chunkWriteStarted);
+                        if (_diagnosticsEnabled) Interlocked.Add(ref _writeTicks, Stopwatch.GetTimestamp() - chunkWriteStarted);
                         var first = chunk.Frames[0];
                         var last = chunk.Frames[^1];
                         index.Add(new ArchiveBlockIndexEntry(first.Tick, last.Tick, offset, compressed.Length, chunk.Frames.Length));
@@ -334,10 +345,11 @@ internal sealed class ArchiveWriter : IDisposable
                         lastTick = last.Tick;
                         homeGoals = last.Home.Goals;
                         awayGoals = last.Away.Goals;
-                        ArchiveDiagnostics.Debug($"Archive chunk {first.Tick}-{last.Tick}: {raw.Length} -> {compressed.Length} bytes, encode {encodeMilliseconds:F1} ms, compress {compressionMilliseconds:F1} ms, queue {_queue.Count}.");
+                        if (_diagnosticsEnabled)
+                            ArchiveDiagnostics.Debug($"Archive chunk {first.Tick}-{last.Tick}: {raw.Length} -> {compressed.Length} bytes, encode {encodeTicks * 1000d / Stopwatch.Frequency:F1} ms, compress {compressionTicks * 1000d / Stopwatch.Frequency:F1} ms, queue {_queue.Count}.");
                         break;
                     case CompleteWorkItem complete:
-                        var completeWriteStarted = Stopwatch.GetTimestamp();
+                        var completeWriteStarted = _diagnosticsEnabled ? Stopwatch.GetTimestamp() : 0;
                         var finalIndex = EncodeFinalIndex(index, totalFrames, firstTick, lastTick, homeGoals, awayGoals);
                         ArchiveBinary.WriteLengthPrefixedRecord(writer, FinalIndexRecord, finalIndex);
                         using (var endStream = new MemoryStream())
@@ -348,8 +360,9 @@ internal sealed class ArchiveWriter : IDisposable
                         }
                         writer.Flush();
                         stream.Flush(flushToDisk: true);
-                        Interlocked.Add(ref _writeTicks, Stopwatch.GetTimestamp() - completeWriteStarted);
-                        ArchiveDiagnostics.Debug($"Archive completed: {totalFrames} frames, {index.Count} chunks, performance={System.Text.Json.JsonSerializer.Serialize(GetPerformance())}.");
+                        if (_diagnosticsEnabled) Interlocked.Add(ref _writeTicks, Stopwatch.GetTimestamp() - completeWriteStarted);
+                        if (_diagnosticsEnabled)
+                            ArchiveDiagnostics.Debug($"Archive completed: {totalFrames} frames, {index.Count} chunks, performance={System.Text.Json.JsonSerializer.Serialize(GetPerformance())}.");
                         break;
                 }
             }

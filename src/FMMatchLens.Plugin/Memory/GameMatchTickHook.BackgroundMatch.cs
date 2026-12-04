@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text.Json;
+using FMMatchLens.Plugin.Diagnostics;
 using FMMatchLens.Plugin.Domain;
 using FMMatchLens.Plugin.Services;
 
@@ -85,10 +86,10 @@ internal sealed partial class GameMatchTickHook
                     record.Identity, timeline, GetTacticalSampler(record.MatchAddress, record.InstanceGeneration));
                 state.Frame = new RawRealtimeTickFrame(-1);
                 timeline.Begin(record.MatchAddress);
-                var timing = GetAdvanceTiming(record.MatchAddress, record.InstanceGeneration);
+                var timing = PluginLogger.IsDebugEnabled ? GetAdvanceTiming(record.MatchAddress, record.InstanceGeneration) : null;
                 QueueDiagnostic(DiagnosticSeverity.Info,
                     $"GAME_MATCH mode0 pending: match={FormatPointer(record.MatchAddress)}, generation={record.InstanceGeneration}, " +
-                    $"startedAtUtc={timing?.StartedAtUtc.ToString("O") ?? "unknown"}, " +
+                    (timing is null ? "" : $"startedAtUtc={timing.StartedAtUtc:O}, ") +
                     $"homeType={record.Identity.HomeTeamType}/{Mode0CapturePolicy.TeamTypeLabel(record.Identity.HomeTeamType)}, " +
                     $"awayType={record.Identity.AwayTeamType}/{Mode0CapturePolicy.TeamTypeLabel(record.Identity.AwayTeamType)}, " +
                     $"human={HumanOrUnknown(record.Identity)}, nonMotionIntervalTicks={BackgroundMatchFrameSampler.IntervalTicks}, " +
@@ -99,13 +100,13 @@ internal sealed partial class GameMatchTickHook
             if (sampleSlow && (record.CapturedTimestamp >= state.MetadataAt || record.FinishedByFlags))
             {
                 state.MetadataAt = record.CapturedTimestamp + Stopwatch.Frequency;
-                var metadataStarted = Stopwatch.GetTimestamp();
+                var metadataStarted = PerformanceTimestamp;
                 try { CaptureMetadataPayload(session, record, ReadMatchDate(record.MatchAddress))?.Invoke(); }
                 catch (Exception ex)
                 {
                     QueueDiagnostic(DiagnosticSeverity.Warning, $"GAME_MATCH mode0 metadata unavailable: generation={record.InstanceGeneration}, {ex.Message}");
                 }
-                finally { _hookPerformance.MetadataTicks += Stopwatch.GetTimestamp() - metadataStarted; }
+                finally { _hookPerformance.MetadataTicks += PerformanceTimestamp - metadataStarted; }
             }
             if (!TryCaptureRealtimeFrame(record, home, away, session, state.Frame, state.Sampler, sampleSlow))
             {
@@ -160,25 +161,28 @@ internal sealed partial class GameMatchTickHook
                 var path = session.Timeline.CompletedArchivePath;
                 if (path is not null)
                 {
-                    File.WriteAllText(path + ".capture.json", JsonSerializer.Serialize(new
+                    if (PluginLogger.IsDebugEnabled)
                     {
-                        SchemaVersion = 2, Kind = "mode0_capture", Mode = 0, Complete = true,
-                        CaptureOptions = _captureOptions,
-                        Sampling = new { NonMotionIntervalTicks = BackgroundMatchFrameSampler.IntervalTicks,
-                            FullPrecisionPreLockThroughTick = PreLockCaptureMaxTick,
-                            state.Sampler.Frames, state.Sampler.SlowSamples, FinalSnapshotForced = true },
-                        MatchId = session.Timeline.GetStatus().MatchId,
-                        session.Generation, Identity = state.Identity,
-                        Timing = GetAdvanceTiming(session.Animated, session.Generation),
-                        ArchivePerformance = session.Timeline.CompletedArchivePerformance,
-                        TimelinePerformance = session.Timeline.AppendPerformance,
-                        ArchiveCompletedAtUtc = DateTimeOffset.UtcNow,
-                        state.Policy.FirstTick, state.Policy.LastTick, state.Policy.HasGaps,
-                        TeamTypeLabelsAreHeuristic = true,
-                        HomeTeamType = Mode0CapturePolicy.TeamTypeLabel(state.Identity?.HomeTeamType),
-                        AwayTeamType = Mode0CapturePolicy.TeamTypeLabel(state.Identity?.AwayTeamType)
-                    }));
-                    RegisterCaptureSidecar(session.Animated, session.Generation, path);
+                        File.WriteAllText(path + ".capture.json", JsonSerializer.Serialize(new
+                        {
+                            SchemaVersion = 2, Kind = "mode0_capture", Mode = 0, Complete = true,
+                            CaptureOptions = _captureOptions,
+                            Sampling = new { NonMotionIntervalTicks = BackgroundMatchFrameSampler.IntervalTicks,
+                                FullPrecisionPreLockThroughTick = PreLockCaptureMaxTick,
+                                state.Sampler.Frames, state.Sampler.SlowSamples, FinalSnapshotForced = true },
+                            MatchId = session.Timeline.GetStatus().MatchId,
+                            session.Generation, Identity = state.Identity,
+                            Timing = GetAdvanceTiming(session.Animated, session.Generation),
+                            ArchivePerformance = session.Timeline.CompletedArchivePerformance,
+                            TimelinePerformance = session.Timeline.AppendPerformance,
+                            ArchiveCompletedAtUtc = DateTimeOffset.UtcNow,
+                            state.Policy.FirstTick, state.Policy.LastTick, state.Policy.HasGaps,
+                            TeamTypeLabelsAreHeuristic = true,
+                            HomeTeamType = Mode0CapturePolicy.TeamTypeLabel(state.Identity?.HomeTeamType),
+                            AwayTeamType = Mode0CapturePolicy.TeamTypeLabel(state.Identity?.AwayTeamType)
+                        }));
+                        RegisterCaptureSidecar(session.Animated, session.Generation, path);
+                    }
                     QueueDiagnostic(DiagnosticSeverity.Info, $"GAME_MATCH mode0 background archived: generation={session.Generation}, path={path}.");
                 }
                 session.Timeline.CloseBackgroundMatch();

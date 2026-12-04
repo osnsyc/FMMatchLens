@@ -223,7 +223,7 @@ QueueCapacity = 8
 | `Capture.CaptureNonFirstTeams` | `false` | Allow non-live matches where both teams are non-first teams (reserves/youth), in mode 0 and mode 1. Mode 1 also requires `CaptureDetailedMatches`. Live paired capture remains enabled. |
 | `Capture.CaptureNonLiveMatches` | `false` | Additionally archive mode 0 matches with at least one first team outside live paired capture. |
 | `Capture.CaptureDetailedMatches` | `false` | Additionally archive mode 1 matches simulated at full detail. If both teams are non-first teams, `CaptureNonFirstTeams` must also be enabled. |
-| `Logging.Mode` | `release` | `release` writes key status messages, memory thresholds, warnings and errors; `debug` also writes Hook and frame diagnostics. |
+| `Logging.Mode` | `release` | `release` writes key status messages, memory thresholds, warnings and errors; `debug` also collects capture diagnostics and writes detailed logs and `.capture.json` files. |
 | `Archive.EnableSqliteDatabase` | `false` | Restart required. Enable a shared SQLite database at `data/db.sqlite`, incremental indexing and server-side Match Library search. Keep the packaged SQLite DLLs and `native` directory beside the plugin. See [database design and platform notes](docs/sqlite-database.md). |
 | `Archive.Compression` | `Fast` | `Fast` uses independent zlib-wrapped Deflate chunks; `None` disables chunk compression. |
 | `Archive.ChunkTicks` | `2400` | Maximum captured ticks in one independently recoverable chunk. With the default capture rate of about 4 ticks per second, this is roughly 10 in-game minutes. The chunk is submitted when this limit or `MaxChunkLatencyMs` is reached, whichever comes first. |

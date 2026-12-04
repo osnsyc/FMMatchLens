@@ -105,9 +105,12 @@ internal sealed partial class MatchArchiveStore : IDisposable
         {
             if (_archiveWriter is null || frame.MatchId != _currentMatchId) return;
             _archiveWriter.Append(frame);
-            if (_firstTick < 0) { _firstTick = frame.Tick; _missingTicks += Math.Max(0, frame.Tick - 1); }
-            else if (frame.Tick > _lastTick + 1) _missingTicks += (long)frame.Tick - _lastTick - 1;
-            _lastTick = Math.Max(_lastTick, frame.Tick);
+            if (PluginLogger.IsDebugEnabled)
+            {
+                if (_firstTick < 0) { _firstTick = frame.Tick; _missingTicks += Math.Max(0, frame.Tick - 1); }
+                else if (frame.Tick > _lastTick + 1) _missingTicks += (long)frame.Tick - _lastTick - 1;
+                _lastTick = Math.Max(_lastTick, frame.Tick);
+            }
             _currentHomeGoals = frame.Home.Goals;
             _currentAwayGoals = frame.Away.Goals;
         }
@@ -135,7 +138,7 @@ internal sealed partial class MatchArchiveStore : IDisposable
         lock (_gate)
         {
             if (_archiveWriter is null || matchId != _currentMatchId) return;
-            var finalizeStarted = Stopwatch.GetTimestamp();
+            var finalizeStarted = PluginLogger.IsDebugEnabled ? Stopwatch.GetTimestamp() : 0;
             var path = _currentPath ?? GetPath(matchId);
             var homeName = _currentHomeName;
             var awayName = _currentAwayName;
@@ -162,9 +165,12 @@ internal sealed partial class MatchArchiveStore : IDisposable
 
             if (!finalized) return;
             path = TrySetFinalFileName(path, matchId, matchDate, homeName, awayName, homeGoals, awayGoals, competitionUid, competitionName);
-            var finalizeMs = (Stopwatch.GetTimestamp() - finalizeStarted) * 1000d / Stopwatch.Frequency;
-            WriteCaptureStatus(path, firstTick >= 0 && firstTick <= 1 && missingTicks == 0, true,
-                firstTick, lastTick, missingTicks, competitionUid, competitionName, finalizeMs);
+            if (PluginLogger.IsDebugEnabled)
+            {
+                var finalizeMs = (Stopwatch.GetTimestamp() - finalizeStarted) * 1000d / Stopwatch.Frequency;
+                WriteCaptureStatus(path, firstTick >= 0 && firstTick <= 1 && missingTicks == 0, true,
+                    firstTick, lastTick, missingTicks, competitionUid, competitionName, finalizeMs);
+            }
             LastCompletedPath = path;
             Database?.Notify(path);
             // Detailed capture paths log once at their owner. The live store has
@@ -344,7 +350,7 @@ internal sealed partial class MatchArchiveStore : IDisposable
         if (_archiveWriter is { } writer)
         {
             writer.Dispose();
-            LastArchivePerformance = writer.GetPerformance();
+            if (PluginLogger.IsDebugEnabled) LastArchivePerformance = writer.GetPerformance();
         }
         _archiveWriter = null;
         _currentMatchId = null;

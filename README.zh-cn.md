@@ -224,7 +224,7 @@ QueueCapacity = 8
 | `Capture.CaptureNonFirstTeams` | `false` | 允许采集非 Live 双实例且双方均为非一线队（青年队、预备队等）的比赛，适用于 mode 0 和 mode 1；mode 1 还需开启 `CaptureDetailedMatches`。Live 双实例捕获始终开启。 |
 | `Capture.CaptureNonLiveMatches` | `false` | 额外采集 Live 双实例以外、至少一方为一线队的 mode 0 比赛。 |
 | `Capture.CaptureDetailedMatches` | `false` | 采集全细节模拟的 mode 1 比赛；双方均为非一线队时，还需开启 `CaptureNonFirstTeams`。 |
-| `Logging.Mode` | `release` | `release` 输出关键状态、内存阈值通知、警告和错误；`debug` 额外输出 Hook 与帧诊断信息。 |
+| `Logging.Mode` | `release` | `release` 输出关键状态、内存阈值通知、警告和错误；`debug` 额外采集诊断数据，并写入详细日志和 `.capture.json` 文件。 |
 | `Archive.EnableSqliteDatabase` | `false` | 重启生效。启用 `data/db.sqlite` 共享数据库、增量索引和 Match Library 后端检索。安装时需保留插件旁的 SQLite DLL 和 `native` 目录。参见[数据库设计与平台说明](docs/sqlite-database.md)。 |
 | `Archive.Compression` | `Fast` | `Fast` 使用独立的 zlib 封装 Deflate 块；`None` 禁用数据块压缩。 |
 | `Archive.ChunkTicks` | `2400` | 单个可独立恢复数据块的最大 Tick 数。按默认每秒约 4 个 Tick 计算，约对应比赛内 10 分钟。达到此数量或达到 `MaxChunkLatencyMs` 时，哪个条件先满足就先提交。 |

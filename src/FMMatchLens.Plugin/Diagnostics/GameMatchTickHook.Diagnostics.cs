@@ -9,6 +9,8 @@ namespace FMMatchLens.Plugin.Memory;
 
 internal sealed partial class GameMatchTickHook
 {
+    private static long PerformanceTimestamp => _hookPerformance.Active ? Stopwatch.GetTimestamp() : 0;
+
     private const int AdvanceDiagnosticIntervalSeconds = 5;
     private const int AdvanceDiagnosticCapacity = 512;
     private readonly ConcurrentDictionary<nint, AdvanceDiagnostic> _advanceDiagnostics = new();
