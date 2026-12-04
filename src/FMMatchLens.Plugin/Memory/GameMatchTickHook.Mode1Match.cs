@@ -84,7 +84,7 @@ internal sealed partial class GameMatchTickHook
                 PluginLogger.Info($"GAME_MATCH mode1 stage hook installed: stage={i + 1}, rva=0x{_mode1MatchStageRvas[i]:X}, trampoline={FormatPointer(detour.TrampolinePtr)}.");
             }
             _mode1MatchHooksEnabled = true;
-            PluginLogger.Info("GAME_MATCH mode1 capture enabled: post-stage 1-4, motion every observed tick, nonMotionIntervalTicks=40, preLockThroughTick=1024, inline stage5 gaps recorded in JSON, shared competition archive catalog; realtime remains live-only.");
+            PluginLogger.Info("GAME_MATCH mode1 capture enabled: post-stage 1-4, motion every observed tick, nonMotionIntervalTicks=40, preLockThroughTick=1024, shared competition archive catalog; realtime remains live-only.");
         }
         catch (Exception ex)
         {
@@ -125,22 +125,22 @@ internal sealed partial class GameMatchTickHook
             long transitionTicks = 0;
             if (mode != 1 && _mode1MatchInstances.TryGetValue(match, out var prior) && prior.Session is not null)
             {
-                var transitionStarted = Stopwatch.GetTimestamp();
+                var transitionStarted = PerformanceTimestamp;
                 if (Monitor.TryEnter(prior.Gate))
                 {
                     try { if (prior.Session is not null) CloseMode1MatchStream(prior, $"mode_changed_to_{mode}"); }
                     finally { Monitor.Exit(prior.Gate); }
                 }
-                else Interlocked.Increment(ref prior.Conflicts);
-                transitionTicks = Stopwatch.GetTimestamp() - transitionStarted;
+                else if (_hookPerformance.Active) Interlocked.Increment(ref prior.Conflicts);
+                transitionTicks = PerformanceTimestamp - transitionStarted;
             }
             var enclosing = _mode1MatchScope; _mode1MatchScope = null;
             long returnedAt;
-            try { original(match, mode, targetTick); returnedAt = Stopwatch.GetTimestamp(); }
+            try { original(match, mode, targetTick); returnedAt = PerformanceTimestamp; }
             finally { _mode1MatchScope = enclosing; }
             return new(returnedAt, transitionTicks);
         }
-        var setupStarted = Stopwatch.GetTimestamp();
+        var setupStarted = PerformanceTimestamp;
         var previous = _mode1MatchScope;
         Mode1MatchScope? scope = null;
         Mode1MatchState? state = null;
@@ -152,7 +152,7 @@ internal sealed partial class GameMatchTickHook
             if (!entered || previous is { Owner: var owner } && ReferenceEquals(owner, this) && previous.Match == match)
             {
                 Interlocked.Increment(ref _mode1MatchConcurrentSkips);
-                if (state is not null) Interlocked.Increment(ref state.Conflicts);
+                if (_hookPerformance.Active && state is not null) Interlocked.Increment(ref state.Conflicts);
             }
             else
             {
@@ -160,14 +160,13 @@ internal sealed partial class GameMatchTickHook
                 _mode1MatchScope = scope;
                 using var memory = VirtualMemory.BeginReadScope();
                 if (_memoryReader.TryReadInt32(match + Offsets.GameMatch.Tick, out var entryTick)) scope.EntryTick = entryTick;
-                else state!.Coverage.ReadFailures++;
-                state!.OuterCalls++;
-                state.LastTargetTick = targetTick;
+                else if (_hookPerformance.Active) state!.Coverage.ReadFailures++;
+                if (_hookPerformance.Active) state!.OuterCalls++;
             }
         }
         catch (Exception ex) { QueueDiagnostic(DiagnosticSeverity.Warning, $"GAME_MATCH mode1 scope setup failed: {ex.Message}"); }
-        var setupTicks = Stopwatch.GetTimestamp() - setupStarted;
-        var nativeAdvanceStarted = Stopwatch.GetTimestamp();
+        var setupTicks = PerformanceTimestamp - setupStarted;
+        var nativeAdvanceStarted = PerformanceTimestamp;
         var returned = false;
         long nativeReturned = 0, insideOriginalTicks = 0;
         var nativeReturnedAtUtc = default(DateTimeOffset);
@@ -176,14 +175,14 @@ internal sealed partial class GameMatchTickHook
             // Suppress an enclosing scope for nested mode1 calls not owned here.
             _mode1MatchScope = scope;
             original(match, mode, targetTick);
-            nativeReturned = Stopwatch.GetTimestamp();
-            nativeReturnedAtUtc = DateTimeOffset.UtcNow;
+            nativeReturned = PerformanceTimestamp;
+            if (_hookPerformance.Active) nativeReturnedAtUtc = DateTimeOffset.UtcNow;
             insideOriginalTicks = scope?.ManagedTicks ?? 0;
             returned = true;
         }
         finally
         {
-            var finalStarted = Stopwatch.GetTimestamp();
+            var finalStarted = PerformanceTimestamp;
             try
             {
                 if (scope is not null)
@@ -196,21 +195,24 @@ internal sealed partial class GameMatchTickHook
                         try { CaptureMode1MatchPoint(scope, "outer_return", finalRefresh: true); }
                         catch (Exception ex)
                         {
-                            scope.State.Coverage.CaptureFailures++;
+                            if (_hookPerformance.Active) scope.State.Coverage.CaptureFailures++;
                             QueueDiagnostic(DiagnosticSeverity.Warning, $"GAME_MATCH mode1 final snapshot failed: {ex.Message}");
                         }
                     }
-                    else scope.State.Coverage.CaptureFailures++;
-                    scope.State.LastTargetTick = targetTick;
-                    scope.State.LastReturnedAtUtc = nativeReturnedAtUtc;
-                    // Snapshot known managed work before finalization/logging.
-                    scope.State.InnerManagedTicks += scope.ManagedTicks + setupTicks;
-                    var profile = _hookPerformance;
-                    profile.Exit = Stopwatch.GetTimestamp();
-                    profile.NativeTicks = Math.Max(0, finalStarted - nativeAdvanceStarted - scope.ManagedTicks);
-                    profile.AllocatedBytes = Math.Max(0, GC.GetAllocatedBytesForCurrentThread() - profile.AllocationStart);
-                    scope.State.OuterOriginalWallTicks += Math.Max(0, finalStarted - nativeAdvanceStarted);
-                    scope.State.Performance.Observe(profile);
+                    else if (_hookPerformance.Active) scope.State.Coverage.CaptureFailures++;
+                    if (_hookPerformance.Active)
+                    {
+                        scope.State.LastTargetTick = targetTick;
+                        scope.State.LastReturnedAtUtc = nativeReturnedAtUtc;
+                        // Snapshot known managed work before finalization/logging.
+                        scope.State.InnerManagedTicks += scope.ManagedTicks + setupTicks;
+                        var profile = _hookPerformance;
+                        profile.Exit = PerformanceTimestamp;
+                        profile.NativeTicks = Math.Max(0, finalStarted - nativeAdvanceStarted - scope.ManagedTicks);
+                        profile.AllocatedBytes = Math.Max(0, GC.GetAllocatedBytesForCurrentThread() - profile.AllocationStart);
+                        scope.State.OuterOriginalWallTicks += Math.Max(0, finalStarted - nativeAdvanceStarted);
+                        scope.State.Performance!.Observe(profile);
+                    }
                     if (scope.State.Coverage.Finished || !returned) CloseMode1MatchStream(scope.State, returned ? "finished" : "native_exception");
                     else PublishMode1MatchProgress(scope.State, true);
                 }
@@ -220,7 +222,7 @@ internal sealed partial class GameMatchTickHook
             {
                 _mode1MatchScope = previous;
                 if (entered) Monitor.Exit(state!.Gate);
-                if (scope is not null) scope.ManagedTicks += setupTicks + Stopwatch.GetTimestamp() - finalStarted;
+                if (_hookPerformance.Active && scope is not null) scope.ManagedTicks += setupTicks + PerformanceTimestamp - finalStarted;
             }
         }
         return new(nativeReturned, setupTicks + insideOriginalTicks);
@@ -230,7 +232,7 @@ internal sealed partial class GameMatchTickHook
 
     private Mode1MatchStageCall EnterMode1MatchStage(nint match)
     {
-        var started = Stopwatch.GetTimestamp();
+        var started = PerformanceTimestamp;
         Interlocked.Increment(ref _activeMode1MatchHooks);
         var scope = _mode1MatchScope;
         if (scope is null || !ReferenceEquals(scope.Owner, this) || scope.Match != match) return default;
@@ -240,16 +242,22 @@ internal sealed partial class GameMatchTickHook
             VirtualMemory.InvalidateActiveReadScopes();
             using var memory = VirtualMemory.BeginReadScope();
             if (!_memoryReader.TryReadInt32(match + Offsets.GameMatch.Tick, out var before))
-            { scope.State.Coverage.ReadFailures++; before = -1; }
+            {
+                if (_hookPerformance.Active) scope.State.Coverage.ReadFailures++;
+                before = -1;
+            }
             // A change since the previous stage can expose the final inline-stage5
             // state. Interior ticks remain gaps; never synthesize them.
             if (outermost && scope.State.Session is not null && before > scope.State.Coverage.LastTick)
-            { scope.State.Coverage.EntryObservations++; CaptureMode1MatchPoint(scope, "stage_entry"); }
+            {
+                if (_hookPerformance.Active) scope.State.Coverage.EntryObservations++;
+                CaptureMode1MatchPoint(scope, "stage_entry");
+            }
             return new(scope, started, before, outermost);
         }
         catch (Exception ex)
         {
-            scope.State.Coverage.CaptureFailures++;
+            if (_hookPerformance.Active) scope.State.Coverage.CaptureFailures++;
             QueueDiagnostic(DiagnosticSeverity.Warning, $"GAME_MATCH mode1 stage entry failed: {ex.Message}");
             return new(scope, started, -1, false);
         }
@@ -257,17 +265,35 @@ internal sealed partial class GameMatchTickHook
 
     private void ExitMode1MatchStage(in Mode1MatchStageCall call, int stage, long nativeStarted, ulong result, bool succeeded)
     {
-        var nativeEnded = Stopwatch.GetTimestamp();
+        var nativeEnded = PerformanceTimestamp;
         try
         {
-            if (call.Scope is not { } scope) { Interlocked.Increment(ref _mode1MatchForwardOnly[stage - 1]); return; }
+            if (call.Scope is not { } scope)
+            {
+                if (_hookPerformance.Active) Interlocked.Increment(ref _mode1MatchForwardOnly[stage - 1]);
+                return;
+            }
             scope.Depth--;
-            if (!succeeded) { scope.State.Coverage.CaptureFailures++; return; }
+            if (!succeeded)
+            {
+                if (_hookPerformance.Active) scope.State.Coverage.CaptureFailures++;
+                return;
+            }
             using var memory = VirtualMemory.BeginReadScope();
             if (!_memoryReader.TryReadInt32(scope.Match + Offsets.GameMatch.Tick, out var after))
-            { scope.State.Coverage.ReadFailures++; return; }
+            {
+                if (_hookPerformance.Active) scope.State.Coverage.ReadFailures++;
+                return;
+            }
             if (!call.Outermost)
-            { scope.State.Coverage.ObserveStage(stage, call.Before, after, nativeEnded - nativeStarted, (byte)result); scope.State.Coverage.NestedCalls++; return; }
+            {
+                if (_hookPerformance.Active)
+                {
+                    scope.State.Coverage.ObserveStage(stage, call.Before, after, nativeEnded - nativeStarted, (byte)result);
+                    scope.State.Coverage.NestedCalls++;
+                }
+                return;
+            }
             if (after > call.Before) CaptureMode1MatchPoint(scope, $"stage{stage}_return");
             // Identity reset inside CaptureMode1MatchPoint must precede this count.
             scope.State.Coverage.ObserveStage(stage, call.Before, after, nativeEnded - nativeStarted, (byte)result);
@@ -275,14 +301,14 @@ internal sealed partial class GameMatchTickHook
         }
         catch (Exception ex)
         {
-            if (call.Scope is { } scope) scope.State.Coverage.CaptureFailures++;
+            if (_hookPerformance.Active && call.Scope is { } scope) scope.State.Coverage.CaptureFailures++;
             QueueDiagnostic(DiagnosticSeverity.Warning, $"GAME_MATCH mode1 stage post-read failed: stage={stage}, {ex.Message}");
         }
         finally
         {
-            if (call.Scope is { } scope)
+            if (_hookPerformance.Active && call.Scope is { } scope)
             {
-                var managed = Math.Max(0, nativeStarted - call.EnteredAt) + Stopwatch.GetTimestamp() - nativeEnded;
+                var managed = Math.Max(0, nativeStarted - call.EnteredAt) + PerformanceTimestamp - nativeEnded;
                 scope.ManagedTicks += managed;
                 scope.State.Coverage.StageManagedTicks[stage - 1] += managed;
             }
@@ -292,28 +318,28 @@ internal sealed partial class GameMatchTickHook
 
     private ulong Mode1MatchStage1Hook(nint match, uint mode)
     {
-        var call = EnterMode1MatchStage(match); var started = Stopwatch.GetTimestamp();
+        var call = EnterMode1MatchStage(match); var started = PerformanceTimestamp;
         ulong result = 0; var succeeded = false;
         try { result = _mode1MatchOriginal1!(match, mode); succeeded = true; return result; }
         finally { ExitMode1MatchStage(call, 1, started, result, succeeded); }
     }
     private byte Mode1MatchStage2Hook(nint match)
     {
-        var call = EnterMode1MatchStage(match); var started = Stopwatch.GetTimestamp();
+        var call = EnterMode1MatchStage(match); var started = PerformanceTimestamp;
         byte result = 0; var succeeded = false;
         try { result = _mode1MatchOriginal2!(match); succeeded = true; return result; }
         finally { ExitMode1MatchStage(call, 2, started, result, succeeded); }
     }
     private ulong Mode1MatchStage3Hook(nint match)
     {
-        var call = EnterMode1MatchStage(match); var started = Stopwatch.GetTimestamp();
+        var call = EnterMode1MatchStage(match); var started = PerformanceTimestamp;
         ulong result = 0; var succeeded = false;
         try { result = _mode1MatchOriginal3!(match); succeeded = true; return result; }
         finally { ExitMode1MatchStage(call, 3, started, result, succeeded); }
     }
     private ulong Mode1MatchStage4Hook(nint match)
     {
-        var call = EnterMode1MatchStage(match); var started = Stopwatch.GetTimestamp();
+        var call = EnterMode1MatchStage(match); var started = PerformanceTimestamp;
         ulong result = 0; var succeeded = false;
         try { result = _mode1MatchOriginal4!(match); succeeded = true; return result; }
         finally { ExitMode1MatchStage(call, 4, started, result, succeeded); }
@@ -322,20 +348,23 @@ internal sealed partial class GameMatchTickHook
     private void CaptureMode1MatchPoint(Mode1MatchScope scope, string source, bool finalRefresh = false)
     {
         var state = scope.State;
-        var identityStarted = Stopwatch.GetTimestamp();
+        var identityStarted = PerformanceTimestamp;
         if (!TryCaptureTickRecord(scope.Match, 1, out var record, out var home, out var away))
-        { state.Coverage.ReadFailures++; return; }
+        {
+            if (_hookPerformance.Active) state.Coverage.ReadFailures++;
+            return;
+        }
         if (source == "outer_return" && state.Session is null && record.Tick == scope.EntryTick && !record.FinishedByFlags) return;
         var observation = ObserveInstanceIdentity(record);
         record = record with { InstanceGeneration = observation.Generation, Identity = observation.Identity };
-        _hookPerformance.IdentityTicks += Stopwatch.GetTimestamp() - identityStarted;
-        _hookPerformance.Generation = record.InstanceGeneration;
+        _hookPerformance.IdentityTicks += PerformanceTimestamp - identityStarted;
+        if (_hookPerformance.Active) _hookPerformance.Generation = record.InstanceGeneration;
         if (state.Generation != record.InstanceGeneration)
         {
             if (state.Session is not null) CloseMode1MatchStream(state, "identity_changed");
             state.Reset(record.InstanceGeneration, scope.StartedAtUtc, scope.EntryTick);
         }
-        state.Identity = record.Identity;
+        if (_hookPerformance.Active) state.Identity = record.Identity;
         state.Coverage.Finished |= record.FinishedByFlags;
         if (record.IsTerminal || state.Closed || record.Identity is not { HasTeams: true }) return;
         if (!MatchCaptureRules.AllowsBackgroundMatch(_captureOptions, record.Identity, 1))
@@ -369,29 +398,33 @@ internal sealed partial class GameMatchTickHook
                 finally { state.Session = null; state.Frame = null; state.OwnsWriter = false; Interlocked.Decrement(ref _mode1MatchWriters); }
                 throw;
             }
-            QueueDiagnostic(DiagnosticSeverity.Info, $"GAME_MATCH mode1 capture started: generation={state.Generation}, match={FormatPointer(scope.Match)}, tick={record.Tick}, entryTick={scope.EntryTick}, targetTick={scope.TargetTick}, source={source}, identity={JsonSerializer.Serialize(record.Identity)}.");
+            if (PluginLogger.IsDebugEnabled)
+                QueueDiagnostic(DiagnosticSeverity.Debug, $"GAME_MATCH mode1 capture started: generation={state.Generation}, match={FormatPointer(scope.Match)}, tick={record.Tick}, entryTick={scope.EntryTick}, targetTick={scope.TargetTick}, source={source}, identity={JsonSerializer.Serialize(record.Identity)}.");
         }
         var slow = state.Sampler.ShouldSample(record.Tick, record.Tick <= PreLockCaptureMaxTick, record.FinishedByFlags);
         if (finalRefresh && record.FinishedByFlags) state.Session.PomUid = null;
         if (slow && (record.CapturedTimestamp >= state.MetadataAt || record.FinishedByFlags))
         {
             state.MetadataAt = record.CapturedTimestamp + Stopwatch.Frequency;
-            var metadataStarted = Stopwatch.GetTimestamp();
+            var metadataStarted = PerformanceTimestamp;
             try { CaptureMetadataPayload(state.Session, record, ReadMatchDate(scope.Match))?.Invoke(); }
             catch (Exception ex)
             {
-                state.MetadataFailures++;
+                if (_hookPerformance.Active) state.MetadataFailures++;
                 QueueDiagnostic(DiagnosticSeverity.Warning, $"GAME_MATCH mode1 metadata unavailable: generation={state.Generation}, {ex.Message}");
             }
-            finally { _hookPerformance.MetadataTicks += Stopwatch.GetTimestamp() - metadataStarted; }
+            finally { _hookPerformance.MetadataTicks += PerformanceTimestamp - metadataStarted; }
         }
         if (!TryCaptureRealtimeFrame(record, home, away, state.Session, state.Frame, state.Sampler, slow))
-        { state.Coverage.CaptureFailures++; return; }
+        {
+            if (_hookPerformance.Active) state.Coverage.CaptureFailures++;
+            return;
+        }
         state.Home = home; state.Away = away;
         state.HomeTeam = record.HomeTeam; state.AwayTeam = record.AwayTeam;
         state.Coverage.Accepted(record.Tick, record.FinishedByFlags);
-        state.Motion.Observe(state.Frame!);
-        state.LastSource = source;
+        state.Motion?.Observe(state.Frame!);
+        if (_hookPerformance.Active) state.LastSource = source;
     }
 
     private void CloseMode1MatchStream(Mode1MatchState state, string reason)
@@ -415,15 +448,20 @@ internal sealed partial class GameMatchTickHook
             var path = session.Timeline.CompletedArchivePath;
             if (path is not null)
             {
-                var complete = state.Coverage.Complete && state.Conflicts == 0 && reason == "finished";
-                WriteMode1MatchCaptureStatus(path, state, session, reason, complete);
-                RegisterCaptureSidecar(session.Animated, state.Generation, path);
-                QueueDiagnostic(DiagnosticSeverity.Info, $"GAME_MATCH mode1 archived: generation={state.Generation}, path={path}, complete={complete}, reason={reason}.");
+                var coverage = "";
+                if (PluginLogger.IsDebugEnabled)
+                {
+                    var complete = state.Coverage.Complete && state.Conflicts == 0 && reason == "finished";
+                    WriteMode1MatchCaptureStatus(path, state, session, reason, complete);
+                    RegisterCaptureSidecar(session.Animated, state.Generation, path);
+                    coverage = $", complete={complete}";
+                }
+                QueueDiagnostic(DiagnosticSeverity.Info, $"GAME_MATCH mode1 archived: generation={state.Generation}, path={path}{coverage}, reason={reason}.");
             }
         }
         catch (Exception ex)
         {
-            state.Coverage.CaptureFailures++;
+            if (_hookPerformance.Active) state.Coverage.CaptureFailures++;
             QueueDiagnostic(DiagnosticSeverity.Warning, $"GAME_MATCH mode1 archive close failed: generation={state.Generation}, reason={reason}, {ex.Message}");
             if (session.Timeline.CompletedArchivePath is null) session.Timeline.DiscardBackgroundMatch();
         }
@@ -457,8 +495,8 @@ internal sealed partial class GameMatchTickHook
     {
         public readonly object Gate = new();
         public Mode1MatchStageCoverage Coverage = new();
-        public HookPerformanceMetrics Performance = new();
-        public Mode1MatchMotionEvidence Motion = new();
+        public HookPerformanceMetrics? Performance = PluginLogger.IsDebugEnabled ? new() : null;
+        public Mode1MatchMotionEvidence? Motion = PluginLogger.IsDebugEnabled ? new() : null;
         public BackgroundMatchFrameSampler Sampler = new();
         public CaptureSession? Session;
         public RawRealtimeTickFrame? Frame;
@@ -473,7 +511,18 @@ internal sealed partial class GameMatchTickHook
         public void Reset(long generation, DateTimeOffset started, int entryTick)
         {
             // Stage counters from the first entry precede identity observation.
-            if (Generation != 0) { Coverage = new(); Performance = new(); Motion = new(); Sampler = new(); OuterCalls = 1; InnerManagedTicks = 0; Conflicts = 0; OuterOriginalWallTicks = 0; MetadataFailures = 0; }
+            if (Generation != 0)
+            {
+                Coverage = new();
+                Sampler = new();
+                if (PluginLogger.IsDebugEnabled)
+                {
+                    Performance = new();
+                    Motion = new();
+                    OuterCalls = 1;
+                    InnerManagedTicks = Conflicts = OuterOriginalWallTicks = MetadataFailures = 0;
+                }
+            }
             Generation = generation; StartedAtUtc = started; InitialEntryTick = entryTick; Closed = false;
             MetadataAt = 0; HomeTeam = AwayTeam = 0;
         }

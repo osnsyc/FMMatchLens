@@ -5,7 +5,7 @@
 [Logging]
 
 ## release: key lifecycle events, warnings, and errors only
-## debug: includes detailed hook and frame diagnostics
+## debug: collects capture diagnostics and writes detailed logs and .capture.json files
 Mode = release
 
 [Archive]

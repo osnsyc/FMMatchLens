@@ -310,12 +310,12 @@ internal sealed partial class GameMatchTickHook : IDisposable
     private void MatchUpdateHook(nint match, uint mode, int targetTick)
     {
         var previousPerformance = _hookPerformance;
-        _hookPerformance = new HookPerformanceSample
+        _hookPerformance = PluginLogger.IsDebugEnabled ? new HookPerformanceSample
         {
             Active = true,
             Entry = Stopwatch.GetTimestamp(),
             AllocationStart = GC.GetAllocatedBytesForCurrentThread()
-        };
+        } : default;
         Interlocked.Increment(ref _activeHookCalls);
         try
         {
@@ -325,16 +325,16 @@ internal sealed partial class GameMatchTickHook : IDisposable
             var mode0State = GetMode0State(match, mode == 0);
             if (mode0State is not null)
             {
-                var waitStarted = Stopwatch.GetTimestamp();
+                var waitStarted = PerformanceTimestamp;
                 lock (mode0State.Gate)
                 {
-                    _hookPerformance.GateWaitTicks += Stopwatch.GetTimestamp() - waitStarted;
+                    _hookPerformance.GateWaitTicks += PerformanceTimestamp - waitStarted;
                     if (_activeSession is { } selected && selected.Animated == match)
                     {
-                        waitStarted = Stopwatch.GetTimestamp();
+                        waitStarted = PerformanceTimestamp;
                         lock (selected.CaptureGate)
                         {
-                            _hookPerformance.GateWaitTicks += Stopwatch.GetTimestamp() - waitStarted;
+                            _hookPerformance.GateWaitTicks += PerformanceTimestamp - waitStarted;
                             InvokeOriginalAndCapture(original, match, mode, targetTick);
                         }
                     }
@@ -343,10 +343,10 @@ internal sealed partial class GameMatchTickHook : IDisposable
             }
             else if (_activeSession is { } session && session.Animated == match)
             {
-                var waitStarted = Stopwatch.GetTimestamp();
+                var waitStarted = PerformanceTimestamp;
                 lock (session.CaptureGate)
                 {
-                    _hookPerformance.GateWaitTicks += Stopwatch.GetTimestamp() - waitStarted;
+                    _hookPerformance.GateWaitTicks += PerformanceTimestamp - waitStarted;
                     InvokeOriginalAndCapture(original, match, mode, targetTick);
                 }
             }
@@ -361,9 +361,12 @@ internal sealed partial class GameMatchTickHook : IDisposable
         {
             try
             {
-                _hookPerformance.Exit = Stopwatch.GetTimestamp();
-                _hookPerformance.AllocatedBytes = Math.Max(0, GC.GetAllocatedBytesForCurrentThread() - _hookPerformance.AllocationStart);
-                RecordHookPerformance(match, _hookPerformance);
+                if (_hookPerformance.Active)
+                {
+                    _hookPerformance.Exit = Stopwatch.GetTimestamp();
+                    _hookPerformance.AllocatedBytes = Math.Max(0, GC.GetAllocatedBytesForCurrentThread() - _hookPerformance.AllocationStart);
+                    RecordHookPerformance(match, _hookPerformance);
+                }
             }
             catch { /* Profiling must never escape the native hook. */ }
             finally
@@ -396,12 +399,15 @@ internal sealed partial class GameMatchTickHook : IDisposable
 
     private void InvokeAllowedMatch(MatchUpdateDelegate original, nint match, uint mode, int targetTick)
     {
-        var startedAtUtc = DateTimeOffset.UtcNow;
-        var startedTimestamp = Stopwatch.GetTimestamp();
+        var startedAtUtc = _hookPerformance.Active ? DateTimeOffset.UtcNow : default;
+        var startedTimestamp = PerformanceTimestamp;
         var nativeReturn = InvokeWithMode1MatchScope(original, match, mode, targetTick, startedAtUtc);
         var timing = new AdvanceCallTiming(startedTimestamp, nativeReturn.ReturnedTimestamp, startedAtUtc)
             { InnerManagedTicks = nativeReturn.InnerManagedTicks };
-        _hookPerformance.NativeTicks += timing.NativeTicks;
+        if (_hookPerformance.Active)
+        {
+            _hookPerformance.NativeTicks += timing.NativeTicks;
+        }
         using var memoryScope = VirtualMemory.BeginReadScope();
         Interlocked.Exchange(ref _lastMatch, (long)match);
         Interlocked.Exchange(ref _lastParam2, mode);
@@ -412,20 +418,26 @@ internal sealed partial class GameMatchTickHook : IDisposable
 
     private void CaptureUpdatedMatch(nint match, uint mode, int targetTick, in AdvanceCallTiming timing)
     {
-        var identityStarted = Stopwatch.GetTimestamp();
+        var identityStarted = PerformanceTimestamp;
         var captured = TryCaptureTickRecord(match, mode, out var record, out var homeValues, out var awayValues);
         if (!captured)
         {
-            ObserveAdvanceDiagnostic(match, mode, targetTick, null, timing);
-            _hookPerformance.IdentityTicks += Stopwatch.GetTimestamp() - identityStarted;
+            if (_hookPerformance.Active)
+            {
+                ObserveAdvanceDiagnostic(match, mode, targetTick, null, timing);
+                _hookPerformance.IdentityTicks += PerformanceTimestamp - identityStarted;
+            }
             return;
         }
         var observation = ObserveInstanceIdentity(record);
         record = record with { InstanceGeneration = observation.Generation, Identity = observation.Identity };
-        _hookPerformance.Generation = record.InstanceGeneration;
-        _hookPerformance.Finished = record.FinishedByFlags;
-        ObserveAdvanceDiagnostic(match, mode, targetTick, record, timing);
-        _hookPerformance.IdentityTicks += Stopwatch.GetTimestamp() - identityStarted;
+        if (_hookPerformance.Active)
+        {
+            _hookPerformance.Generation = record.InstanceGeneration;
+            _hookPerformance.Finished = record.FinishedByFlags;
+            ObserveAdvanceDiagnostic(match, mode, targetTick, record, timing);
+            _hookPerformance.IdentityTicks += PerformanceTimestamp - identityStarted;
+        }
         if (mode == 1)
         {
             if (_mode0Instances.TryGetValue(match, out var priorMode0) && priorMode0.Session is not null)
@@ -624,7 +636,7 @@ internal sealed partial class GameMatchTickHook : IDisposable
         }
 
         var published = false;
-        var readStarted = Stopwatch.GetTimestamp();
+        var readStarted = PerformanceTimestamp;
         var readRecorded = false;
         try
         {
@@ -664,13 +676,13 @@ internal sealed partial class GameMatchTickHook : IDisposable
             }
             frame.BallHolderPlayerId = 0;
             CaptureBallPosition(record.MatchAddress, frame);
-            var phaseStarted = Stopwatch.GetTimestamp();
+            var phaseStarted = PerformanceTimestamp;
             if (sampleSlow)
             {
                 frame.Home = ReadTeamFrame(homeValues);
                 frame.Away = ReadTeamFrame(awayValues);
                 NativeMomentumSource momentumSource;
-                phaseStarted = Stopwatch.GetTimestamp();
+                phaseStarted = PerformanceTimestamp;
                 if ((background ?? _activeSession) is { Invalidated: false } session && session.Animated == record.MatchAddress &&
                     session.Generation == record.InstanceGeneration) session.Momentum.Capture(
                     record.MatchAddress,
@@ -689,11 +701,11 @@ internal sealed partial class GameMatchTickHook : IDisposable
                     frame.HalfPitchWidth = halfWidth;
                     frame.HalfPitchLength = halfLength;
                 }
-                _hookPerformance.EventsTicks += Stopwatch.GetTimestamp() - phaseStarted;
+                _hookPerformance.EventsTicks += PerformanceTimestamp - phaseStarted;
             }
 
             Span<nint> capturedMatchPlayers = stackalloc nint[RawRealtimeTickFrame.MaxPlayers];
-            phaseStarted = Stopwatch.GetTimestamp();
+            phaseStarted = PerformanceTimestamp;
             var uidCapture = _playerUids.Begin(record.MatchAddress, record.HomeTeam, record.AwayTeam, record.Tick, Stopwatch.GetTimestamp());
             CaptureTeamPlayerFrames(
                 frame,
@@ -714,16 +726,16 @@ internal sealed partial class GameMatchTickHook : IDisposable
                 uidCapture,
                 capturedMatchPlayers, sampler, sampleSlow);
 
-            _hookPerformance.PlayersTicks += Stopwatch.GetTimestamp() - phaseStarted;
+            _hookPerformance.PlayersTicks += PerformanceTimestamp - phaseStarted;
             if (sampleSlow)
             {
-                phaseStarted = Stopwatch.GetTimestamp();
+                phaseStarted = PerformanceTimestamp;
                 CaptureRatingFrameData(record.MatchAddress, record.Tick, frame, capturedMatchPlayers);
-                _hookPerformance.RatingTicks += Stopwatch.GetTimestamp() - phaseStarted;
-                phaseStarted = Stopwatch.GetTimestamp();
+                _hookPerformance.RatingTicks += PerformanceTimestamp - phaseStarted;
+                phaseStarted = PerformanceTimestamp;
                 frame.Tactics = GetTacticalSampler(record.MatchAddress, record.InstanceGeneration)?.Capture(
                     record.HomeTeam, record.AwayTeam, frame, capturedMatchPlayers);
-                _hookPerformance.TacticsTicks += Stopwatch.GetTimestamp() - phaseStarted;
+                _hookPerformance.TacticsTicks += PerformanceTimestamp - phaseStarted;
 
                 ResolveDerivedTeamStats(frame);
                 ResolveMomentumEventPlayerIds(
@@ -735,13 +747,13 @@ internal sealed partial class GameMatchTickHook : IDisposable
             }
             sampler?.CompleteFrame(frame, capturedMatchPlayers, sampleSlow);
 
-            _hookPerformance.FrameTicks += Stopwatch.GetTimestamp() - readStarted;
+            _hookPerformance.FrameTicks += PerformanceTimestamp - readStarted;
             readRecorded = true;
             if (background is not null)
             {
-                var appendStarted = Stopwatch.GetTimestamp();
+                var appendStarted = PerformanceTimestamp;
                 try { return background.Timeline.Append(frame); }
-                finally { _hookPerformance.AppendTicks += Stopwatch.GetTimestamp() - appendStarted; }
+                finally { _hookPerformance.AppendTicks += PerformanceTimestamp - appendStarted; }
             }
             _realtimeFrames.Publish(frame);
             published = true;
@@ -749,7 +761,7 @@ internal sealed partial class GameMatchTickHook : IDisposable
         }
         finally
         {
-            if (!readRecorded) _hookPerformance.FrameTicks += Stopwatch.GetTimestamp() - readStarted;
+            if (!readRecorded) _hookPerformance.FrameTicks += PerformanceTimestamp - readStarted;
             if (!published && reusable is null)
             {
                 _realtimeFrames.ReleaseUnpublished(frame);
@@ -2384,7 +2396,7 @@ internal sealed partial class GameMatchTickHook : IDisposable
             PruneIdentityObservations();
 
             Volatile.Write(ref _drainStage, (int)DrainStage.Diagnostics);
-            ReportAdvanceDiagnostics(diagnosticTimestamp);
+            if (PluginLogger.IsDebugEnabled) ReportAdvanceDiagnostics(diagnosticTimestamp);
             ReportCandidateSummary(classification, diagnosticTimestamp);
             ReportLockHealth(diagnosticTimestamp);
             ReportDroppedRecords();

@@ -107,6 +107,8 @@ internal sealed class RealtimeMatchTimeline
 
     public bool Append(RawRealtimeTickFrame raw)
     {
+        if (!PluginLogger.IsDebugEnabled) return AppendCore(raw);
+
         var started = Stopwatch.GetTimestamp();
         try { return AppendCore(raw); }
         finally
@@ -352,7 +354,7 @@ internal sealed class RealtimeMatchTimeline
                 if (_matchId is not null)
                 {
                     _archives.Complete(_matchId);
-                    _archives.SaveLiveTimelinePerformance(AppendPerformance);
+                    if (PluginLogger.IsDebugEnabled) _archives.SaveLiveTimelinePerformance(AppendPerformance);
                 }
             }
         }

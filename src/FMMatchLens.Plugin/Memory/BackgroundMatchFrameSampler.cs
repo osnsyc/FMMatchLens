@@ -1,3 +1,4 @@
+using FMMatchLens.Plugin.Diagnostics;
 using FMMatchLens.Plugin.Domain;
 
 namespace FMMatchLens.Plugin.Memory;
@@ -34,11 +35,11 @@ internal sealed class BackgroundMatchFrameSampler
 
     public void CompleteFrame(RawRealtimeTickFrame frame, ReadOnlySpan<nint> addresses, bool sampled)
     {
-        Frames++;
+        if (PluginLogger.IsDebugEnabled) Frames++;
         if (!sampled) return;
         if (frame.Tick < _lastSampleTick) Array.Clear(_addresses, 0, _addresses.Length);
         _lastSampleTick = frame.Tick;
-        SlowSamples++;
+        if (PluginLogger.IsDebugEnabled) SlowSamples++;
         for (var i = 0; i < frame.PlayerCount; i++) RememberPlayer(addresses[i], frame.Players[i]);
     }
 }
