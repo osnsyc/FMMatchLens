@@ -20,7 +20,8 @@ internal static class DistributionChecks
         {
             var assembly = context.LoadFromAssemblyPath(Path.Combine(directory, "FMMatchLens.Plugin.dll"));
             var type = assembly.GetType("FMMatchLens.Plugin.Persistence.ArchiveDatabase", throwOnError: true)!;
-            using var database = (IDisposable)Activator.CreateInstance(type, new object[] { Path.Combine(root, "matches") })!;
+            // Reflection requires the optional startup timestamp to be supplied explicitly.
+            using var database = (IDisposable)Activator.CreateInstance(type, Path.Combine(root, "matches"), null)!;
             var deadline = DateTime.UtcNow.AddSeconds(15);
             while (true)
             {
