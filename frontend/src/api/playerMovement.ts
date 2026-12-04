@@ -31,40 +31,60 @@ export function analyzePlayerMovement(
 
   for (const frame of frames) {
     if (frame.tick > throughTick) break
-    const player = frame.players.find((candidate) => candidate.playerId === playerId)
-    appendSpeed(movement, player?.isOnPitch ? player.speedCentimetersPerSecond : undefined)
+    appendPlayerFrame(movement, frame, playerId)
   }
 
   return snapshotMovement(movement)
 }
 
-/**
- * Time-sliced variant used by the popup so opening it never synchronously scans
- * a full archive on the animation's first frame.
- */
-export async function analyzePlayerMovementAsync(
-  frames: readonly RealtimeFrame[],
-  playerId: number,
-  throughTick: number,
-  cancelled: () => boolean = () => false
-): Promise<PlayerMovementAnalysis> {
-  const movement = createMutableMovement()
-  let sliceStarted = performance.now()
+/** A single player's archive prefix, advanced in short slices by the popup. */
+export class ReplayPlayerMovement {
+  private readonly frames: readonly RealtimeFrame[]
+  private readonly playerId: number
+  private nextFrame = 0
+  private requestedTick = Number.NEGATIVE_INFINITY
+  private movement = createMutableMovement()
 
-  for (let index = 0; index < frames.length; index += 1) {
-    if (cancelled()) return EMPTY_PLAYER_MOVEMENT
-    const frame = frames[index]
-    if (frame.tick > throughTick) break
-    const player = frame.players.find((candidate) => candidate.playerId === playerId)
-    appendSpeed(movement, player?.isOnPitch ? player.speedCentimetersPerSecond : undefined)
-
-    if (index % 256 === 255 && performance.now() - sliceStarted >= 4) {
-      await new Promise<void>((resolve) => window.setTimeout(resolve, 0))
-      sliceStarted = performance.now()
-    }
+  constructor(
+    frames: readonly RealtimeFrame[],
+    playerId: number,
+  ) {
+    this.frames = frames
+    this.playerId = playerId
   }
 
-  return snapshotMovement(movement)
+  async advance(
+    throughTick: number,
+    cancelled: () => boolean = () => false,
+  ): Promise<PlayerMovementAnalysis | undefined> {
+    if (cancelled()) return
+    if (throughTick < this.requestedTick) {
+      this.nextFrame = 0
+      this.movement = createMutableMovement()
+    }
+    this.requestedTick = throughTick
+    let sliceStarted = performance.now()
+
+    while (this.nextFrame < this.frames.length) {
+      if (cancelled()) return
+      const frame = this.frames[this.nextFrame]
+      if (frame.tick > throughTick) break
+      appendPlayerFrame(this.movement, frame, this.playerId)
+      this.nextFrame += 1
+
+      // Keep completed work when playback advances while this scan is yielding.
+      if (this.nextFrame % 256 === 0 && performance.now() - sliceStarted >= 4) {
+        await new Promise<void>((resolve) => setTimeout(resolve, 0))
+        sliceStarted = performance.now()
+      }
+    }
+    return cancelled() ? undefined : snapshotMovement(this.movement)
+  }
+}
+
+function appendPlayerFrame(movement: MutablePlayerMovement, frame: RealtimeFrame, playerId: number) {
+  const player = frame.players.find((candidate) => candidate.playerId === playerId)
+  appendSpeed(movement, player?.isOnPitch ? player.speedCentimetersPerSecond : undefined)
 }
 
 /** Lightweight aggregate for live history; it retains no frame/player arrays. */

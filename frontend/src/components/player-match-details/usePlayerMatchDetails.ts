@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react"
 import {
-  analyzePlayerMovementAsync,
   EMPTY_PLAYER_MOVEMENT,
+  ReplayPlayerMovement,
   type PlayerMovementAnalysis,
 } from "@/api/playerMovement"
 import type { RealtimeFrame } from "@/api/realtimeMatch"
@@ -33,45 +33,29 @@ export function usePlayerMatchDetails({
     () => playerStatSections(player, isGoalkeeper),
     [isGoalkeeper, player]
   )
+  const hasMovementAnalysis = movementAnalysis != null
+  const archiveSource = useMemo(
+    () => hasMovementAnalysis ? undefined : new ReplayPlayerMovement(movementFrames, player.id),
+    [hasMovementAnalysis, movementFrames, player.id]
+  )
   const [archiveMovement, setArchiveMovement] = useState<{
-    frames: readonly RealtimeFrame[]
-    playerId: number
+    source: ReplayPlayerMovement
     throughTick: number
     value: PlayerMovementAnalysis
-    ready: boolean
-  }>(() => ({
-    frames: movementFrames,
-    playerId: player.id,
-    throughTick: matchTick,
-    value: EMPTY_PLAYER_MOVEMENT,
-    ready: false,
-  }))
-  const movement =
-    movementAnalysis ??
-    (archiveMovement.frames === movementFrames &&
-    archiveMovement.playerId === player.id &&
-    archiveMovement.throughTick === matchTick
-      ? archiveMovement.value
-      : EMPTY_PLAYER_MOVEMENT)
+  }>()
+  const availableArchiveMovement =
+    archiveMovement && archiveMovement.source === archiveSource && archiveMovement.throughTick <= matchTick
+      ? archiveMovement
+      : undefined
+  const movement = movementAnalysis ?? availableArchiveMovement?.value ?? EMPTY_PLAYER_MOVEMENT
 
   useEffect(() => {
-    if (movementAnalysis) return
+    if (!archiveSource) return
     let cancelled = false
     const timer = window.setTimeout(() => {
-      void analyzePlayerMovementAsync(
-        movementFrames,
-        player.id,
-        matchTick,
-        () => cancelled
-      ).then((value) => {
-        if (!cancelled) {
-          setArchiveMovement({
-            frames: movementFrames,
-            playerId: player.id,
-            throughTick: matchTick,
-            value,
-            ready: true,
-          })
+      void archiveSource.advance(matchTick, () => cancelled).then((value) => {
+        if (!cancelled && value) {
+          setArchiveMovement({ source: archiveSource, throughTick: matchTick, value })
         }
       })
     }, 0)
@@ -79,14 +63,10 @@ export function usePlayerMatchDetails({
       cancelled = true
       window.clearTimeout(timer)
     }
-  }, [matchTick, movementAnalysis, movementFrames, player.id])
+  }, [archiveSource, matchTick])
 
   const movementReady =
-    Boolean(movementAnalysis) ||
-    (archiveMovement.frames === movementFrames &&
-      archiveMovement.playerId === player.id &&
-      archiveMovement.throughTick === matchTick &&
-      archiveMovement.ready)
+    hasMovementAnalysis || availableArchiveMovement?.throughTick === matchTick
   return { contribution, playedMinutes, groups, movement, movementReady }
 }
 
