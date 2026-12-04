@@ -5,40 +5,25 @@ This file records the project's important changes. Version numbers follow [Seman
 
 ## [Unreleased]
 
-## [0.9.0-exp.fullcap.2]
+## [0.9.0] - 2026-12-04
 
 ### Added
 
-- Duplicate archive detection using team and club UIDs, match date and competition UID, with persisted duplicate groups and highlighted Library rows.
-- Fixture stage, round and leg names in archives (2.13), SQLite (V002, automatic upgrade) and Library views. Older archives remain supported.
-- Optional SQLite archive database (`Archive.EnableSqliteDatabase`, disabled by default), shared by live, mode0 and mode1 capture. Includes background incremental reconciliation, FTS5 substring search, persisted favorites/view history and final-frame previews through dedicated Library endpoints. Release packages currently include only the Windows x64 native SQLite library.
-- Detailed match archive library with competition, season and date filters, search, sorting, local favorites, recently viewed matches, and previews from archived match data. Switch between the library and the existing compact picker with the title-bar Details / Compact buttons; the view preference is remembered.
-
-### Fixed
-
-- Filter native replay instances early by checking reciprocal scheduled opponents and matching native and scheduled match dates.
-- Use the native match date for archive filenames and metadata instead of the home team's next scheduled match date.
-
-## [0.9.0-exp.fullcap.1]
-
-Experimental Windows x64 build for background match capture and performance testing.
-
-### Added
-
-- Independent capture options for mode 0 non-first-team matches, mode 0 non-live first-team matches, and mode 1 full-detail matches. Live paired capture remains enabled.
+- Optional background capture for sampled matches and full-detail simulations, with separate controls for non-live first-team matches and matches between reserve or youth sides. Live match capture remains enabled.
+- Detailed Match Library with search, competition, season and date filters, sorting, favorites, recently viewed matches, and archived previews. The compact picker is still available. An optional SQLite database provides indexed text search and highlights duplicate captures.
+- Tactical Board playback timeline controls, a live event timeline, ball-holder labels, and three saved metric presets with a cycling shortcut.
+- Customizable player-statistics columns and match-stat order in focus mode.
+- Match-hook support on Apple Silicon with the community macOS BepInEx IL2CPP build, and an updated hook for FM27 Steam build `26797085`.
 
 ### Changed
 
-- Group new archives by competition, recursively list them and resolve replays from subdirectories.
-- Resolve player portraits, club badges, and competition logos on demand through the game's local resource index.
-
-### Removed
-
-- Removed the `Graphics.GraphicsPath` setting, plugin-side graphics XML scanning, and graphics index cache generation. Existing directory settings and `graphics-index-cache.json` files are no longer used.
+- Organize new archives by competition and use the played match date in filenames and metadata. Archive format 2.13 adds fixture stage, round, and leg names while retaining read compatibility with older archives.
+- Resolve player portraits, club badges, and competition logos through the game's resource index. The `Graphics.GraphicsPath` setting and plugin-generated graphics cache have been retired.
+- Reduce frame loading and trail rendering work during Tactical Board playback. Momentum and xG charts now include stoppage time.
 
 ### Known limitations
 
-- Inline mode 1 stage 5 remains unhooked; missing ticks are recorded without backfilling and affected archives remain marked incomplete in JSON.
+- Full-detail background capture and the bundled SQLite library require Windows x64. Some ticks may be missing from full-detail recordings.
 
 ## [0.8.0] - 2026-11-20
 
