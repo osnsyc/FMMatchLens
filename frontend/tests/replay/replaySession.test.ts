@@ -44,6 +44,25 @@ function wireRatingInputs(overrides: Partial<RealtimeRatingInputs> = {}): Realti
 }
 
 describe("ReplaySession", () => {
+  it("restores server archive pitch fields before deriving events and heatmaps", async () => {
+    const fixture = replayFixture()
+    const local = await preprocessReplayArchive(fixture)
+    const server = await preprocessReplayArchive({
+      ...fixture,
+      metadata: { ...fixture.metadata, halfPitchWidth: fixture.frames[0].halfPitchWidth,
+        halfPitchLength: fixture.frames[0].halfPitchLength },
+      frames: fixture.frames.map((frame) => ({ ...frame,
+        halfPitchWidth: undefined, halfPitchLength: undefined })) as unknown as typeof fixture.frames,
+    })
+    const a = new ReplaySession(local)
+    const b = new ReplaySession(server)
+    try {
+      expect(b.advanceTo(server.frameCount - 1)).toEqual(a.advanceTo(local.frameCount - 1))
+      expect(server.frames.map(f => [f.halfPitchWidth, f.halfPitchLength]))
+        .toEqual(local.frames.map(f => [f.halfPitchWidth, f.halfPitchLength]))
+    } finally { a.dispose(); b.dispose() }
+  })
+
   it("marks only the last frame of a completed archive as full time", async () => {
     const fixture = replayFixture()
     fixture.summary.ended = true

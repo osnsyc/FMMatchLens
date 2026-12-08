@@ -62,7 +62,8 @@ internal static class ArchiveWireFormat
     // 2.12 sources condition/sharpness from match UI inputs and adds per-frame
     // morale (player field bit 43). Earlier 2.x payload layouts remain readable.
     // 2.13 adds nullable fixture stage/round/leg names and match-context deltas.
-    internal const ushort StructureMinor = 13;
+    // 2.14 stores venue dimensions only in match metadata, never in frame blocks.
+    internal const ushort StructureMinor = 14;
     internal const byte Legacy21BlockStructure = 1;
     internal const byte Legacy21FramePayloadMarker = 1;
 }

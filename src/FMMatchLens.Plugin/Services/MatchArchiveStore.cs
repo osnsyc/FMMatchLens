@@ -242,7 +242,19 @@ internal sealed partial class MatchArchiveStore : IDisposable
         if (!ArchiveReader.TryScan(path, fromTick, toTick, stride, limit, materialize: true, out var scan))
             return false;
         var summary = Database?.Get(matchId) ?? WithLocation(scan.Summary, path);
-        slice = new ArchivedFrameSlice(summary, scan.Metadata, scan.MetadataTimeline, scan.Frames);
+        var metadata = scan.Metadata;
+        var pitch = scan.Frames.FirstOrDefault(f => f.HalfPitchWidth > 0 && f.HalfPitchLength > 0);
+        if (pitch is not null && (metadata?.HalfPitchWidth is not > 0 || metadata.HalfPitchLength is not > 0))
+        {
+            // Legacy archives may store venue dimensions only in frames, whose
+            // compatibility fields are intentionally omitted from wire JSON.
+            metadata ??= new RealtimeMatchMetadata(summary.MatchId, summary.StartedUnixMilliseconds, 0,
+                new RealtimeTeamMetadata(null, null, summary.HomeName ?? "Home", null, null, null, null),
+                new RealtimeTeamMetadata(null, null, summary.AwayName ?? "Away", null, null, null, null),
+                Array.Empty<RealtimePlayerMetadata>());
+            metadata = metadata with { HalfPitchWidth = pitch.HalfPitchWidth, HalfPitchLength = pitch.HalfPitchLength };
+        }
+        slice = new ArchivedFrameSlice(summary, metadata, scan.MetadataTimeline, scan.Frames);
         return true;
     }
 

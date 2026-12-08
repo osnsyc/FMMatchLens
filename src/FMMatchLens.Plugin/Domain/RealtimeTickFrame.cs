@@ -19,8 +19,9 @@ internal sealed record RealtimeTickFrame(
     int BallXCentimeters,
     int BallYCentimeters,
     int BallZCentimeters,
-    float HalfPitchWidth,
-    float HalfPitchLength,
+    // Derived compatibility fields for internal coordinate consumers; venue lives in metadata.
+    [property: JsonIgnore] float HalfPitchWidth,
+    [property: JsonIgnore] float HalfPitchLength,
     IReadOnlyList<NativeMomentumEventData> MomentumEvents,
     IReadOnlyList<MomentumTickData> Momentum,
     IReadOnlyList<MomentumTickData> RollingMomentum,

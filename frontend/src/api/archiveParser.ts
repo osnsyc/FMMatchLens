@@ -22,7 +22,7 @@ import {
 const magic = "FMLENS2\0"
 const archiveStructureMajor = 2
 const firstSupportedStructureMinor = 1
-const archiveStructureMinor = 13
+const archiveStructureMinor = 14
 const legacy21FramePayloadMarker = 1
 const legacy21BlockStructure = 1
 const metadataRecord = 1
@@ -145,6 +145,15 @@ export async function parseArchiveFile(buffer: ArrayBuffer, fileName: string): P
   if (frames.length === 0) {
     if (blockError instanceof Error) throw new Error(`Archive has no recoverable complete match frames: ${blockError.message}`)
     throw new Error("Archive contains no complete match frames")
+  }
+
+  if (header.structureMinor >= 14) {
+    const pitch = metadataTimeline.find((entry) =>
+      entry.halfPitchWidth != null && entry.halfPitchLength != null) ?? metadata
+    for (const frame of frames) {
+      frame.halfPitchWidth = pitch?.halfPitchWidth ?? 0
+      frame.halfPitchLength = pitch?.halfPitchLength ?? 0
+    }
   }
 
   const last = frames.at(-1)!
@@ -284,10 +293,10 @@ function readFrames(
   let previousRatingMatch: RatingWireMatchState | undefined
   for (let frameIndex = 0; frameIndex < frameCount; frameIndex += 1) {
     const flags = reader.readByte()
-    if ((flags & ~(structureMinor >= 7 ? 31 : 3)) !== 0) throw new ArchiveError("Invalid frame change flags")
+    if ((flags & ~(structureMinor >= 14 ? 29 : structureMinor >= 7 ? 31 : 3)) !== 0) throw new ArchiveError("Invalid frame change flags")
     const rosterReset = (flags & 1) !== 0
     const pitchChanged = (flags & 2) !== 0
-    if (!previous && (!rosterReset || !pitchChanged)) throw new ArchiveError("Block is missing a self-contained keyframe")
+    if (!previous && (!rosterReset || (structureMinor < 14 && !pitchChanged))) throw new ArchiveError("Block is missing a self-contained keyframe")
     const sequence = addSafe(previous?.sequence ?? 0, reader.readVarInt())
     const tick = addSafe(previous?.tick ?? 0, reader.readVarInt())
     const displayTick = addSafe(previous?.displayTick ?? 0, reader.readVarInt())

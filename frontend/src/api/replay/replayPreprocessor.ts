@@ -1,5 +1,6 @@
 import { FormationTimeline } from "@/components/formation/formationProjection"
 import { metadataAtTick } from "@/api/archiveMetadata"
+import { toPitchDimensions } from "@/api/realtimeMatch"
 import type {
   ArchiveRatingInputs,
   RealtimeFrame,
@@ -63,7 +64,18 @@ export async function preprocessReplayArchive(
     throwIfAborted(options.signal)
     const end = Math.min(input.frames.length, start + batchSize)
     for (let index = start; index < end; index += 1) {
-      const raw = input.frames[index]
+      let raw = input.frames[index]
+      // Server archive frames omit derived pitch fields; local binary decoding
+      // already supplies them. Restore them before any event/heatmap derivation.
+      if (!toPitchDimensions(raw)) {
+        const metadata = metadataAtTick(metadataTimeline, raw.tick)
+        const venue = toPitchDimensions(metadata) ? metadata : input.metadata
+        if (toPitchDimensions(venue)) raw = {
+          ...raw,
+          halfPitchWidth: venue!.halfPitchWidth!,
+          halfPitchLength: venue!.halfPitchLength!,
+        }
+      }
       const source = legacyFormation ? { ...raw, tactics: undefined } : raw
       formations.append(
         source,

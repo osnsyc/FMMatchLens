@@ -22,7 +22,9 @@ internal static class Offsets
         public const int CurrentBallHolder = 0x153B0;
         public const int PlayerOfMatch = 0x153C0; // MATCH_PLAYER*, populated by native award selection
         public const int Referee = 0x15400;
-        public const int StadiumColourObject = 0x15408;
+        // Native match stadium/geometry object, not the managed Unity Stadium.
+        public const int Stadium = 0x15408;
+        public const int StadiumColourObject = Stadium;
         public const int PossessionTeam = 0x15450;
         // RTTI-verified official objects; the former FM26 constants pointed to
         // auxiliary data and timestamps rather than these officials.
@@ -59,12 +61,23 @@ internal static class Offsets
     {
         public const int EventsBegin = 0x08;
         public const int EventsEnd = 0x10;
+        // Native reset defaults (34.3125f / 50.3250f), NOT venue dimensions.
+        // Kept as layout references only. MomentumCalculator uses fixed constants;
+        // archive/display dimensions must come from Stadium below.
         public const int HalfPitchWidth = 0xE0;
         public const int HalfPitchLength = 0xE4;
         public const int FirstHalfEndTick = 0xE8;
         public const int FullTimeEndTick = 0xEC;
         public const int ExtraTimeFirstHalfEndTick = 0xF0;
         public const int ExtraTimeFlag = 0xF4;
+    }
+
+    public static class Stadium
+    {
+        // Base: [GAME_MATCH + GameMatch.Stadium]. steam-26797085: traced through
+        // native boundary checks and verified live on 105x68 and 100x68 pitches.
+        public const int HalfPitchWidth = 0x278;
+        public const int HalfPitchLength = 0x27C;
     }
 
     public static class MomentumEvent

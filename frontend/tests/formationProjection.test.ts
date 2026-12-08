@@ -15,6 +15,18 @@ import type { TacticalConfiguration, TacticalSnapshot } from "@/types/match"
 
 const hex = (value: bigint) =>
   value.toString(16).padStart(16, "0").toUpperCase()
+
+describe("match pitch dimensions", () => {
+  it("prefers venue metadata and falls back to legacy frame dimensions", () => {
+    const input = { ...frame(1), halfPitchLength: 60, halfPitchWidth: 40 }
+    const metadata = { ...replayFixture().metadata, halfPitchLength: 50, halfPitchWidth: 34 }
+    expect(toMatchSnapshot(input).pitchDimensions).toEqual({ length: 120, width: 80 })
+    expect(toMatchSnapshot(input, undefined, metadata).pitchDimensions).toEqual({ length: 100, width: 68 })
+    expect(toMatchSnapshot({ ...input, halfPitchLength: 0 }, undefined, metadata).pitchDimensions)
+      .toEqual({ length: 100, width: 68 })
+  })
+})
+
 function config(): TacticalConfiguration {
   return {
     teamInstructions: btoa("\0".repeat(16)),

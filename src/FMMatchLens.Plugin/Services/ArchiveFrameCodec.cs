@@ -46,11 +46,10 @@ internal static class ArchiveFrameCodec
         foreach (var frame in frames)
         {
             var rosterReset = previous is null || !RosterMatches(previous.Players, frame.Players);
-            var pitchChanged = previous is null || previous.HalfPitchWidth != frame.HalfPitchWidth || previous.HalfPitchLength != frame.HalfPitchLength;
             var ballXDelta = (long)frame.BallXCentimeters - (previous?.BallXCentimeters ?? 0);
             var ballYDelta = (long)frame.BallYCentimeters - (previous?.BallYCentimeters ?? 0);
             var ballZDelta = (long)frame.BallZCentimeters - (previous?.BallZCentimeters ?? 0);
-            writer.Write((byte)((rosterReset ? RosterResetFlag : 0) | (pitchChanged ? PitchChangedFlag : 0) |
+            writer.Write((byte)((rosterReset ? RosterResetFlag : 0) |
                 (ballXDelta != 0 ? BallXChangedFlag : 0) | (ballYDelta != 0 ? BallYChangedFlag : 0) |
                 (ballZDelta != 0 ? BallZChangedFlag : 0)));
             ArchiveBinary.WriteVarInt64(writer, frame.Sequence - (previous?.Sequence ?? 0));
@@ -76,12 +75,6 @@ internal static class ArchiveFrameCodec
             if (ballXDelta != 0) ArchiveBinary.WriteVarInt64(writer, ballXDelta);
             if (ballYDelta != 0) ArchiveBinary.WriteVarInt64(writer, ballYDelta);
             if (ballZDelta != 0) ArchiveBinary.WriteVarInt64(writer, ballZDelta);
-            if (pitchChanged)
-            {
-                ValidatePitch(frame.HalfPitchWidth, frame.HalfPitchLength);
-                writer.Write(frame.HalfPitchWidth);
-                writer.Write(frame.HalfPitchLength);
-            }
 
             WriteTeamDelta(writer, previous?.Home, frame.Home);
             WriteTeamDelta(writer, previous?.Away, frame.Away);
@@ -156,12 +149,12 @@ internal static class ArchiveFrameCodec
         for (var frameIndex = 0; frameIndex < frames.Length; frameIndex++)
         {
             var flags = reader.ReadByte();
-            var supportedFlags = structureMinor >= 7 ? 31 : 3;
+            var supportedFlags = structureMinor >= 14 ? 29 : structureMinor >= 7 ? 31 : 3;
             if ((flags & ~supportedFlags) != 0)
                 throw new ArchiveFormatException("unknown_frame_flag", "Frame contains unknown flags.");
             var rosterReset = (flags & RosterResetFlag) != 0;
             var pitchChanged = (flags & PitchChangedFlag) != 0;
-            if (previous is null && (!rosterReset || !pitchChanged)) throw new ArchiveFormatException("missing_keyframe", "Chunk does not start with an independent keyframe.");
+            if (previous is null && (!rosterReset || (structureMinor < 14 && !pitchChanged))) throw new ArchiveFormatException("missing_keyframe", "Chunk does not start with an independent keyframe.");
             var sequence = checked((previous?.Sequence ?? 0) + ArchiveBinary.ReadVarInt64(reader));
             var tick = checked((previous?.Tick ?? 0) + (int)ArchiveBinary.ReadVarInt64(reader));
             var displayTick = checked((previous?.DisplayTick ?? 0) + (int)ArchiveBinary.ReadVarInt64(reader));

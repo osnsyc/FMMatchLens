@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
+import type { Sprite } from "pixi.js"
 import type { MotionSample } from "@/api/liveMotionSource"
 import type { RealtimeFrame } from "@/api/realtimeMatch"
 import { LiveMotionSession } from "@/components/tactical/live/runtime/liveMotionSession"
@@ -11,6 +12,7 @@ import {
   prepareInfluences,
 } from "@/components/tactical/shared/core/pitchControl"
 import { pitchControlContours } from "@/components/tactical/shared/renderer/pitchControlContours"
+import { PitchControlRenderer } from "@/components/tactical/shared/renderer/PitchControlRenderer"
 import type { TacticalMotionFrame } from "@/components/tactical/shared/core/types"
 
 function sample(tick = 1, playerY = 57.5, ballY = 52.5): MotionSample {
@@ -20,7 +22,8 @@ function sample(tick = 1, playerY = 57.5, ballY = 52.5): MotionSample {
     tick,
     displayTick: tick,
     sequence: tick,
-    period: 1,
+    // These boundary assertions use the unrotated half.
+    period: 2,
     receivedAtMs: tick * 250,
     anchor: true,
     halfPitchLength: 52.5,
@@ -138,6 +141,46 @@ describe("unclipped physical tracking for pitch control", () => {
         ball: { ...frame.ball!, positionMeters: undefined },
       })
     ).toBeUndefined()
+  })
+})
+
+describe("pitch control venue changes", () => {
+  it("keeps texture bounds and field coverage when length and width grow or shrink", () => {
+    class Canvas {
+      width = 0
+      height = 0
+      getContext() {
+        return {
+          createImageData: (width: number, height: number) => ({
+            data: new Uint8ClampedArray(width * height * 4),
+          }),
+          putImageData() {},
+        }
+      }
+    }
+    vi.stubGlobal("HTMLCanvasElement", Canvas)
+    vi.stubGlobal("document", { createElement: () => new Canvas() })
+    const renderer = new PitchControlRenderer(900, 600, 0xff0000, 0x0000ff, 0xffffff, 1, 1)
+    try {
+      renderer.setEnabled(true)
+      for (const [length, width] of [[90, 45], [120, 90], [100, 68], [105, 68]]) {
+        renderer.renderFrame({
+          tick: 1,
+          pitchDimensions: { length, width },
+          players: [],
+          ball: { x: 50, y: 50, zCentimeters: 0, positionMeters: { x: length / 2, y: width / 2 } },
+        })
+        const sprite = renderer.container.children[0] as Sprite
+        const bounds = sprite.getLocalBounds()
+        expect(bounds.width).toBe(sprite.texture.width)
+        expect(bounds.height).toBe(sprite.texture.height)
+        expect(sprite.x + bounds.maxX * sprite.scale.x).toBeGreaterThan(900)
+        expect(sprite.y + bounds.maxY * sprite.scale.y).toBeGreaterThan(600)
+      }
+    } finally {
+      renderer.destroy()
+      vi.unstubAllGlobals()
+    }
   })
 })
 

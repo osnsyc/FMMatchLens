@@ -63,6 +63,7 @@ internal sealed partial class GameMatchTickHook : IDisposable
     private readonly Dictionary<nint, CandidateState> _candidates = new();
     private readonly Dictionary<nint, PreLockFrameCache> _preLockFrames = new();
     private readonly Dictionary<nint, NativeMomentumCaptureState> _nativeMomentumStates = new();
+    private readonly Dictionary<nint, (long Generation, float Width, float Length)> _pitchDimensions = new();
     private readonly Dictionary<(nint Match, int Slot), RatingResearchPlayerData> _lastRatingResearchBySlot = new();
     private readonly Dictionary<nint, (float Home, float Away)> _ratingBackgroundByMatch = new();
     private readonly Dictionary<nint, int> _lastRatingCapturedTickByMatch = new();
@@ -693,10 +694,9 @@ internal sealed partial class GameMatchTickHook : IDisposable
                     out frame.RollingMomentumCount);
                 else NativeMomentumSource.TryRead(record.MatchAddress, out momentumSource);
                 CaptureNativeMomentumEvents(record.MatchAddress, frame, momentumSource);
-                // Pitch fields can already be valid before the event vector has a
-                // non-null allocation. Do not require a published event to save tick 1.
-                if (!HasValidPitchDimensions(frame.HalfPitchWidth, frame.HalfPitchLength) &&
-                    NativeMomentumSource.TryReadPitch(record.MatchAddress, out var halfWidth, out var halfLength))
+                // Venue dimensions are independent of the momentum event vector
+                // and its fixed calculation reference scale.
+                if (TryGetPitchDimensions(record.MatchAddress, record.InstanceGeneration, out var halfWidth, out var halfLength))
                 {
                     frame.HalfPitchWidth = halfWidth;
                     frame.HalfPitchLength = halfLength;
@@ -834,13 +834,45 @@ internal sealed partial class GameMatchTickHook : IDisposable
         frame.Away = frame.Away with { ShotsOffTarget = awayOffTarget };
     }
 
+    private bool TryGetPitchDimensions(nint match, long generation, out float halfWidth, out float halfLength)
+    {
+        lock (_nativeMomentumGate)
+        {
+            if (_pitchDimensions.TryGetValue(match, out var cached))
+            {
+                halfWidth = cached.Width;
+                halfLength = cached.Length;
+                if (cached.Generation == generation) return true;
+                if (cached.Generation > generation) return false;
+                _pitchDimensions.Remove(match);
+            }
+            // Failed/early reads are not cached: retry until the venue is ready.
+            if (!TryReadPitchDimensions(match, out halfWidth, out halfLength)) return false;
+            _pitchDimensions[match] = (generation, halfWidth, halfLength);
+            return true;
+        }
+    }
+
+    private static bool TryReadPitchDimensions(nint match, out float halfWidth, out float halfLength)
+    {
+        halfWidth = halfLength = 0;
+        if (match == 0 || !VirtualMemory.IsReadable(match + Offsets.GameMatch.Stadium, IntPtr.Size)) return false;
+        var stadium = Marshal.ReadIntPtr(match + Offsets.GameMatch.Stadium);
+        if (stadium == IntPtr.Zero ||
+            !VirtualMemory.IsReadable(stadium + Offsets.Stadium.HalfPitchWidth, 2 * sizeof(float))) return false;
+        var width = ReadFloatDirect(stadium + Offsets.Stadium.HalfPitchWidth);
+        var length = ReadFloatDirect(stadium + Offsets.Stadium.HalfPitchLength);
+        if (!HasValidPitchDimensions(width, length)) return false;
+        halfWidth = width;
+        halfLength = length;
+        return true;
+    }
+
     private void CaptureNativeMomentumEvents(nint match, RawRealtimeTickFrame frame, in NativeMomentumSource snapshot)
     {
         if (snapshot.Address == 0) return;
         var source = snapshot.Address;
         var begin = snapshot.Begin;
-        frame.HalfPitchWidth = snapshot.HalfWidth;
-        frame.HalfPitchLength = snapshot.HalfLength;
         var eventCount = snapshot.Count;
         if (eventCount == 0) return;
 
@@ -3372,8 +3404,12 @@ internal sealed partial class GameMatchTickHook : IDisposable
     {
         ReleaseTacticalSampler(match, maximumGeneration);
         lock (_nativeMomentumGate)
+        {
             if (_nativeMomentumStates.TryGetValue(match, out var state) && state.Generation <= maximumGeneration)
                 _nativeMomentumStates.Remove(match);
+            if (_pitchDimensions.TryGetValue(match, out var pitch) && pitch.Generation <= maximumGeneration)
+                _pitchDimensions.Remove(match);
+        }
         lock (_ratingCaptureGate)
         {
             if (!_ratingGenerations.TryGetValue(match, out var generation) || generation <= maximumGeneration)

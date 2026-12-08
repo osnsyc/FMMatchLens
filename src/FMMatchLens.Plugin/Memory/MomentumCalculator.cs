@@ -18,6 +18,9 @@ internal sealed class MomentumCalculator : IDisposable
     private const int NoEndExpansionMask = 0x120100;
     private const int RollingStep = 120;
     private const int RollingWindow = 1_200;
+    // Fixed native momentum reference scale; independent of actual venue size.
+    private const float ReferenceHalfWidth = 34.3125f;
+    private const float ReferenceHalfLength = 50.3250f;
     private const int MaxOutput = 512;
 
     // Confirmed FM26 Momentum weights, embedded so calculation does not depend on
@@ -168,7 +171,6 @@ internal sealed class MomentumCalculator : IDisposable
                 reset,
                 start,
                 ReadEvents(source, start, count),
-                new Source(source.HalfWidth, source.HalfLength),
                 officialDue ? _captureWindows.ToArray() : Array.Empty<Window>(),
                 pointCount,
                 officialDue,
@@ -226,7 +228,7 @@ internal sealed class MomentumCalculator : IDisposable
             Apply(events, job.Start, job.Events);
             if (job.Official && job.PointCount > 0)
             {
-                Calculate(events, job.Source, job.Windows, job.PointCount, values);
+                Calculate(events, job.Windows, job.PointCount, values);
                 lock (_outputGate)
                 {
                     for (var i = 0; i < job.PointCount; i++)
@@ -243,7 +245,7 @@ internal sealed class MomentumCalculator : IDisposable
                 lock (_outputGate)
                 {
                     for (var tick = job.FirstRolling; tick <= job.LastRolling; tick += RollingStep)
-                        AddOutput(_rollingOutput, CalculateWindow(events, job.Source,
+                        AddOutput(_rollingOutput, CalculateWindow(events,
                             Math.Max(0, tick - RollingWindow + 1), tick));
                 }
             }
@@ -336,13 +338,13 @@ internal sealed class MomentumCalculator : IDisposable
         return count;
     }
 
-    private void Calculate(List<Event> events, Source source, Window[] windows, int count, MomentumTickData[] output)
+    private void Calculate(List<Event> events, Window[] windows, int count, MomentumTickData[] output)
     {
         Span<int> home = stackalloc int[RawRealtimeTickFrame.MaxMomentumPoints];
         Span<int> away = stackalloc int[RawRealtimeTickFrame.MaxMomentumPoints];
         foreach (var item in events)
         {
-            var weight = EventWeight(item, source);
+            var weight = EventWeight(item);
             if (weight == 0) continue;
             for (var bucket = 0; bucket < count; bucket++)
             {
@@ -353,7 +355,7 @@ internal sealed class MomentumCalculator : IDisposable
         for (var i = 0; i < count; i++) output[i] = Point(windows[i].Time, home[i], away[i]);
     }
 
-    private MomentumTickData CalculateWindow(List<Event> events, Source source, int start, int end)
+    private MomentumTickData CalculateWindow(List<Event> events, int start, int end)
     {
         var home = 0;
         var away = 0;
@@ -361,18 +363,18 @@ internal sealed class MomentumCalculator : IDisposable
         {
             if (item.Tick < start) continue;
             if (item.Tick > end) break;
-            var weight = EventWeight(item, source);
+            var weight = EventWeight(item);
             if (item.Team == 0) home += weight; else away += weight;
         }
         return Point(end, home, away);
     }
 
-    private int EventWeight(Event item, Source source)
+    private int EventWeight(Event item)
     {
         if (!float.IsFinite(item.X) || !float.IsFinite(item.Y)) return 0;
         var reverse = (item.Flags & Offsets.MomentumEvent.ReverseDirectionMask) != 0;
-        var vertical = Vertical(item.Y, source.HalfLength, reverse);
-        var horizontal = Horizontal(item.X, source.HalfWidth, reverse);
+        var vertical = Vertical(item.Y, ReferenceHalfLength, reverse);
+        var horizontal = Horizontal(item.X, ReferenceHalfWidth, reverse);
         foreach (var weight in Weights)
             if (weight.EventType == item.EventType && weight.Vertical == vertical && weight.Horizontal == horizontal)
                 return weight.Value;
@@ -428,11 +430,10 @@ internal sealed class MomentumCalculator : IDisposable
     private static ulong Mix(ulong hash, uint value) => (hash ^ value) * 1099511628211UL;
     private static float ReadFloat(nint address) => BitConverter.Int32BitsToSingle(Marshal.ReadInt32(address));
 
-    private readonly record struct Source(float HalfWidth, float HalfLength);
     private readonly record struct Event(ushort Tick, byte EventType, byte Team, ushort Flags, float X, float Y);
     private readonly record struct Window(int Time, int Start, int End);
     private readonly record struct Weight(byte EventType, byte Vertical, byte Horizontal, int Value);
     private readonly record struct Work(
-        bool Reset, int Start, Event[] Events, Source Source, Window[] Windows, int PointCount,
+        bool Reset, int Start, Event[] Events, Window[] Windows, int PointCount,
         bool Official, int FirstRolling, int LastRolling);
 }

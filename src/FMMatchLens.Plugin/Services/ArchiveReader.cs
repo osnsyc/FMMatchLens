@@ -145,8 +145,11 @@ internal static class ArchiveReader
                     failedBlockIndex = blockIndex;
                     break;
                 }
-                foreach (var frame in decoded)
+                foreach (var decodedFrame in decoded)
                 {
+                    var frame = header.StructureMinor >= 14
+                        ? decodedFrame with { HalfPitchWidth = metadata?.HalfPitchWidth ?? 0, HalfPitchLength = metadata?.HalfPitchLength ?? 0 }
+                        : decodedFrame;
                     if (frame.Tick < fromTick || (toTick.HasValue && frame.Tick > toTick.Value)) continue;
                     if (accepted++ % stride == 0 && frames.Count < limit) frames.Add(frame);
                 }

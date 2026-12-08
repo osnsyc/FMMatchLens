@@ -67,6 +67,9 @@ export class PitchControlRenderer {
     context.putImageData(image, 0, 0)
     if (!this.texture) {
       this.texture = Texture.from(canvas)
+      // Grid resolution changes with venue dimensions. Sprites must invalidate
+      // their cached bounds when the canvas texture grows or shrinks.
+      this.texture.dynamic = true
       this.heatmap.texture = this.texture
     }
     this.texture.source.update()

@@ -686,6 +686,13 @@ export function useRealtimeMatch(
         const changed =
           JSON.stringify(next) !== JSON.stringify(metadata.current)
         if (changed) metadata.current = next
+        if (latestFrame && next?.matchId === latestFrame.matchId) {
+          const hydrated = hydratePitchDimensions(latestFrame, next)
+          if (hydrated !== latestFrame) {
+            latestFrame = hydrated
+            motionSource?.publish(latestFrame, false)
+          }
+        }
         metadataSynced = Boolean(
           next?.matchId && next.matchId === latestFrame?.matchId
         )
@@ -800,10 +807,12 @@ export function useRealtimeMatch(
           )
             return
           if (slice.matchId) resetFor(slice.matchId)
+          if (!toPitchDimensions(metadata.current) &&
+              slice.frames.some((frame) => !toPitchDimensions(frame))) return
           applyTimelineStatus(slice)
           const hydratedFrames = slice.frames.map((frame) =>
             hydrateRealtimeRatingFrame(
-              historyTactics.hydrate(frame),
+              hydratePitchDimensions(historyTactics.hydrate(frame), metadata.current),
               historyRatingInputs
             )
           )
@@ -885,7 +894,7 @@ export function useRealtimeMatch(
         if (rawFrame?.matchId) {
           resetFor(rawFrame.matchId)
           const frame = hydrateRealtimeRatingFrame(
-            liveTactics.hydrate(rawFrame),
+            hydratePitchDimensions(liveTactics.hydrate(rawFrame), metadata.current),
             liveRatingInputs
           )
           latestFrame = frame
@@ -927,7 +936,7 @@ export function useRealtimeMatch(
               return
             resetFor(rawFrame.matchId)
             const frame = hydrateRealtimeRatingFrame(
-              liveTactics.hydrate(rawFrame),
+              hydratePitchDimensions(liveTactics.hydrate(rawFrame), metadata.current),
               liveRatingInputs
             )
             latestFrame = frame
@@ -999,6 +1008,7 @@ export function toMatchSnapshot(
     : frame.tick
   const minute = Math.floor(Math.max(0, clockTick) / 240)
   const second = Math.floor(Math.max(0, clockTick) / 4) % 60
+  const venueMetadata = metadata?.matchId === frame.matchId ? metadata : undefined
   const playerMetadataBySlot = new Map(
     metadata?.players.map((player) => [player.slot, player]) ?? []
   )
@@ -1016,7 +1026,8 @@ export function toMatchSnapshot(
     pomUid: metadata?.pomUid ?? 0,
     tactics: cachedTacticalSnapshot(frame.tactics),
     matchId: frame.matchId,
-    pitchDimensions: toPitchDimensions(metadata),
+    pitchDimensions: (previous?.matchId === frame.matchId ? previous.pitchDimensions : undefined) ??
+      toPitchDimensions(venueMetadata) ?? toPitchDimensions(frame),
     clock: {
       minute,
       second,
@@ -1207,6 +1218,18 @@ function sameRatingPlayerSource(left: RealtimePlayer, right: RealtimePlayer) {
   )
 }
 
+/** Internal projection for legacy coordinate consumers; wire dimensions live in metadata. */
+function hydratePitchDimensions(
+  frame: RealtimeFrame,
+  metadata?: RealtimeMatchMetadata | null,
+): RealtimeFrame {
+  if (metadata?.matchId !== frame.matchId ||
+      metadata.halfPitchWidth == null || metadata.halfPitchLength == null) return frame
+  if (frame.halfPitchWidth === metadata.halfPitchWidth &&
+      frame.halfPitchLength === metadata.halfPitchLength) return frame
+  return { ...frame, halfPitchWidth: metadata.halfPitchWidth, halfPitchLength: metadata.halfPitchLength }
+}
+
 function hydrateRealtimeRatingFrame(
   frame: RealtimeFrame,
   priorBySlot: Map<number, ArchiveRatingInputs>,
@@ -1259,7 +1282,10 @@ function calculatePlayerRatingContribution(
   return undefined
 }
 
-export function toPitchDimensions(metadata?: RealtimeMatchMetadata | null) {
+export function toPitchDimensions(metadata?: {
+  halfPitchWidth?: number
+  halfPitchLength?: number
+} | null) {
   const halfWidth = metadata?.halfPitchWidth
   const halfLength = metadata?.halfPitchLength
   return halfWidth != null &&
