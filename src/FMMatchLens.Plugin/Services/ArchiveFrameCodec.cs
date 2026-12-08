@@ -5,7 +5,7 @@ using System.Text.Json;
 
 namespace FMMatchLens.Plugin.Services;
 
-internal static class ArchiveFrameCodec
+internal static partial class ArchiveFrameCodec
 {
     private const byte RosterResetFlag = 1;
     private const byte PitchChangedFlag = 2;

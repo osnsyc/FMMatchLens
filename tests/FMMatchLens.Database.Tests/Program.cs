@@ -9,6 +9,23 @@ using FMMatchLens.Plugin.Memory;
 
 ArchiveDiagnostics.Configure(_ => { }, Console.WriteLine, _ => { });
 
+if (args.Length == 2 && args[0] == "--verify-event-decoder")
+{
+    EventDecoderChecks.VerifyArchive(Path.GetFullPath(args[1]));
+    return;
+}
+if (args.Length == 2 && args[0] == "--event-write-profile")
+{
+    EventWriteProfile.Run(Path.GetFullPath(args[1]));
+    return;
+}
+
+if (args.Length == 2 && args[0] == "--write-profile")
+{
+    ArchiveWriteProfile.Run(Path.GetFullPath(args[1]));
+    return;
+}
+
 if (args.Length == 2 && args[0] == "--distribution")
 {
     await DistributionChecks.Run(args[1]);
@@ -21,6 +38,7 @@ if (args.Length == 2 && args[0] == "--profile")
     return;
 }
 PreviewProjectionChecks.Run();
+EventDecoderChecks.Run();
 DuplicateArchiveChecks.Run();
 MatchCaptureRuleChecks.Run();
 
@@ -30,6 +48,7 @@ Directory.CreateDirectory(root);
 try
 {
     await DatabaseMigrationChecks.Run(Path.Combine(testRoot, "migration-checks"));
+    await MomentumIndexChecks.Run(Path.Combine(testRoot, "momentum-checks"));
     await IncrementalIndexChecks.Run(Path.Combine(testRoot, "incremental-checks"));
     await IncompleteArchiveChecks.Run(Path.Combine(testRoot, "incomplete-checks"));
     void Check(bool value, string message) { if (!value) throw new Exception(message); }

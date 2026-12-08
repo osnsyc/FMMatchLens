@@ -2,7 +2,7 @@ namespace FMMatchLens.Plugin.Persistence.Indexing;
 
 internal static class ArchiveIndexVersions
 {
-    // Summary, compact preview and entity references currently share one extraction
-    // version. Independent versions can be added with future statistics/event indexes.
+    // Summary/preview/entities and momentum events have independent extraction versions.
     internal const int Summary = 3;
+    internal const int MomentumEvents = 1;
 }

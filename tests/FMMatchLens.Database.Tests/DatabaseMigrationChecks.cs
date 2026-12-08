@@ -25,14 +25,58 @@ internal static class DatabaseMigrationChecks
         new DatabaseInitializer(fresh).Initialize();
         using (var db = fresh.Open())
         {
-            Check(Convert.ToInt32(Scalar(db, "PRAGMA user_version")) == 3, "Fresh database schema version");
+            Check(Convert.ToInt32(Scalar(db, "PRAGMA user_version")) == 4, "Fresh database schema version");
             Check(Convert.ToInt32(Scalar(db, "PRAGMA application_id")) == DatabaseMigrator.ApplicationId, "Database identity");
-            Check(Convert.ToInt32(Scalar(db, "SELECT COUNT(*) FROM database_migrations")) == 3, "Migrations recorded");
+            Check(Convert.ToInt32(Scalar(db, "SELECT COUNT(*) FROM database_migrations")) == 4, "Migrations recorded");
             Check(Convert.ToInt32(Scalar(db, "SELECT [notnull] FROM pragma_table_info('archives') WHERE name='modified_ticks'")) == 1,
                 "Initial schema includes required archive fingerprints");
         }
         new DatabaseInitializer(fresh).Initialize();
         Check(Directory.GetFiles(fresh.Options.DataRoot, "*.bak").Length == 0, "Fresh/current databases need no backup");
+
+        foreach (var oldVersion in new[] { 1, 2, 3 })
+        {
+            var existing = Connections($"momentum-upgrade-v{oldVersion}");
+            var history = new DatabaseMigration[]
+                { new V001_InitialDatabase(), new V002_FixtureNames(), new V003_ArchiveDuplicates() };
+            new DatabaseInitializer(existing, new DatabaseMigrator(history.Take(oldVersion).ToArray())).Initialize();
+            using (var db = existing.Open())
+            {
+                Execute(db, "INSERT INTO archives(relative_path,file_size,modified_ticks,indexer_version,started_at,season,total_goals,home_goals,away_goals,ended,frame_count,first_tick,last_tick,is_mine,search_text,favorite,last_viewed_at) VALUES('kept.fmlens',0,0,1,0,'unknown',0,0,0,0,0,-1,-1,0,'kept fixture',1,123)");
+                Execute(db, "INSERT INTO players VALUES(42,'Kept player'); INSERT INTO archive_players VALUES(1,42,1,9);");
+            }
+            // Use the same default initializer invoked when opening an existing archive directory.
+            new DatabaseInitializer(existing).Initialize();
+            using (var db = existing.Open())
+            {
+                Check(Convert.ToInt32(Scalar(db, "PRAGMA user_version")) == 4, $"V{oldVersion} upgrades to momentum schema");
+                Check(Convert.ToInt32(Scalar(db, "SELECT COUNT(*) FROM database_migrations")) == 4, "Complete migration history");
+                Check(Convert.ToInt32(Scalar(db, "SELECT COUNT(*) FROM archives WHERE archive_id=1 AND favorite=1 AND last_viewed_at=123")) == 1, "Momentum upgrade preserves archives and preferences");
+                Check(Convert.ToInt32(Scalar(db, "SELECT COUNT(*) FROM archive_players WHERE archive_id=1 AND player_uid=42")) == 1, "Momentum upgrade preserves participants");
+                Check(Convert.ToInt32(Scalar(db, "SELECT COUNT(*) FROM archive_search WHERE archive_search MATCH 'fixture'")) == 1, "Momentum upgrade preserves search");
+                Check(Convert.ToInt32(Scalar(db, "SELECT COUNT(*) FROM archive_event_indexes")) == 0, "Existing archives remain unindexed until event extraction");
+                Check(Convert.ToInt32(Scalar(db, "SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND tbl_name='momentum_events' AND name LIKE 'ix_momentum_%'")) == 4, "Event search indexes created");
+                const string insertEvent = "INSERT INTO momentum_events(archive_id,sequence_index,event_index,event_type,flags,team_side,player_slot,player_uid,tick,lateral,longitudinal) VALUES($archive,$seq,0,7,257,$team,10,$uid,4,0.5,0)";
+                Execute(db, insertEvent, ("$archive", 1), ("$seq", 0), ("$team", 0), ("$uid", 999));
+                Check(Convert.ToInt32(Scalar(db, "SELECT COUNT(*) FROM momentum_events WHERE player_uid=999 AND trajectory_json='[]' AND receiver_uid IS NULL AND completion_tick IS NULL")) == 1, "Events accept UIDs missing from player metadata and optional fields");
+                Fails(() => Execute(db, insertEvent, ("$archive", 1), ("$seq", 0), ("$team", 0), ("$uid", 999)), "Duplicate event identity rejected");
+                Fails(() => Execute(db, insertEvent, ("$archive", 1), ("$seq", -1), ("$team", 0), ("$uid", 999)), "Negative sequence rejected");
+                Fails(() => Execute(db, insertEvent, ("$archive", 1), ("$seq", 1), ("$team", 2), ("$uid", 999)), "Invalid team rejected");
+                Fails(() => Execute(db, insertEvent, ("$archive", 1), ("$seq", 1), ("$team", 0), ("$uid", 0)), "Invalid UID rejected");
+                Fails(() => Execute(db, insertEvent, ("$archive", 999), ("$seq", 1), ("$team", 0), ("$uid", 999)), "Missing archive rejected");
+                Execute(db, "INSERT INTO archive_event_indexes VALUES(1,1,0,0,1,123)");
+            }
+            new DatabaseInitializer(existing).Initialize();
+            Check(Directory.GetFiles(existing.Options.DataRoot, "*.bak").Length == 1, "Momentum upgrade backs up once and repeated startup is idempotent");
+            using (var db = existing.Open())
+            {
+                Check(Convert.ToInt32(Scalar(db, "SELECT COUNT(*) FROM momentum_events")) == 1, "Repeated startup retains events");
+                Check(Convert.ToInt32(Scalar(db, "SELECT COUNT(*) FROM archive_event_indexes")) == 1, "Repeated startup retains index state");
+                Execute(db, "DELETE FROM archives WHERE archive_id=1");
+                Check(Convert.ToInt32(Scalar(db, "SELECT COUNT(*) FROM momentum_events")) == 0, "Archive deletion cascades events");
+                Check(Convert.ToInt32(Scalar(db, "SELECT COUNT(*) FROM archive_event_indexes")) == 0, "Archive deletion cascades event index state");
+            }
+        }
 
         var upgrade = Connections("upgrade");
         new DatabaseInitializer(upgrade, new DatabaseMigrator(new DatabaseMigration[] { new V001_InitialDatabase() })).Initialize();
@@ -97,7 +141,7 @@ internal static class DatabaseMigrationChecks
         await Task.WhenAll(Task.Run(() => new DatabaseInitializer(concurrent).Initialize()),
             Task.Run(() => new DatabaseInitializer(concurrent).Initialize()));
         using (var db = concurrent.Open())
-            Check(Convert.ToInt32(Scalar(db, "SELECT COUNT(*) FROM database_migrations")) == 3, "Concurrent initialization applies migrations once");
+            Check(Convert.ToInt32(Scalar(db, "SELECT COUNT(*) FROM database_migrations")) == 4, "Concurrent initialization applies migrations once");
         Check(new TestMigration(2, "LineEndings", "SELECT 1;\r\n").Checksum ==
             new TestMigration(2, "LineEndings", "SELECT 1;\n").Checksum, "Checksums are platform independent");
         Console.WriteLine("Database migration checks passed.");

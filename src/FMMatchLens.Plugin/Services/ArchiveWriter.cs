@@ -45,6 +45,8 @@ internal sealed class ArchiveWriter : IDisposable
     private const ulong DeflateFlag = 1UL << 5;
     private readonly object _gate = new();
     private readonly string _path;
+    private MomentumEventAccumulator? _eventAccumulator;
+    internal IReadOnlyList<LogicalMomentumEvent>? CompletedEvents { get; private set; }
     private readonly string _matchId;
     private readonly ArchiveWriteOptions _options;
     private readonly BlockingCollection<WorkItem> _queue;
@@ -67,9 +69,11 @@ internal sealed class ArchiveWriter : IDisposable
     private bool _disposed;
     private volatile Exception? _failure;
 
-    public ArchiveWriter(string path, string matchId, long startedUnixMilliseconds, ArchiveWriteOptions options)
+    public ArchiveWriter(string path, string matchId, long startedUnixMilliseconds, ArchiveWriteOptions options,
+        bool collectEvents = false)
     {
         _path = path;
+        if (collectEvents) _eventAccumulator = new();
         _matchId = matchId;
         _options = options with
         {
@@ -308,6 +312,19 @@ internal sealed class ArchiveWriter : IDisposable
                         if (_diagnosticsEnabled) Interlocked.Add(ref _writeTicks, Stopwatch.GetTimestamp() - metadataWriteStarted);
                         break;
                     case ChunkWorkItem chunk:
+                        if (_eventAccumulator is not null)
+                        {
+                            try
+                            {
+                                foreach (var frame in chunk.Frames)
+                                    foreach (var e in frame.MomentumEvents) _eventAccumulator.Observe(frame.Tick, e);
+                            }
+                            catch (InvalidDataException ex)
+                            {
+                                _eventAccumulator = null;
+                                ArchiveDiagnostics.Warning($"Event snapshot unavailable; archive indexing will recover: {ex.Message}");
+                            }
+                        }
                         if (!ratingModelMetadataWritten)
                         {
                             var model = chunk.Frames.Select(frame => frame.RatingResearch).FirstOrDefault(value => value is not null);
@@ -360,6 +377,8 @@ internal sealed class ArchiveWriter : IDisposable
                         }
                         writer.Flush();
                         stream.Flush(flushToDisk: true);
+                        CompletedEvents = _eventAccumulator?.Snapshot();
+                        _eventAccumulator = null;
                         if (_diagnosticsEnabled) Interlocked.Add(ref _writeTicks, Stopwatch.GetTimestamp() - completeWriteStarted);
                         if (_diagnosticsEnabled)
                             ArchiveDiagnostics.Debug($"Archive completed: {totalFrames} frames, {index.Count} chunks, performance={System.Text.Json.JsonSerializer.Serialize(GetPerformance())}.");

@@ -27,7 +27,7 @@ internal sealed class ArchiveDatabase : IDisposable
     }
     public object Status => _indexing.Status;
     public long RequestScan() => _indexing.RequestScan();
-    public void Notify(string path) => _indexing.Notify(path);
+    public void Notify(string path, ArchiveEventSnapshot? events = null) => _indexing.Notify(path, events);
     internal FMMatchLens.Plugin.Services.MatchArchiveSummary? Get(string id) => _queries.Get(id);
     public string? FindPath(string id) => _queries.FindPath(id);
     public JsonElement? Preview(string id) => _queries.Preview(id);

@@ -1,10 +1,14 @@
 using System.Threading.Channels;
 using System.Diagnostics;
 using FMMatchLens.Plugin.Diagnostics;
+using FMMatchLens.Plugin.Domain;
 using Microsoft.Data.Sqlite;
 using static FMMatchLens.Plugin.Persistence.SqliteCommands;
 
 namespace FMMatchLens.Plugin.Persistence.Indexing;
+
+internal sealed record ArchiveEventSnapshot(long FileSize, long ModifiedTicks,
+    IReadOnlyList<LogicalMomentumEvent> Events);
 
 internal sealed class ArchiveIndexCoordinator : IDisposable
 {
@@ -15,7 +19,8 @@ internal sealed class ArchiveIndexCoordinator : IDisposable
     private readonly CancellationTokenSource _stop = new();
     private readonly Task _worker;
     private readonly Timer _timer;
-    private sealed record IndexWork(string? Path, long ScanId = 0);
+    private int _queuedSnapshots;
+    private sealed record IndexWork(string? Path, long ScanId = 0, ArchiveEventSnapshot? Events = null);
     private readonly object _scanGate = new();
     private long _requestedScanId, _queuedScanId, _completedScanId, _failedScanId;
     private string? _scanError;
@@ -59,10 +64,18 @@ internal sealed class ArchiveIndexCoordinator : IDisposable
             return id;
         }
     }
-    public void Notify(string path)
+    public void Notify(string path, ArchiveEventSnapshot? events = null)
     {
+        // A historical backfill may delay completion notifications. Bound retained
+        // snapshots; paths are still queued and can recover events from the archive.
+        if (events is not null && Interlocked.Increment(ref _queuedSnapshots) > 8)
+        {
+            Interlocked.Decrement(ref _queuedSnapshots);
+            events = null;
+        }
         // If saturated, the periodic reconciliation recovers every missed notification.
-        if (!_queue.Writer.TryWrite(new IndexWork(path))) { /* Periodic reconciliation recovers dropped notifications. */ }
+        if (!_queue.Writer.TryWrite(new IndexWork(path, Events: events)) && events is not null)
+            Interlocked.Decrement(ref _queuedSnapshots);
     }
 
     private async Task RunAsync()
@@ -71,6 +84,7 @@ internal sealed class ArchiveIndexCoordinator : IDisposable
         {
             await foreach (var work in _queue.Reader.ReadAllAsync(_stop.Token))
             {
+                if (work.Events is not null) Interlocked.Decrement(ref _queuedSnapshots);
                 if (work.Path is null) { lock (_scanGate) _queuedScanId = 0; }
                 try
                 {
@@ -90,7 +104,7 @@ internal sealed class ArchiveIndexCoordinator : IDisposable
                         _ready = true;
                         lock (_scanGate) { _completedScanId = work.ScanId; _indexing = _queuedScanId != 0; }
                     }
-                    else _writer.Index(db, work.Path);
+                    else _writer.Index(db, work.Path, work.Events);
                     _lastError = null;
                 }
                 catch (OperationCanceledException) when (_stop.IsCancellationRequested) { throw; }

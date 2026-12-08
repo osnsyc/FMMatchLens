@@ -12,7 +12,7 @@ internal sealed record ArchiveScanResult(
     IReadOnlyList<RealtimeMatchMetadata> MetadataTimeline,
     IReadOnlyList<RealtimeTickFrame> Frames);
 
-internal static class ArchiveReader
+internal static partial class ArchiveReader
 {
     private const int MaxHeaderBytes = 64 * 1024;
     private const int MaxMetadataBytes = 4 * 1024 * 1024;
@@ -25,7 +25,10 @@ internal static class ArchiveReader
         int stride,
         int limit,
         bool materialize,
-        out ArchiveScanResult result)
+        out ArchiveScanResult result,
+        Action<RealtimeTickFrame>? visitFrame = null,
+        bool strict = false,
+        MomentumEventAccumulator? events = null)
     {
         result = default!;
         if (!File.Exists(path)) return false;
@@ -117,11 +120,13 @@ internal static class ArchiveReader
                 }
                 catch (EndOfStreamException)
                 {
+                    if (strict) throw;
                     stream.Position = Math.Min(recordStart, stream.Length);
                     break;
                 }
                 catch (ArchiveFormatException ex)
                 {
+                    if (strict) throw;
                     ArchiveDiagnostics.Warning($"Stopped archive scan at byte {recordStart} ({ex.Code}): {ex.Message}");
                     break;
                 }
@@ -137,10 +142,13 @@ internal static class ArchiveReader
                 IReadOnlyList<RealtimeTickFrame> decoded;
                 try
                 {
-                    decoded = DecodeBlock(stream, block, header, ratingModelMetadata);
+                    decoded = DecodeBlock(stream, block, header, ratingModelMetadata, events,
+                        onlyEvents: events is not null && blockIndex != blocks.Count - 1);
+                    if (events is not null && decoded.Count > 0) decoded = new[] { decoded[^1] };
                 }
                 catch (Exception ex) when (ex is InvalidDataException or EndOfStreamException or IOException)
                 {
+                    if (strict) throw;
                     ArchiveDiagnostics.Warning($"Stopped archive decode at tick {block.StartTick}: {ex.Message}");
                     failedBlockIndex = blockIndex;
                     break;
@@ -151,7 +159,11 @@ internal static class ArchiveReader
                         ? decodedFrame with { HalfPitchWidth = metadata?.HalfPitchWidth ?? 0, HalfPitchLength = metadata?.HalfPitchLength ?? 0 }
                         : decodedFrame;
                     if (frame.Tick < fromTick || (toTick.HasValue && frame.Tick > toTick.Value)) continue;
-                    if (accepted++ % stride == 0 && frames.Count < limit) frames.Add(frame);
+                    if (accepted++ % stride == 0 && frames.Count < limit)
+                    {
+                        if (visitFrame is null) frames.Add(frame);
+                        else visitFrame(frame);
+                    }
                 }
                 if (frames.Count >= limit) break;
             }
@@ -287,7 +299,10 @@ internal static class ArchiveReader
         Stream stream,
         BlockReference block,
         ArchiveHeader header,
-        RatingModelMetadata? ratingModelMetadata)
+        RatingModelMetadata? ratingModelMetadata,
+        MomentumEventAccumulator? events = null,
+        bool onlyEvents = false,
+        Action<float, float>? visitPitch = null)
     {
         stream.Position = block.PayloadOffset;
         var compressed = new byte[block.CompressedLength];
@@ -301,17 +316,10 @@ internal static class ArchiveReader
         {
             using var input = new MemoryStream(compressed, writable: false);
             using var deflate = new ZLibStream(input, CompressionMode.Decompress);
-            using var output = new MemoryStream(block.UncompressedLength);
-            var buffer = new byte[64 * 1024];
-            while (true)
-            {
-                var read = deflate.Read(buffer, 0, buffer.Length);
-                if (read == 0) break;
-                if (output.Length + read > block.UncompressedLength)
-                    throw new ArchiveFormatException("decompression_limit", "Archive block expands beyond its declared length.");
-                output.Write(buffer, 0, read);
-            }
-            raw = output.ToArray();
+            raw = new byte[block.UncompressedLength];
+            ReadExactly(deflate, raw);
+            if (deflate.ReadByte() != -1)
+                throw new ArchiveFormatException("decompression_limit", "Archive block expands beyond its declared length.");
         }
         else
         {
@@ -319,6 +327,15 @@ internal static class ArchiveReader
         }
         if (raw.Length != block.UncompressedLength) throw new ArchiveFormatException("decompressed_length_mismatch", "Archive block decompressed length does not match its header.");
         if (ArchiveBinary.Crc32(raw) != block.PayloadCrc) throw new ArchiveFormatException("payload_crc_mismatch", "Archive block payload CRC does not match.");
+        if (events is not null)
+        {
+            var range = ArchiveFrameCodec.DecodeEvents(raw, block.FrameCount, header.StructureMinor, events, preview: !onlyEvents);
+            if (range.First != block.StartTick || range.Last != block.EndTick)
+                throw new ArchiveFormatException("block_range_mismatch", "Event chunk range mismatch.");
+            visitPitch?.Invoke(range.HalfWidth, range.HalfLength);
+            return range.Preview is null ? Array.Empty<RealtimeTickFrame>()
+                : new[] { range.Preview with { MatchId = header.MatchId } };
+        }
         var frames = ArchiveFrameCodec.Decode(
             raw, header.MatchId, block.FrameCount, header.StructureMinor,
             ratingModelMetadata);

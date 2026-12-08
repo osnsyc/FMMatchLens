@@ -71,6 +71,18 @@ internal static class DatabaseProfile
                     status
                 }, DatabaseJson.Options));
             }
+            using (var db = new SqliteConnectionFactory(new DatabaseOptions(root)).Open())
+                Execute(db, "DELETE FROM momentum_events; DELETE FROM archive_event_indexes");
+            using (var upgraded = new ArchiveDatabase(root))
+            {
+                var deadline = DateTime.UtcNow.AddMinutes(5);
+                while (JsonSerializer.SerializeToElement(upgraded.Status, DatabaseJson.Options).GetProperty("indexing").GetBoolean())
+                {
+                    if (DateTime.UtcNow > deadline) throw new TimeoutException("Event upgrade profile timed out.");
+                    await Task.Delay(100);
+                }
+                Console.WriteLine("Event-only upgrade: " + JsonSerializer.Serialize(upgraded.Status, DatabaseJson.Options));
+            }
             using (var warm = new ArchiveDatabase(root))
             {
                 var deadline = DateTime.UtcNow.AddMinutes(5);

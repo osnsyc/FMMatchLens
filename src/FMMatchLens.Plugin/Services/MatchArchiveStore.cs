@@ -1,5 +1,6 @@
 using FMMatchLens.Plugin.Persistence;
 using FMMatchLens.Plugin.Persistence.Queries;
+using FMMatchLens.Plugin.Persistence.Indexing;
 using FMMatchLens.Plugin.Diagnostics;
 using FMMatchLens.Plugin.Domain;
 using System.Diagnostics;
@@ -78,7 +79,8 @@ internal sealed partial class MatchArchiveStore : IDisposable
             {
                 var path = GetAvailablePath(GetPath(matchId));
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                _archiveWriter = new ArchiveWriter(path, matchId, startedUnixMilliseconds, _options);
+                _archiveWriter = new ArchiveWriter(path, matchId, startedUnixMilliseconds, _options,
+                    collectEvents: _databaseHost is not null);
                 _currentMatchId = matchId;
                 _currentPath = path;
                 _currentHomeName = null;
@@ -149,9 +151,11 @@ internal sealed partial class MatchArchiveStore : IDisposable
             var competitionName = _currentCompetitionName;
             var firstTick = _firstTick; var lastTick = _lastTick; var missingTicks = _missingTicks;
             var finalized = false;
+            IReadOnlyList<LogicalMomentumEvent>? events = null;
             try
             {
                 _archiveWriter.Complete(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+                events = _archiveWriter.CompletedEvents;
                 finalized = true;
             }
             catch (Exception ex)
@@ -172,7 +176,8 @@ internal sealed partial class MatchArchiveStore : IDisposable
                     firstTick, lastTick, missingTicks, competitionUid, competitionName, finalizeMs);
             }
             LastCompletedPath = path;
-            Database?.Notify(path);
+            var info = new FileInfo(path);
+            Database?.Notify(path, events is null ? null : new ArchiveEventSnapshot(info.Length, info.LastWriteTimeUtc.Ticks, events));
             // Detailed capture paths log once at their owner. The live store has
             // no such owner, so retain its single archive-path notification.
             if (_retainArchiveNotice) ArchiveDiagnostics.Info($"GAME_MATCH archive saved: path={path}.");
