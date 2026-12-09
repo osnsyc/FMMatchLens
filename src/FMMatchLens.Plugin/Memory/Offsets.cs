@@ -153,7 +153,7 @@ internal static class Offsets
         public const byte UnknownEvent33 = 33;
         public const byte DribbleCompleted = 34;
         public const byte ClearCutChance = 35;
-        public const byte HalfChanceCandidate = 36; // not implemented
+        public const byte HalfChance = 36;
         public const byte GoalkeeperSaveHeld = 37;
         public const byte GoalkeeperSaveParried = 38;
         public const byte GoalkeeperSaveTipped = 39;
@@ -308,6 +308,8 @@ internal static class Offsets
 
     public static class TeamBase
     {
+        // PlayerStats*, not MATCH_PLAYER*.
+        public const int PlayerStatsCount = 0x00; // u8
         // Packed uint32 ARGB, traced from the selected-match kit cache by
         // FUN_184963fe0 (steam-26340721); independently sampled in a live match.
         // These are TeamBase offsets, not Unity PlayerKitSetup Color offsets.
@@ -340,18 +342,38 @@ internal static class Offsets
         public const int ShirtBackType = 0x1A7;
         public const int GoalkeeperShirtBackType = 0x1A8;
         public const int Xg = 0x60;
+        public const int OpenPlayXa = 0x70; // float; paired with PlayerStats.OpenPlayXa
         public const int PossessionTime = 0x7C;
         public const int Unknown84 = 0x84;
         public const int Crosses = 0xD4;
         public const int CrossesCompleted = 0xD6;
         public const int Passes = 0xD8;
         public const int PassesCompleted = 0xDA;
+        public const int Clearances = 0xDC; // i16
         public const int TacklesAttempted = 0xDE;
         public const int TacklesWon = 0xE0;
         public const int Aerials = 0xE4;
         public const int AerialsWon = 0xE6;
+        public const int AerialsLost = 0xE8; // i16
+        public const int Interceptions = 0xEA; // i16
+        // Distance classes, paired with PlayerStats +0xC2..+0xC7.
+        public const int ShortPassesAttempted = 0x124; // i16
+        public const int ShortPassesCompleted = 0x126; // i16
+        public const int MediumPassesAttempted = 0x128; // i16
+        public const int MediumPassesCompleted = 0x12A; // i16
+        public const int LongPassesAttempted = 0x12C; // i16
+        public const int LongPassesCompleted = 0x12E; // i16
+        public const int SwitchesAttempted = 0x130; // i16; separate subset of passes
+        public const int SwitchesCompleted = 0x132; // i16
+        public const int PressesAttempted = 0x134; // i16
+        public const int PressesWon = 0x136; // i16
+        public const int FlaggedClearances = 0x13C; // i16; raw clearances with flag 0x1000
         public const int ProgressivePasses = 0x142;
+        public const int LongShots = 0x15B; // u8; distance > context threshold (18.3 m)
+        public const int BlocksAllTypes = 0x15F; // u8; broader than shot blocks
         public const int Goals = 0x160;
+        public const int PenaltyAttempts = 0x163; // u8
+        public const int Penalties = 0x164; // u8
         public const int Shots = 0x16F;
         public const int ShotsOnTarget = 0x170;
         public const int FirstHalfShots = 0x171;
@@ -360,13 +382,54 @@ internal static class Offsets
         public const int ExtraTimeSecondHalfShotsCandidate = 0x174;
         public const int BlockedShots = 0x175;
         public const int ClearCutChances = 0x176;
-        public const int FinalThirdPasses = 0x188;
+        public const int HalfChances = 0x177; // u8; raw23/result22, Momentum type 36
+        public const int HitWoodwork = 0x17A; // u8
+        public const int OwnGoals = 0x17C; // u8; goals scored into own net
+        public const int SavesHeld = 0x17E; // u8
+        public const int SavesParried = 0x17F; // u8
+        public const int SavesTipped = 0x180; // u8
+        public const int PenaltiesFaced = 0x181; // u8
+        public const int PenaltiesSavedByOpponent = 0x182; // u8; counted on the shooting team
+        // Native pass writer classifies the event's longitudinal
+        // origin into thirds. Attempts include both successful and failed passes.
+        public const int PassesDefensiveThird = 0x184; // i16
+        public const int PassesMiddleThird = 0x186; // i16
+        public const int FinalThirdPasses = 0x188; // i16
+        public const int PassesCompletedDefensiveThird = 0x18A; // i16
+        public const int PassesCompletedMiddleThird = 0x18C; // i16
+        public const int PassesCompletedAttackingThird = 0x18E; // i16
+        public const int DefensiveBlocks = 0x19C; // u8; shot blocks, paired with PlayerStats +0xA0
         public const int Corners = 0x19D;
+        public const int FreeKicks = 0x19E; // u8; both defensive and attacking free kicks
+        public const int ThrowIns = 0x19F; // u8
         public const int Fouls = 0x1A0;
         public const int Offsides = 0x1A1;
         public const int YellowCards = 0x1A2;
         public const int RedCards = 0x1A3;
-        public const int MatchSquadUnconfirmed = 0x250;
+        // Six longitudinal zones, ordered own goal -> opponent goal.
+        // Getter selects the zone; event writers add
+        // tackles attempted, interceptions, clearances (both variants), fouls
+        // and blocks of passes/crosses/shots.
+        public const int DefensiveActionsZone0 = 0x208; // i32
+        public const int DefensiveActionsZone1 = 0x20C; // i32
+        public const int DefensiveActionsZone2 = 0x210; // i32
+        public const int DefensiveActionsZone3 = 0x214; // i32
+        public const int DefensiveActionsZone4 = 0x218; // i32
+        public const int DefensiveActionsZone5 = 0x21C; // i32
+        // Same six-zone ordering as DefensiveActionsZone0..5; totals are sums.
+        public const int PossessionWonZone0 = 0x220; // i32
+        public const int PossessionWonZone1 = 0x224; // i32
+        public const int PossessionWonZone2 = 0x228; // i32
+        public const int PossessionWonZone3 = 0x22C; // i32
+        public const int PossessionWonZone4 = 0x230; // i32
+        public const int PossessionWonZone5 = 0x234; // i32
+        public const int PossessionLostZone0 = 0x238; // i32
+        public const int PossessionLostZone1 = 0x23C; // i32
+        public const int PossessionLostZone2 = 0x240; // i32
+        public const int PossessionLostZone3 = 0x244; // i32
+        public const int PossessionLostZone4 = 0x248; // i32
+        public const int PossessionLostZone5 = 0x24C; // i32
+        public const int PlayerStatsTable = 0x250; // pointer to PlayerStats* array
     }
 
     public static class MatchPlayer
@@ -722,13 +785,14 @@ internal static class Offsets
 
     public static class SeasonStatsSlot
     {
-        public const int Size = 0x18;
+        // Native scope-slot allocation in steam-26797085 is 0x20 bytes.
+        public const int Size = 0x20;
         public const int DetailedStats = 0x00; // ptr to SeasonDetailedStats
         public const int RatingSumTimes10 = 0x08; // u16
         public const int Minutes = 0x0A; // u16
         public const int Starts = 0x0C; // u8, 
         public const int SubstituteAppearances = 0x0D; // u8, 
-        public const int Appearances = 0x0E; // u8, 
+        public const int Appearances = 0x0E; // u8; appearances qualifying for a rating
         public const int Goals = 0x0F; // u8, 
         public const int Assists = 0x10; // u8, 
         public const int GoalsConceded = 0x11; // u8, goalkeeper
@@ -738,57 +802,81 @@ internal static class Offsets
         public const int RedCards = 0x15; // u8, 
         public const int YellowCards = 0x16; // u8, 
         public const int CleanSheets = 0x17; // u8, 
+        // +0x18 has a native stat-ID 0x51 accessor, but its meaning and match
+        // writer remain unconfirmed. Do not treat +0x18..+0x1F as new counters.
     }
 
     public static class SeasonDetailedStats
     {
-        // The 42 declared counters passed ClubTotal = League + Cup + Other in
-        // 41 sampled cases. This does not map the unnamed/nonadditive words.
-        public const int Size = 0x78;
+        // Post-match settlement: steam-26797085 FUN_1837cff60 -> FUN_1830bd4f0.
+        // Stat IDs 0x00..0x43 address 68 two-byte words. Some words are
+        // reused for goalkeeper/outfield statistics; aliases require that role.
+        public const int Size = 0x88;
         public const int TeamGoals = 0x00; // u16
         public const int TeamGoalsConceded = 0x02; // u16
         public const int Wins = 0x04; // u16
         public const int Losses = 0x06; // u16
         public const int PassesAttempted = 0x08; // u16
         public const int PassesCompleted = 0x0A; // u16
-        public const int TacklesAttempted = 0x0C; // u16
-        public const int TacklesWon = 0x0E; // u16
-        public const int HeadersAttempted = 0x10; // u16
-        public const int HeadersWon = 0x12; // u16
+        public const int TacklesAttempted = 0x0C; // u16; outfield
+        public const int PenaltiesFaced = 0x0C; // u16; goalkeeper, PlayerStats +0xA1
+        public const int TacklesWon = 0x0E; // u16; outfield
+        public const int PenaltiesSaved = 0x0E; // u16; goalkeeper, PlayerStats +0xA2
+        public const int AerialsAttempted = 0x10; // u16; outfield
+        public const int SavesHeld = 0x10; // u16; goalkeeper, PlayerStats +0x9D
+        public const int AerialsWon = 0x12; // u16; outfield
+        public const int SavesParried = 0x12; // u16; goalkeeper, PlayerStats +0x9E
         public const int Dribbles = 0x14; // u16
         public const int Fouls = 0x16; // u16
         public const int Fouled = 0x18; // u16
         public const int Shots = 0x1A; // u16
         public const int ShotsOnTarget = 0x1C; // u16
+        public const int ExpectedGoalsFacedTimes100 = 0x26; // u16; rounded PlayerStats.XgFaced * 100 per match
         public const int ErrorsLeadingToGoal = 0x28; // u16
         public const int DistanceKmTimes10 = 0x2E; // u16
         public const int Offsides = 0x30; // u16
-        // Previously labelled OpenPlayCrossesCompleted. Two match deltas disproved
-        // that interpretation; goalkeeper deltas dominate this value.
-        public const int Unknown0x34GoalkeeperMetricCandidate = 0x34; // u16
+        // +0x32/+0x34 hold cross subtypes for outfield players, goalkeeper
+        // saves/xGOT faced for keepers.
+        public const int SavesTipped = 0x32; // u16; goalkeeper, PlayerStats +0x9F
+        public const int ExpectedGoalsOnTargetFacedTimes100 = 0x34; // u16; goalkeeper, rounded PlayerStats +0x30 * 100
         public const int KeyPasses = 0x36; // u16
         public const int KeyTackles = 0x38; // u16
+        public const int KeyHeaders = 0x3A; // u16; PlayerStats +0xD2
         public const int Interceptions = 0x3C; // u16
         public const int ChancesCreated = 0x3E; // u16
-        public const int Blocks = 0x40; // u16
+        public const int Blocks = 0x40; // u16; outfield, PlayerStats.BlocksAllTypes +0xDE
+        public const int ShotsFaced = 0x40; // u16; goalkeeper, PlayerStats +0xE1
+        public const int DirectFreeKickGoals = 0x42; // u16; PlayerStats +0xE2
         public const int PossessionLost = 0x44; // u16
         public const int PossessionWon = 0x46; // u16
         public const int ExpectedGoalsTimes100 = 0x48; // u16
         public const int ExpectedAssistsTimes100 = 0x4A; // u16
         public const int Clearances = 0x4C; // u16
+        public const int SecondYellowCards = 0x4E; // u16; PlayerStats.YellowCards == 2 per match
+        public const int FreeKickShots = 0x50; // u16; PlayerStats +0xF8
         public const int GoalsOutsideBox = 0x52; // u16
         public const int OpenPlayCrossesAttempted = 0x5A; // u16
         public const int ShotsOutsideBox = 0x5C; // u16
-        public const int GoalsPreventedTimes100 = 0x5E; // u16
+        public const int GoalsPreventedTimes100 = 0x5E; // i16; rounded (PlayerStats.XgFaced - GoalsConceded) * 100 per match
         public const int Sprints = 0x60; // u16
         public const int ProgressivePasses = 0x64; // u16
         public const int PressesAttempted = 0x66; // u16
         public const int PressesWon = 0x68; // u16
         public const int OpenPlayKeyPasses = 0x6A; // u16
         public const int NonPenaltyExpectedGoalsTimes100 = 0x6C; // u16
+        public const int GoalsMinusExpectedGoalsTimes100 = 0x6E; // i16; rounded (PlayerStats.Goals - Xg) * 100 per match
         public const int CrossesAttempted = 0x70; // u16
         public const int CrossesCompleted = 0x72; // u16
-        public const int HeadersLost = 0x76; // u16
+        public const int DefensiveBlocks = 0x74; // u16; PlayerStats +0xA0, distinct from Blocks
+        public const int AerialsLost = 0x76; // u16
+        public const int ShortPassesAttempted = 0x78; // u16; PlayerStats +0xC2
+        public const int ShortPassesCompleted = 0x7A; // u16; PlayerStats +0xC3
+        public const int MediumPassesAttempted = 0x7C; // u16; PlayerStats +0xC4
+        public const int MediumPassesCompleted = 0x7E; // u16; PlayerStats +0xC5
+        public const int LongPassesAttempted = 0x80; // u16; PlayerStats +0xC6
+        public const int LongPassesCompleted = 0x82; // u16; PlayerStats +0xC7
+        public const int SwitchesAttempted = 0x84; // u16; PlayerStats +0xC8
+        public const int SwitchesCompleted = 0x86; // u16; PlayerStats +0xC9
     }
 
     public static class Tactics
@@ -892,12 +980,17 @@ internal static class Offsets
         // This is not a database identity; use MatchPlayer.Person -> Person.Uid.
         public const int NonUniqueMatchStatKey = 0x18;
         public const int Xg = 0x1C;
-        public const int XgRelatedUnconfirmed = 0x20;
+        public const int Npxg = 0x20;
         public const int Xa = 0x24;
         public const int OpenPlayXa = 0x28;
+        public const int XgFaced = 0x2C; // float; opposing shots' original xG
+        public const int XgOnTargetFaced = 0x30; // float
+        public const int SubbedOnTick = 0x54; // i32; GAME_MATCH.Tick at entry, -1 if unset
+        public const int LeftPitchTick = 0x58; // i32; departure/dismissal event tick, -1 if unset
         public const int StarterSubstituteFlag = 0x5C;
         public const int DistanceM = 0x68;
-        public const int EventTimestamp = 0x78;
+        public const int PositionMask = 0x74; // u32; UI Position
+        public const int PositionsPlayedMask = 0x78; // u32; used to group match stats by position
         public const int RatingTimes100 = 0x86;
         // public const int TeamSideUnconfirmed = 0x87;
         // 255 health, 13 slight injury, 10 knee injury, 8 5w-6w injury, 11 foot injury
@@ -915,8 +1008,11 @@ internal static class Offsets
         public const int Shots = 0x94;
         public const int ShotsOnTarget = 0x95;
         public const int BlockedShotsUnconfirmed = 0x96;
+        public const int LongShots = 0x97; // u8; distance > context threshold (18.3 m); distinct from +0xF7
         public const int ClearCutChances = 0x98;
+        public const int HalfChances = 0x99; // u8
         public const int HitWoodwork = 0x9A;
+        public const int TeamSelectionIndex = 0x9C; // u8; UI PlayerTeamSelectionIndex
         public const int SavesHeld = 0x9D;
         public const int SavesParried = 0x9E;
         public const int SavesTipped = 0x9F;
@@ -931,14 +1027,26 @@ internal static class Offsets
         public const int Offsides = 0xA9;
         public const int YellowCards = 0xAA;
         public const int RedCards = 0xAB;
-        public const int SubbedOffMinute = 0xAE;
-        public const int SubbedOnMinute = 0xB3;
+        public const int SubbedOffMinute = 0xAE; // u8; native period-adjusted substitution minute
+        public const int SubbedOnMinute = 0xB3; // u8; 0 for starters and unused substitutes
+        public const int InjuredOffMinute = 0xB4; // u8; forced injury exit
+        public const int YellowCardMinute = 0xB5; // u8; booking minute, distinct from dismissal
+        public const int SentOffMinute = 0xB6; // u8; dismissal, including second yellow
         public const int Crosses = 0xB9;
         public const int CrossesCompleted = 0xBA;
         public const int Passes = 0xBE;
         public const int PassesCompleted = 0xBF;
         public const int KeyPasses = 0xC0;
         public const int OpenPlayKeyPasses = 0xC1;
+        // UI short/medium/long distance classes; independent of +0xE8..+0xEE candidates.
+        public const int ShortPassesAttempted = 0xC2; // u8, dsit<15
+        public const int ShortPassesCompleted = 0xC3; // u8
+        public const int MediumPassesAttempted = 0xC4; // u8, 15<=dist<=29
+        public const int MediumPassesCompleted = 0xC5; // u8
+        public const int LongPassesAttempted = 0xC6; // u8, dist>29
+        public const int LongPassesCompleted = 0xC7; // u8
+        public const int SwitchesAttempted = 0xC8; // u8, independent of C2,C4,C6
+        public const int SwitchesCompleted = 0xC9; // u8
         // FM27 inserts eight bytes after +0xBD; retain candidate semantics
         // for fields whose football meaning was already unconfirmed.
         public const int TacklesAttempted = 0xCA;
@@ -946,9 +1054,10 @@ internal static class Offsets
         public const int KeyTackles = 0xCC;
         public const int Aerials = 0xCE;
         public const int AerialsWon = 0xCF;
-        public const int HeadersLost = 0xD0;
+        public const int AerialsLost = 0xD0;
+        public const int KeyHeaders = 0xD2; // u8
         public const int Interceptions = 0xD3;
-        public const int ErrorsLeadingToShotOrGoalCandidate = 0xD4;
+        public const int GoalMistakes = 0xD4;
         public const int TeamGoalsWhileOnPitch = 0xD5;
         public const int TeamConcededWhileOnPitch = 0xD6;
         public const int ThrowIns = 0xD7;
@@ -958,19 +1067,31 @@ internal static class Offsets
         public const int PossessionWon = 0xDB;
         public const int PossessionLost = 0xDC;
         public const int Clearances = 0xDD;
+        // Native blocked-pass/cross/shot paths update this aggregate; shots
+        // additionally increment DefensiveBlocks (+0xA0).
+        public const int BlocksAllTypes = 0xDE; // u8
         public const int ShotsFaced = 0xE1;
-        public const int CrossAttemptsTypeOne = 0xE3;
-        public const int CrossAttemptsTypeTwo = 0xE4;
-        public const int CrossCompletionsTypeOne = 0xE5;
-        public const int CrossCompletionsTypeTwo = 0xE6;
+        public const int DirectFreeKickGoals = 0xE2; // u8
+        // Open-play trajectory groups; corners and free-kick crosses are excluded.
+        // High crosses: E3/E5; low (including ground) crosses: E4/E6.
+        public const int HighCrossesAttempted = 0xE3;
+        public const int LowCrossesAttempted = 0xE4;
+        public const int HighCrossesCompleted = 0xE5;
+        public const int LowCrossesCompleted = 0xE6;
+        // Legacy names: these are 16-bit trajectory-flag groups, NOT the UI
+        // short/medium/long distance classes at +0xC2..+0xC7.
+        // flags&0x218 must be zero; 0x800 -> EA/EE, else 0x400 -> E8/EC.
         public const int ShortPassesAttemptedCandidate = 0xE8;
         public const int LongPassesAttemptedCandidate = 0xEA;
         public const int ShortPassesCompletedCandidate = 0xEC;
         public const int LongPassesCompletedCandidate = 0xEE;
         public const int PressesAttempted = 0xF0;
         public const int PressesWon = 0xF1;
+        public const int FlaggedClearances = 0xF4; // u8; separate from +0xDD
         public const int ProgressivePasses = 0xF5;
+        public const int GoalsOutsideBox = 0xF6; // u8
         public const int ShotsOutsideBox = 0xF7;
+        public const int FreeKickShots = 0xF8; // u8
         public const int Sprints = 0xF9;
 
         // Inclusive of the highest-address player stat above (a byte at +0xF9).

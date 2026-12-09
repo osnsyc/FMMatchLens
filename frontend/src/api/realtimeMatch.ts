@@ -54,6 +54,59 @@ import type {
 const liveFramePageSize = 2_400
 
 export type RealtimeTeam = {
+  openPlayXa?: number
+  clearances?: number
+  aerialsLost?: number
+  interceptions?: number
+  shortPassesAttempted?: number
+  shortPassesCompleted?: number
+  mediumPassesAttempted?: number
+  mediumPassesCompleted?: number
+  longPassesAttempted?: number
+  longPassesCompleted?: number
+  switchesAttempted?: number
+  switchesCompleted?: number
+  pressesAttempted?: number
+  pressesWon?: number
+  flaggedClearances?: number
+  passesDefensiveThird?: number
+  passesMiddleThird?: number
+  passesCompletedDefensiveThird?: number
+  passesCompletedMiddleThird?: number
+  passesCompletedAttackingThird?: number
+  longShots?: number
+  blocksAllTypes?: number
+  penaltyAttempts?: number
+  penalties?: number
+  halfChances?: number
+  hitWoodwork?: number
+  ownGoals?: number
+  savesHeld?: number
+  savesParried?: number
+  savesTipped?: number
+  penaltiesFaced?: number
+  penaltiesSavedByOpponent?: number
+  defensiveBlocks?: number
+  freeKicks?: number
+  throwIns?: number
+  defensiveActionsZone0?: number
+  defensiveActionsZone1?: number
+  defensiveActionsZone2?: number
+  defensiveActionsZone3?: number
+  defensiveActionsZone4?: number
+  defensiveActionsZone5?: number
+  possessionWonZone0?: number
+  possessionWonZone1?: number
+  possessionWonZone2?: number
+  possessionWonZone3?: number
+  possessionWonZone4?: number
+  possessionWonZone5?: number
+  possessionLostZone0?: number
+  possessionLostZone1?: number
+  possessionLostZone2?: number
+  possessionLostZone3?: number
+  possessionLostZone4?: number
+  possessionLostZone5?: number
   goals: number
   xg: number
   possessionTime: number
@@ -82,6 +135,30 @@ export type RealtimeTeam = {
 }
 
 export type RealtimePlayer = PlayerStats & {
+  npxg?: number
+  xgFaced?: number
+  xgOnTargetFaced?: number
+  subbedOnTick?: number
+  leftPitchTick?: number
+  longShots?: number
+  halfChances?: number
+  injuredOffMinute?: number
+  yellowCardMinute?: number
+  sentOffMinute?: number
+  shortPassesAttempted?: number
+  shortPassesCompleted?: number
+  mediumPassesAttempted?: number
+  mediumPassesCompleted?: number
+  longPassesAttempted?: number
+  longPassesCompleted?: number
+  switchesAttempted?: number
+  switchesCompleted?: number
+  keyHeaders?: number
+  blocksAllTypes?: number
+  directFreeKickGoals?: number
+  flaggedClearances?: number
+  goalsOutsideBox?: number
+  freeKickShots?: number
   slot: number
   playerId: number
   team: TeamSide

@@ -776,7 +776,7 @@ internal static class ArchiveMetadataCodec
         if (structureMinor >= 7)
         {
             WriteNullableInt(writer, profile.MatchSharpness);
-            WriteSeasonStats(writer, profile.SeasonStats);
+            WriteSeasonStats(writer, profile.SeasonStats, structureMinor);
         }
     }
 
@@ -805,41 +805,41 @@ internal static class ArchiveMetadataCodec
             profile = profile with
             {
                 MatchSharpness = ReadNullableInt(reader),
-                SeasonStats = ReadSeasonStats(reader)
+                SeasonStats = ReadSeasonStats(reader, structureMinor)
             };
         }
         return profile;
     }
 
-    private static void WriteSeasonStats(BinaryWriter writer, PlayerSeasonStats? stats)
+    private static void WriteSeasonStats(BinaryWriter writer, PlayerSeasonStats? stats, ushort structureMinor)
     {
         writer.Write(stats is not null);
         if (stats is null) return;
-        WriteSeasonStatsSlot(writer, stats.Friendly);
-        WriteSeasonStatsSlot(writer, stats.League);
-        WriteSeasonStatsSlot(writer, stats.Cup);
-        WriteSeasonStatsSlot(writer, stats.OtherCompetition);
-        WriteSeasonStatsSlot(writer, stats.International);
-        WriteSeasonStatsSlot(writer, stats.ClubTotal);
-        WriteSeasonStatsSlot(writer, stats.Unknown);
-        WriteSeasonStatsSlot(writer, stats.InternationalTotal);
+        WriteSeasonStatsSlot(writer, stats.Friendly, structureMinor);
+        WriteSeasonStatsSlot(writer, stats.League, structureMinor);
+        WriteSeasonStatsSlot(writer, stats.Cup, structureMinor);
+        WriteSeasonStatsSlot(writer, stats.OtherCompetition, structureMinor);
+        WriteSeasonStatsSlot(writer, stats.International, structureMinor);
+        WriteSeasonStatsSlot(writer, stats.ClubTotal, structureMinor);
+        WriteSeasonStatsSlot(writer, stats.Unknown, structureMinor);
+        WriteSeasonStatsSlot(writer, stats.InternationalTotal, structureMinor);
     }
 
-    private static PlayerSeasonStats? ReadSeasonStats(BinaryReader reader)
+    private static PlayerSeasonStats? ReadSeasonStats(BinaryReader reader, ushort structureMinor)
     {
         if (!reader.ReadBoolean()) return null;
         return new PlayerSeasonStats(
-            ReadSeasonStatsSlot(reader),
-            ReadSeasonStatsSlot(reader),
-            ReadSeasonStatsSlot(reader),
-            ReadSeasonStatsSlot(reader),
-            ReadSeasonStatsSlot(reader),
-            ReadSeasonStatsSlot(reader),
-            ReadSeasonStatsSlot(reader),
-            ReadSeasonStatsSlot(reader));
+            ReadSeasonStatsSlot(reader, structureMinor),
+            ReadSeasonStatsSlot(reader, structureMinor),
+            ReadSeasonStatsSlot(reader, structureMinor),
+            ReadSeasonStatsSlot(reader, structureMinor),
+            ReadSeasonStatsSlot(reader, structureMinor),
+            ReadSeasonStatsSlot(reader, structureMinor),
+            ReadSeasonStatsSlot(reader, structureMinor),
+            ReadSeasonStatsSlot(reader, structureMinor));
     }
 
-    private static void WriteSeasonStatsSlot(BinaryWriter writer, PlayerSeasonStatsSlot? stats)
+    private static void WriteSeasonStatsSlot(BinaryWriter writer, PlayerSeasonStatsSlot? stats, ushort structureMinor)
     {
         writer.Write(stats is not null);
         if (stats is null) return;
@@ -857,20 +857,20 @@ internal static class ArchiveMetadataCodec
         WriteNullableInt(writer, stats.RedCards);
         WriteNullableInt(writer, stats.YellowCards);
         WriteNullableInt(writer, stats.CleanSheets);
-        WriteSeasonDetailedStats(writer, stats.Detailed);
+        WriteSeasonDetailedStats(writer, stats.Detailed, structureMinor);
     }
 
-    private static PlayerSeasonStatsSlot? ReadSeasonStatsSlot(BinaryReader reader)
+    private static PlayerSeasonStatsSlot? ReadSeasonStatsSlot(BinaryReader reader, ushort structureMinor)
     {
         if (!reader.ReadBoolean()) return null;
         return new PlayerSeasonStatsSlot(
             ReadNullableInt(reader), ReadNullableInt(reader), ReadNullableInt(reader), ReadNullableInt(reader),
             ReadNullableInt(reader), ReadNullableInt(reader), ReadNullableInt(reader), ReadNullableInt(reader),
             ReadNullableInt(reader), ReadNullableInt(reader), ReadNullableInt(reader), ReadNullableInt(reader),
-            ReadNullableInt(reader), ReadNullableInt(reader), ReadSeasonDetailedStats(reader));
+            ReadNullableInt(reader), ReadNullableInt(reader), ReadSeasonDetailedStats(reader, structureMinor));
     }
 
-    private static void WriteSeasonDetailedStats(BinaryWriter writer, PlayerSeasonDetailedStats? stats)
+    private static void WriteSeasonDetailedStats(BinaryWriter writer, PlayerSeasonDetailedStats? stats, ushort structureMinor)
     {
         writer.Write(stats is not null);
         if (stats is null) return;
@@ -916,12 +916,32 @@ internal static class ArchiveMetadataCodec
         WriteNullableInt(writer, stats.CrossesAttempted);
         WriteNullableInt(writer, stats.CrossesCompleted);
         WriteNullableInt(writer, stats.HeadersLost);
+        if (structureMinor >= 15)
+        {
+            WriteNullableInt(writer, stats.ExpectedGoalsFacedTimes100);
+            WriteNullableInt(writer, stats.SavesTipped);
+            WriteNullableInt(writer, stats.ExpectedGoalsOnTargetFacedTimes100);
+            WriteNullableInt(writer, stats.KeyHeaders);
+            WriteNullableInt(writer, stats.DirectFreeKickGoals);
+            WriteNullableInt(writer, stats.SecondYellowCards);
+            WriteNullableInt(writer, stats.FreeKickShots);
+            WriteNullableInt(writer, stats.GoalsMinusExpectedGoalsTimes100);
+            WriteNullableInt(writer, stats.DefensiveBlocks);
+            WriteNullableInt(writer, stats.ShortPassesAttempted);
+            WriteNullableInt(writer, stats.ShortPassesCompleted);
+            WriteNullableInt(writer, stats.MediumPassesAttempted);
+            WriteNullableInt(writer, stats.MediumPassesCompleted);
+            WriteNullableInt(writer, stats.LongPassesAttempted);
+            WriteNullableInt(writer, stats.LongPassesCompleted);
+            WriteNullableInt(writer, stats.SwitchesAttempted);
+            WriteNullableInt(writer, stats.SwitchesCompleted);
+        }
     }
 
-    private static PlayerSeasonDetailedStats? ReadSeasonDetailedStats(BinaryReader reader)
+    private static PlayerSeasonDetailedStats? ReadSeasonDetailedStats(BinaryReader reader, ushort structureMinor)
     {
         if (!reader.ReadBoolean()) return null;
-        return new PlayerSeasonDetailedStats(
+        var stats = new PlayerSeasonDetailedStats(
             ReadNullableInt(reader), ReadNullableInt(reader), ReadNullableInt(reader), ReadNullableInt(reader),
             ReadNullableInt(reader), ReadNullableInt(reader), ReadNullableInt(reader), ReadNullableInt(reader),
             ReadNullableInt(reader), ReadNullableInt(reader), ReadNullableInt(reader), ReadNullableInt(reader),
@@ -933,6 +953,27 @@ internal static class ArchiveMetadataCodec
             ReadNullableInt(reader), ReadNullableInt(reader), ReadNullableInt(reader), ReadNullableInt(reader),
             ReadNullableInt(reader), ReadNullableInt(reader), ReadNullableInt(reader), ReadNullableInt(reader),
             ReadNullableInt(reader), ReadNullableInt(reader));
+        if (structureMinor < 15) return stats;
+        return stats with
+        {
+            ExpectedGoalsFacedTimes100 = ReadNullableInt(reader),
+            SavesTipped = ReadNullableInt(reader),
+            ExpectedGoalsOnTargetFacedTimes100 = ReadNullableInt(reader),
+            KeyHeaders = ReadNullableInt(reader),
+            DirectFreeKickGoals = ReadNullableInt(reader),
+            SecondYellowCards = ReadNullableInt(reader),
+            FreeKickShots = ReadNullableInt(reader),
+            GoalsMinusExpectedGoalsTimes100 = ReadNullableInt(reader),
+            DefensiveBlocks = ReadNullableInt(reader),
+            ShortPassesAttempted = ReadNullableInt(reader),
+            ShortPassesCompleted = ReadNullableInt(reader),
+            MediumPassesAttempted = ReadNullableInt(reader),
+            MediumPassesCompleted = ReadNullableInt(reader),
+            LongPassesAttempted = ReadNullableInt(reader),
+            LongPassesCompleted = ReadNullableInt(reader),
+            SwitchesAttempted = ReadNullableInt(reader),
+            SwitchesCompleted = ReadNullableInt(reader)
+        };
     }
 
     private static string? NullIfEmpty(string value) => string.IsNullOrEmpty(value) ? null : value;

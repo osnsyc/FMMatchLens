@@ -18,7 +18,10 @@ internal static class EventDecoderChecks
                 UInt(0x103); Int(1);
                 UInt((uint)BitConverter.SingleToInt32Bits(frame == 0 ? 1.25f : 2.5f)
                     ^ (frame == 0 ? 0U : (uint)BitConverter.SingleToInt32Bits(1.25f)));
-                Int(frame == 0 ? 10 : 5); UInt(0);
+                Int(frame == 0 ? 10 : 5);
+                if (minor >= 15) UInt(0);
+                UInt(0);
+                if (minor >= 15) UInt(0);
                 if (frame == 0)
                 {
                     UInt(1); UInt(0); Int(123); w.Write((byte)0); w.Write((short)0); w.Write((short)0);
@@ -33,6 +36,7 @@ internal static class EventDecoderChecks
                         else if (bit == 0) UInt((uint)BitConverter.SingleToInt32Bits(6.5f));
                         else Int(bit == 43 ? -1 : 0);
                     }
+                    if (minor >= 15) UInt(0);
                     if (minor >= 7) Int(0);
                 }
                 else

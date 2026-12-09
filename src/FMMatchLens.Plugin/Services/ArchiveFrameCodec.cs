@@ -14,10 +14,15 @@ internal static partial class ArchiveFrameCodec
     private const byte BallZChangedFlag = 16;
     private const ulong LegacyTeamFields = (1UL << 23) - 1;
     private const ulong AllTeamFields = (1UL << 25) - 1;
+    // Separate mask groups keep the team/player field sets within 64 bits each.
+    private const ulong AllTeamStatisticsFields = (1UL << 53) - 1;
+    private const ulong AllPlayerStatisticsFields = (1UL << 24) - 1;
     private const ulong LegacyPlayerFields = (1UL << 39) - 1;
     private const ulong Version27PlayerFields = (1UL << 42) - 1;
     private const ulong Version28PlayerFields = (1UL << 43) - 1;
-    private const ulong AllPlayerFields = (1UL << 44) - 1;
+    private const ulong Version212PlayerFields = (1UL << 44) - 1;
+    private const ulong PlayerStatisticsField = 1UL << 44;
+    private const ulong AllPlayerFields = (1UL << 45) - 1;
     private const ulong DistanceField = 1UL << 36;
     private const ulong CompactPlayerFields = AllPlayerFields & ~DistanceField;
     private const ulong Version28CompactPlayerFields = Version28PlayerFields & ~DistanceField;
@@ -142,7 +147,7 @@ internal static partial class ArchiveFrameCodec
         if (structureMinor == 1 && reader.ReadByte() != ArchiveWireFormat.Legacy21FramePayloadMarker)
             throw new ArchiveFormatException("unsupported_payload_structure", "The legacy 2.1 frame payload marker is invalid.");
         var frames = new RealtimeTickFrame[expectedFrameCount];
-        var supportedPlayerFields = structureMinor >= 12 ? CompactPlayerFields : structureMinor >= 8 ? Version28CompactPlayerFields : structureMinor >= 7 ? Version27CompactPlayerFields :
+        var supportedPlayerFields = structureMinor >= 15 ? CompactPlayerFields : structureMinor >= 12 ? Version212PlayerFields & ~DistanceField : structureMinor >= 8 ? Version28CompactPlayerFields : structureMinor >= 7 ? Version27CompactPlayerFields :
             structureMinor >= 6 ? Version27PlayerFields : LegacyPlayerFields;
         RealtimeTickFrame? previous = null;
         var tacticsCodec = new ArchiveTacticsBinaryCodec();
@@ -181,8 +186,8 @@ internal static partial class ArchiveFrameCodec
                 ValidatePitch(halfWidth, halfLength);
             }
             var supportedTeamFields = structureMinor >= 6 ? AllTeamFields : LegacyTeamFields;
-            var home = ReadTeamDelta(reader, previous?.Home, supportedTeamFields);
-            var away = ReadTeamDelta(reader, previous?.Away, supportedTeamFields);
+            var home = ReadTeamDelta(reader, previous?.Home, supportedTeamFields, structureMinor);
+            var away = ReadTeamDelta(reader, previous?.Away, supportedTeamFields, structureMinor);
             PlayerTickData[] players;
             if (rosterReset)
             {
@@ -583,23 +588,197 @@ internal static partial class ArchiveFrameCodec
         WriteInt(18, current.Fouls, prior.Fouls); WriteInt(19, current.Corners, prior.Corners); WriteInt(20, current.Offsides, prior.Offsides);
         WriteInt(21, current.YellowCards, prior.YellowCards); WriteInt(22, current.RedCards, prior.RedCards);
         WriteInt(23, current.FirstHalfShots, prior.FirstHalfShots); WriteInt(24, current.SecondHalfShots, prior.SecondHalfShots);
+        var statisticsMask = TeamStatisticsMask(prior, current);
+        ArchiveBinary.WriteVarUInt64(writer, statisticsMask);
+        if ((statisticsMask & (1UL << 0)) != 0) WriteFloatXor(writer, current.OpenPlayXa, prior.OpenPlayXa);
+        if ((statisticsMask & (1UL << 1)) != 0) ArchiveBinary.WriteVarInt64(writer, (long)current.Clearances - prior.Clearances);
+        if ((statisticsMask & (1UL << 2)) != 0) ArchiveBinary.WriteVarInt64(writer, (long)current.AerialsLost - prior.AerialsLost);
+        if ((statisticsMask & (1UL << 3)) != 0) ArchiveBinary.WriteVarInt64(writer, (long)current.Interceptions - prior.Interceptions);
+        if ((statisticsMask & (1UL << 4)) != 0) ArchiveBinary.WriteVarInt64(writer, (long)current.ShortPassesAttempted - prior.ShortPassesAttempted);
+        if ((statisticsMask & (1UL << 5)) != 0) ArchiveBinary.WriteVarInt64(writer, (long)current.ShortPassesCompleted - prior.ShortPassesCompleted);
+        if ((statisticsMask & (1UL << 6)) != 0) ArchiveBinary.WriteVarInt64(writer, (long)current.MediumPassesAttempted - prior.MediumPassesAttempted);
+        if ((statisticsMask & (1UL << 7)) != 0) ArchiveBinary.WriteVarInt64(writer, (long)current.MediumPassesCompleted - prior.MediumPassesCompleted);
+        if ((statisticsMask & (1UL << 8)) != 0) ArchiveBinary.WriteVarInt64(writer, (long)current.LongPassesAttempted - prior.LongPassesAttempted);
+        if ((statisticsMask & (1UL << 9)) != 0) ArchiveBinary.WriteVarInt64(writer, (long)current.LongPassesCompleted - prior.LongPassesCompleted);
+        if ((statisticsMask & (1UL << 10)) != 0) ArchiveBinary.WriteVarInt64(writer, (long)current.SwitchesAttempted - prior.SwitchesAttempted);
+        if ((statisticsMask & (1UL << 11)) != 0) ArchiveBinary.WriteVarInt64(writer, (long)current.SwitchesCompleted - prior.SwitchesCompleted);
+        if ((statisticsMask & (1UL << 12)) != 0) ArchiveBinary.WriteVarInt64(writer, (long)current.PressesAttempted - prior.PressesAttempted);
+        if ((statisticsMask & (1UL << 13)) != 0) ArchiveBinary.WriteVarInt64(writer, (long)current.PressesWon - prior.PressesWon);
+        if ((statisticsMask & (1UL << 14)) != 0) ArchiveBinary.WriteVarInt64(writer, (long)current.FlaggedClearances - prior.FlaggedClearances);
+        if ((statisticsMask & (1UL << 15)) != 0) ArchiveBinary.WriteVarInt64(writer, (long)current.PassesDefensiveThird - prior.PassesDefensiveThird);
+        if ((statisticsMask & (1UL << 16)) != 0) ArchiveBinary.WriteVarInt64(writer, (long)current.PassesMiddleThird - prior.PassesMiddleThird);
+        if ((statisticsMask & (1UL << 17)) != 0) ArchiveBinary.WriteVarInt64(writer, (long)current.PassesCompletedDefensiveThird - prior.PassesCompletedDefensiveThird);
+        if ((statisticsMask & (1UL << 18)) != 0) ArchiveBinary.WriteVarInt64(writer, (long)current.PassesCompletedMiddleThird - prior.PassesCompletedMiddleThird);
+        if ((statisticsMask & (1UL << 19)) != 0) ArchiveBinary.WriteVarInt64(writer, (long)current.PassesCompletedAttackingThird - prior.PassesCompletedAttackingThird);
+        if ((statisticsMask & (1UL << 20)) != 0) ArchiveBinary.WriteVarInt64(writer, (long)current.LongShots - prior.LongShots);
+        if ((statisticsMask & (1UL << 21)) != 0) ArchiveBinary.WriteVarInt64(writer, (long)current.BlocksAllTypes - prior.BlocksAllTypes);
+        if ((statisticsMask & (1UL << 22)) != 0) ArchiveBinary.WriteVarInt64(writer, (long)current.PenaltyAttempts - prior.PenaltyAttempts);
+        if ((statisticsMask & (1UL << 23)) != 0) ArchiveBinary.WriteVarInt64(writer, (long)current.Penalties - prior.Penalties);
+        if ((statisticsMask & (1UL << 24)) != 0) ArchiveBinary.WriteVarInt64(writer, (long)current.HalfChances - prior.HalfChances);
+        if ((statisticsMask & (1UL << 25)) != 0) ArchiveBinary.WriteVarInt64(writer, (long)current.HitWoodwork - prior.HitWoodwork);
+        if ((statisticsMask & (1UL << 26)) != 0) ArchiveBinary.WriteVarInt64(writer, (long)current.OwnGoals - prior.OwnGoals);
+        if ((statisticsMask & (1UL << 27)) != 0) ArchiveBinary.WriteVarInt64(writer, (long)current.SavesHeld - prior.SavesHeld);
+        if ((statisticsMask & (1UL << 28)) != 0) ArchiveBinary.WriteVarInt64(writer, (long)current.SavesParried - prior.SavesParried);
+        if ((statisticsMask & (1UL << 29)) != 0) ArchiveBinary.WriteVarInt64(writer, (long)current.SavesTipped - prior.SavesTipped);
+        if ((statisticsMask & (1UL << 30)) != 0) ArchiveBinary.WriteVarInt64(writer, (long)current.PenaltiesFaced - prior.PenaltiesFaced);
+        if ((statisticsMask & (1UL << 31)) != 0) ArchiveBinary.WriteVarInt64(writer, (long)current.PenaltiesSavedByOpponent - prior.PenaltiesSavedByOpponent);
+        if ((statisticsMask & (1UL << 32)) != 0) ArchiveBinary.WriteVarInt64(writer, (long)current.DefensiveBlocks - prior.DefensiveBlocks);
+        if ((statisticsMask & (1UL << 33)) != 0) ArchiveBinary.WriteVarInt64(writer, (long)current.FreeKicks - prior.FreeKicks);
+        if ((statisticsMask & (1UL << 34)) != 0) ArchiveBinary.WriteVarInt64(writer, (long)current.ThrowIns - prior.ThrowIns);
+        if ((statisticsMask & (1UL << 35)) != 0) ArchiveBinary.WriteVarInt64(writer, (long)current.DefensiveActionsZone0 - prior.DefensiveActionsZone0);
+        if ((statisticsMask & (1UL << 36)) != 0) ArchiveBinary.WriteVarInt64(writer, (long)current.DefensiveActionsZone1 - prior.DefensiveActionsZone1);
+        if ((statisticsMask & (1UL << 37)) != 0) ArchiveBinary.WriteVarInt64(writer, (long)current.DefensiveActionsZone2 - prior.DefensiveActionsZone2);
+        if ((statisticsMask & (1UL << 38)) != 0) ArchiveBinary.WriteVarInt64(writer, (long)current.DefensiveActionsZone3 - prior.DefensiveActionsZone3);
+        if ((statisticsMask & (1UL << 39)) != 0) ArchiveBinary.WriteVarInt64(writer, (long)current.DefensiveActionsZone4 - prior.DefensiveActionsZone4);
+        if ((statisticsMask & (1UL << 40)) != 0) ArchiveBinary.WriteVarInt64(writer, (long)current.DefensiveActionsZone5 - prior.DefensiveActionsZone5);
+        if ((statisticsMask & (1UL << 41)) != 0) ArchiveBinary.WriteVarInt64(writer, (long)current.PossessionWonZone0 - prior.PossessionWonZone0);
+        if ((statisticsMask & (1UL << 42)) != 0) ArchiveBinary.WriteVarInt64(writer, (long)current.PossessionWonZone1 - prior.PossessionWonZone1);
+        if ((statisticsMask & (1UL << 43)) != 0) ArchiveBinary.WriteVarInt64(writer, (long)current.PossessionWonZone2 - prior.PossessionWonZone2);
+        if ((statisticsMask & (1UL << 44)) != 0) ArchiveBinary.WriteVarInt64(writer, (long)current.PossessionWonZone3 - prior.PossessionWonZone3);
+        if ((statisticsMask & (1UL << 45)) != 0) ArchiveBinary.WriteVarInt64(writer, (long)current.PossessionWonZone4 - prior.PossessionWonZone4);
+        if ((statisticsMask & (1UL << 46)) != 0) ArchiveBinary.WriteVarInt64(writer, (long)current.PossessionWonZone5 - prior.PossessionWonZone5);
+        if ((statisticsMask & (1UL << 47)) != 0) ArchiveBinary.WriteVarInt64(writer, (long)current.PossessionLostZone0 - prior.PossessionLostZone0);
+        if ((statisticsMask & (1UL << 48)) != 0) ArchiveBinary.WriteVarInt64(writer, (long)current.PossessionLostZone1 - prior.PossessionLostZone1);
+        if ((statisticsMask & (1UL << 49)) != 0) ArchiveBinary.WriteVarInt64(writer, (long)current.PossessionLostZone2 - prior.PossessionLostZone2);
+        if ((statisticsMask & (1UL << 50)) != 0) ArchiveBinary.WriteVarInt64(writer, (long)current.PossessionLostZone3 - prior.PossessionLostZone3);
+        if ((statisticsMask & (1UL << 51)) != 0) ArchiveBinary.WriteVarInt64(writer, (long)current.PossessionLostZone4 - prior.PossessionLostZone4);
+        if ((statisticsMask & (1UL << 52)) != 0) ArchiveBinary.WriteVarInt64(writer, (long)current.PossessionLostZone5 - prior.PossessionLostZone5);
         void WriteInt(int bit, int value, int oldValue) { if ((mask & (1UL << bit)) != 0) ArchiveBinary.WriteVarInt64(writer, previous.HasValue ? value - oldValue : value); }
         void WriteFloat(int bit, float value) { if ((mask & (1UL << bit)) != 0) WriteFloatXor(writer, value, previous.HasValue ? prior.Xg : 0f); }
     }
 
-    private static TeamTickData ReadTeamDelta(BinaryReader reader, TeamTickData? previous, ulong supportedTeamFields)
+    private static TeamTickData ReadTeamDelta(BinaryReader reader, TeamTickData? previous, ulong supportedTeamFields, ushort structureMinor)
     {
         var mask = ArchiveBinary.ReadVarUInt64(reader);
         if ((mask & ~supportedTeamFields) != 0) throw new ArchiveFormatException("unknown_team_field", "Team delta contains unknown fields.");
         var prior = previous.GetValueOrDefault();
         int Int(int bit, int oldValue) => (mask & (1UL << bit)) == 0 ? oldValue : checked((previous.HasValue ? oldValue : 0) + (int)ArchiveBinary.ReadVarInt64(reader));
         float Float(int bit, float oldValue) => (mask & (1UL << bit)) == 0 ? oldValue : ReadFloatXor(reader, oldValue);
-        return new TeamTickData(
+        var current = new TeamTickData(
             Int(0, prior.Goals), Float(1, prior.Xg), Int(2, prior.PossessionTime), Int(3, prior.Shots), Int(4, prior.ShotsOnTarget),
             Int(5, prior.ShotsOffTarget), Int(6, prior.BlockedShots), Int(7, prior.ClearCutChances), Int(8, prior.Passes), Int(9, prior.PassesCompleted),
             Int(10, prior.Crosses), Int(11, prior.CrossesCompleted), Int(12, prior.Aerials), Int(13, prior.AerialsWon), Int(14, prior.ProgressivePasses),
             Int(15, prior.FinalThirdPasses), Int(16, prior.TacklesAttempted), Int(17, prior.TacklesWon), Int(18, prior.Fouls), Int(19, prior.Corners),
             Int(20, prior.Offsides), Int(21, prior.YellowCards), Int(22, prior.RedCards), Int(23, prior.FirstHalfShots), Int(24, prior.SecondHalfShots));
+        if (structureMinor < 15) return current;
+        var statisticsMask = ArchiveBinary.ReadVarUInt64(reader);
+        if ((statisticsMask & ~AllTeamStatisticsFields) != 0)
+            throw new ArchiveFormatException("unknown_team_field", "2.15 team statistics contain unknown fields.");
+        return current with
+        {
+            OpenPlayXa = (statisticsMask & (1UL << 0)) == 0 ? prior.OpenPlayXa : ReadFloatXor(reader, prior.OpenPlayXa),
+            Clearances = (statisticsMask & (1UL << 1)) == 0 ? prior.Clearances : checked((int)(prior.Clearances + ArchiveBinary.ReadVarInt64(reader))),
+            AerialsLost = (statisticsMask & (1UL << 2)) == 0 ? prior.AerialsLost : checked((int)(prior.AerialsLost + ArchiveBinary.ReadVarInt64(reader))),
+            Interceptions = (statisticsMask & (1UL << 3)) == 0 ? prior.Interceptions : checked((int)(prior.Interceptions + ArchiveBinary.ReadVarInt64(reader))),
+            ShortPassesAttempted = (statisticsMask & (1UL << 4)) == 0 ? prior.ShortPassesAttempted : checked((int)(prior.ShortPassesAttempted + ArchiveBinary.ReadVarInt64(reader))),
+            ShortPassesCompleted = (statisticsMask & (1UL << 5)) == 0 ? prior.ShortPassesCompleted : checked((int)(prior.ShortPassesCompleted + ArchiveBinary.ReadVarInt64(reader))),
+            MediumPassesAttempted = (statisticsMask & (1UL << 6)) == 0 ? prior.MediumPassesAttempted : checked((int)(prior.MediumPassesAttempted + ArchiveBinary.ReadVarInt64(reader))),
+            MediumPassesCompleted = (statisticsMask & (1UL << 7)) == 0 ? prior.MediumPassesCompleted : checked((int)(prior.MediumPassesCompleted + ArchiveBinary.ReadVarInt64(reader))),
+            LongPassesAttempted = (statisticsMask & (1UL << 8)) == 0 ? prior.LongPassesAttempted : checked((int)(prior.LongPassesAttempted + ArchiveBinary.ReadVarInt64(reader))),
+            LongPassesCompleted = (statisticsMask & (1UL << 9)) == 0 ? prior.LongPassesCompleted : checked((int)(prior.LongPassesCompleted + ArchiveBinary.ReadVarInt64(reader))),
+            SwitchesAttempted = (statisticsMask & (1UL << 10)) == 0 ? prior.SwitchesAttempted : checked((int)(prior.SwitchesAttempted + ArchiveBinary.ReadVarInt64(reader))),
+            SwitchesCompleted = (statisticsMask & (1UL << 11)) == 0 ? prior.SwitchesCompleted : checked((int)(prior.SwitchesCompleted + ArchiveBinary.ReadVarInt64(reader))),
+            PressesAttempted = (statisticsMask & (1UL << 12)) == 0 ? prior.PressesAttempted : checked((int)(prior.PressesAttempted + ArchiveBinary.ReadVarInt64(reader))),
+            PressesWon = (statisticsMask & (1UL << 13)) == 0 ? prior.PressesWon : checked((int)(prior.PressesWon + ArchiveBinary.ReadVarInt64(reader))),
+            FlaggedClearances = (statisticsMask & (1UL << 14)) == 0 ? prior.FlaggedClearances : checked((int)(prior.FlaggedClearances + ArchiveBinary.ReadVarInt64(reader))),
+            PassesDefensiveThird = (statisticsMask & (1UL << 15)) == 0 ? prior.PassesDefensiveThird : checked((int)(prior.PassesDefensiveThird + ArchiveBinary.ReadVarInt64(reader))),
+            PassesMiddleThird = (statisticsMask & (1UL << 16)) == 0 ? prior.PassesMiddleThird : checked((int)(prior.PassesMiddleThird + ArchiveBinary.ReadVarInt64(reader))),
+            PassesCompletedDefensiveThird = (statisticsMask & (1UL << 17)) == 0 ? prior.PassesCompletedDefensiveThird : checked((int)(prior.PassesCompletedDefensiveThird + ArchiveBinary.ReadVarInt64(reader))),
+            PassesCompletedMiddleThird = (statisticsMask & (1UL << 18)) == 0 ? prior.PassesCompletedMiddleThird : checked((int)(prior.PassesCompletedMiddleThird + ArchiveBinary.ReadVarInt64(reader))),
+            PassesCompletedAttackingThird = (statisticsMask & (1UL << 19)) == 0 ? prior.PassesCompletedAttackingThird : checked((int)(prior.PassesCompletedAttackingThird + ArchiveBinary.ReadVarInt64(reader))),
+            LongShots = (statisticsMask & (1UL << 20)) == 0 ? prior.LongShots : checked((int)(prior.LongShots + ArchiveBinary.ReadVarInt64(reader))),
+            BlocksAllTypes = (statisticsMask & (1UL << 21)) == 0 ? prior.BlocksAllTypes : checked((int)(prior.BlocksAllTypes + ArchiveBinary.ReadVarInt64(reader))),
+            PenaltyAttempts = (statisticsMask & (1UL << 22)) == 0 ? prior.PenaltyAttempts : checked((int)(prior.PenaltyAttempts + ArchiveBinary.ReadVarInt64(reader))),
+            Penalties = (statisticsMask & (1UL << 23)) == 0 ? prior.Penalties : checked((int)(prior.Penalties + ArchiveBinary.ReadVarInt64(reader))),
+            HalfChances = (statisticsMask & (1UL << 24)) == 0 ? prior.HalfChances : checked((int)(prior.HalfChances + ArchiveBinary.ReadVarInt64(reader))),
+            HitWoodwork = (statisticsMask & (1UL << 25)) == 0 ? prior.HitWoodwork : checked((int)(prior.HitWoodwork + ArchiveBinary.ReadVarInt64(reader))),
+            OwnGoals = (statisticsMask & (1UL << 26)) == 0 ? prior.OwnGoals : checked((int)(prior.OwnGoals + ArchiveBinary.ReadVarInt64(reader))),
+            SavesHeld = (statisticsMask & (1UL << 27)) == 0 ? prior.SavesHeld : checked((int)(prior.SavesHeld + ArchiveBinary.ReadVarInt64(reader))),
+            SavesParried = (statisticsMask & (1UL << 28)) == 0 ? prior.SavesParried : checked((int)(prior.SavesParried + ArchiveBinary.ReadVarInt64(reader))),
+            SavesTipped = (statisticsMask & (1UL << 29)) == 0 ? prior.SavesTipped : checked((int)(prior.SavesTipped + ArchiveBinary.ReadVarInt64(reader))),
+            PenaltiesFaced = (statisticsMask & (1UL << 30)) == 0 ? prior.PenaltiesFaced : checked((int)(prior.PenaltiesFaced + ArchiveBinary.ReadVarInt64(reader))),
+            PenaltiesSavedByOpponent = (statisticsMask & (1UL << 31)) == 0 ? prior.PenaltiesSavedByOpponent : checked((int)(prior.PenaltiesSavedByOpponent + ArchiveBinary.ReadVarInt64(reader))),
+            DefensiveBlocks = (statisticsMask & (1UL << 32)) == 0 ? prior.DefensiveBlocks : checked((int)(prior.DefensiveBlocks + ArchiveBinary.ReadVarInt64(reader))),
+            FreeKicks = (statisticsMask & (1UL << 33)) == 0 ? prior.FreeKicks : checked((int)(prior.FreeKicks + ArchiveBinary.ReadVarInt64(reader))),
+            ThrowIns = (statisticsMask & (1UL << 34)) == 0 ? prior.ThrowIns : checked((int)(prior.ThrowIns + ArchiveBinary.ReadVarInt64(reader))),
+            DefensiveActionsZone0 = (statisticsMask & (1UL << 35)) == 0 ? prior.DefensiveActionsZone0 : checked((int)(prior.DefensiveActionsZone0 + ArchiveBinary.ReadVarInt64(reader))),
+            DefensiveActionsZone1 = (statisticsMask & (1UL << 36)) == 0 ? prior.DefensiveActionsZone1 : checked((int)(prior.DefensiveActionsZone1 + ArchiveBinary.ReadVarInt64(reader))),
+            DefensiveActionsZone2 = (statisticsMask & (1UL << 37)) == 0 ? prior.DefensiveActionsZone2 : checked((int)(prior.DefensiveActionsZone2 + ArchiveBinary.ReadVarInt64(reader))),
+            DefensiveActionsZone3 = (statisticsMask & (1UL << 38)) == 0 ? prior.DefensiveActionsZone3 : checked((int)(prior.DefensiveActionsZone3 + ArchiveBinary.ReadVarInt64(reader))),
+            DefensiveActionsZone4 = (statisticsMask & (1UL << 39)) == 0 ? prior.DefensiveActionsZone4 : checked((int)(prior.DefensiveActionsZone4 + ArchiveBinary.ReadVarInt64(reader))),
+            DefensiveActionsZone5 = (statisticsMask & (1UL << 40)) == 0 ? prior.DefensiveActionsZone5 : checked((int)(prior.DefensiveActionsZone5 + ArchiveBinary.ReadVarInt64(reader))),
+            PossessionWonZone0 = (statisticsMask & (1UL << 41)) == 0 ? prior.PossessionWonZone0 : checked((int)(prior.PossessionWonZone0 + ArchiveBinary.ReadVarInt64(reader))),
+            PossessionWonZone1 = (statisticsMask & (1UL << 42)) == 0 ? prior.PossessionWonZone1 : checked((int)(prior.PossessionWonZone1 + ArchiveBinary.ReadVarInt64(reader))),
+            PossessionWonZone2 = (statisticsMask & (1UL << 43)) == 0 ? prior.PossessionWonZone2 : checked((int)(prior.PossessionWonZone2 + ArchiveBinary.ReadVarInt64(reader))),
+            PossessionWonZone3 = (statisticsMask & (1UL << 44)) == 0 ? prior.PossessionWonZone3 : checked((int)(prior.PossessionWonZone3 + ArchiveBinary.ReadVarInt64(reader))),
+            PossessionWonZone4 = (statisticsMask & (1UL << 45)) == 0 ? prior.PossessionWonZone4 : checked((int)(prior.PossessionWonZone4 + ArchiveBinary.ReadVarInt64(reader))),
+            PossessionWonZone5 = (statisticsMask & (1UL << 46)) == 0 ? prior.PossessionWonZone5 : checked((int)(prior.PossessionWonZone5 + ArchiveBinary.ReadVarInt64(reader))),
+            PossessionLostZone0 = (statisticsMask & (1UL << 47)) == 0 ? prior.PossessionLostZone0 : checked((int)(prior.PossessionLostZone0 + ArchiveBinary.ReadVarInt64(reader))),
+            PossessionLostZone1 = (statisticsMask & (1UL << 48)) == 0 ? prior.PossessionLostZone1 : checked((int)(prior.PossessionLostZone1 + ArchiveBinary.ReadVarInt64(reader))),
+            PossessionLostZone2 = (statisticsMask & (1UL << 49)) == 0 ? prior.PossessionLostZone2 : checked((int)(prior.PossessionLostZone2 + ArchiveBinary.ReadVarInt64(reader))),
+            PossessionLostZone3 = (statisticsMask & (1UL << 50)) == 0 ? prior.PossessionLostZone3 : checked((int)(prior.PossessionLostZone3 + ArchiveBinary.ReadVarInt64(reader))),
+            PossessionLostZone4 = (statisticsMask & (1UL << 51)) == 0 ? prior.PossessionLostZone4 : checked((int)(prior.PossessionLostZone4 + ArchiveBinary.ReadVarInt64(reader))),
+            PossessionLostZone5 = (statisticsMask & (1UL << 52)) == 0 ? prior.PossessionLostZone5 : checked((int)(prior.PossessionLostZone5 + ArchiveBinary.ReadVarInt64(reader)))
+        };
+    }
+
+    private static ulong TeamStatisticsMask(TeamTickData prior, TeamTickData current)
+    {
+        ulong mask = 0;
+        if (BitConverter.SingleToInt32Bits(prior.OpenPlayXa) != BitConverter.SingleToInt32Bits(current.OpenPlayXa)) mask |= 1UL << 0;
+        if (prior.Clearances != current.Clearances) mask |= 1UL << 1;
+        if (prior.AerialsLost != current.AerialsLost) mask |= 1UL << 2;
+        if (prior.Interceptions != current.Interceptions) mask |= 1UL << 3;
+        if (prior.ShortPassesAttempted != current.ShortPassesAttempted) mask |= 1UL << 4;
+        if (prior.ShortPassesCompleted != current.ShortPassesCompleted) mask |= 1UL << 5;
+        if (prior.MediumPassesAttempted != current.MediumPassesAttempted) mask |= 1UL << 6;
+        if (prior.MediumPassesCompleted != current.MediumPassesCompleted) mask |= 1UL << 7;
+        if (prior.LongPassesAttempted != current.LongPassesAttempted) mask |= 1UL << 8;
+        if (prior.LongPassesCompleted != current.LongPassesCompleted) mask |= 1UL << 9;
+        if (prior.SwitchesAttempted != current.SwitchesAttempted) mask |= 1UL << 10;
+        if (prior.SwitchesCompleted != current.SwitchesCompleted) mask |= 1UL << 11;
+        if (prior.PressesAttempted != current.PressesAttempted) mask |= 1UL << 12;
+        if (prior.PressesWon != current.PressesWon) mask |= 1UL << 13;
+        if (prior.FlaggedClearances != current.FlaggedClearances) mask |= 1UL << 14;
+        if (prior.PassesDefensiveThird != current.PassesDefensiveThird) mask |= 1UL << 15;
+        if (prior.PassesMiddleThird != current.PassesMiddleThird) mask |= 1UL << 16;
+        if (prior.PassesCompletedDefensiveThird != current.PassesCompletedDefensiveThird) mask |= 1UL << 17;
+        if (prior.PassesCompletedMiddleThird != current.PassesCompletedMiddleThird) mask |= 1UL << 18;
+        if (prior.PassesCompletedAttackingThird != current.PassesCompletedAttackingThird) mask |= 1UL << 19;
+        if (prior.LongShots != current.LongShots) mask |= 1UL << 20;
+        if (prior.BlocksAllTypes != current.BlocksAllTypes) mask |= 1UL << 21;
+        if (prior.PenaltyAttempts != current.PenaltyAttempts) mask |= 1UL << 22;
+        if (prior.Penalties != current.Penalties) mask |= 1UL << 23;
+        if (prior.HalfChances != current.HalfChances) mask |= 1UL << 24;
+        if (prior.HitWoodwork != current.HitWoodwork) mask |= 1UL << 25;
+        if (prior.OwnGoals != current.OwnGoals) mask |= 1UL << 26;
+        if (prior.SavesHeld != current.SavesHeld) mask |= 1UL << 27;
+        if (prior.SavesParried != current.SavesParried) mask |= 1UL << 28;
+        if (prior.SavesTipped != current.SavesTipped) mask |= 1UL << 29;
+        if (prior.PenaltiesFaced != current.PenaltiesFaced) mask |= 1UL << 30;
+        if (prior.PenaltiesSavedByOpponent != current.PenaltiesSavedByOpponent) mask |= 1UL << 31;
+        if (prior.DefensiveBlocks != current.DefensiveBlocks) mask |= 1UL << 32;
+        if (prior.FreeKicks != current.FreeKicks) mask |= 1UL << 33;
+        if (prior.ThrowIns != current.ThrowIns) mask |= 1UL << 34;
+        if (prior.DefensiveActionsZone0 != current.DefensiveActionsZone0) mask |= 1UL << 35;
+        if (prior.DefensiveActionsZone1 != current.DefensiveActionsZone1) mask |= 1UL << 36;
+        if (prior.DefensiveActionsZone2 != current.DefensiveActionsZone2) mask |= 1UL << 37;
+        if (prior.DefensiveActionsZone3 != current.DefensiveActionsZone3) mask |= 1UL << 38;
+        if (prior.DefensiveActionsZone4 != current.DefensiveActionsZone4) mask |= 1UL << 39;
+        if (prior.DefensiveActionsZone5 != current.DefensiveActionsZone5) mask |= 1UL << 40;
+        if (prior.PossessionWonZone0 != current.PossessionWonZone0) mask |= 1UL << 41;
+        if (prior.PossessionWonZone1 != current.PossessionWonZone1) mask |= 1UL << 42;
+        if (prior.PossessionWonZone2 != current.PossessionWonZone2) mask |= 1UL << 43;
+        if (prior.PossessionWonZone3 != current.PossessionWonZone3) mask |= 1UL << 44;
+        if (prior.PossessionWonZone4 != current.PossessionWonZone4) mask |= 1UL << 45;
+        if (prior.PossessionWonZone5 != current.PossessionWonZone5) mask |= 1UL << 46;
+        if (prior.PossessionLostZone0 != current.PossessionLostZone0) mask |= 1UL << 47;
+        if (prior.PossessionLostZone1 != current.PossessionLostZone1) mask |= 1UL << 48;
+        if (prior.PossessionLostZone2 != current.PossessionLostZone2) mask |= 1UL << 49;
+        if (prior.PossessionLostZone3 != current.PossessionLostZone3) mask |= 1UL << 50;
+        if (prior.PossessionLostZone4 != current.PossessionLostZone4) mask |= 1UL << 51;
+        if (prior.PossessionLostZone5 != current.PossessionLostZone5) mask |= 1UL << 52;
+        return mask;
     }
 
     private static ulong TeamMask(TeamTickData left, TeamTickData right)
@@ -686,6 +865,36 @@ internal static partial class ArchiveFrameCodec
         return (int)value;
     }
 
+    private static ulong PlayerStatisticsMask(PlayerTickData prior, PlayerTickData current)
+    {
+        ulong mask = 0;
+        if (BitConverter.SingleToInt32Bits(prior.Npxg) != BitConverter.SingleToInt32Bits(current.Npxg)) mask |= 1UL << 0;
+        if (BitConverter.SingleToInt32Bits(prior.XgFaced) != BitConverter.SingleToInt32Bits(current.XgFaced)) mask |= 1UL << 1;
+        if (BitConverter.SingleToInt32Bits(prior.XgOnTargetFaced) != BitConverter.SingleToInt32Bits(current.XgOnTargetFaced)) mask |= 1UL << 2;
+        if (prior.SubbedOnTick != current.SubbedOnTick) mask |= 1UL << 3;
+        if (prior.LeftPitchTick != current.LeftPitchTick) mask |= 1UL << 4;
+        if (prior.LongShots != current.LongShots) mask |= 1UL << 5;
+        if (prior.HalfChances != current.HalfChances) mask |= 1UL << 6;
+        if (prior.InjuredOffMinute != current.InjuredOffMinute) mask |= 1UL << 7;
+        if (prior.YellowCardMinute != current.YellowCardMinute) mask |= 1UL << 8;
+        if (prior.SentOffMinute != current.SentOffMinute) mask |= 1UL << 9;
+        if (prior.ShortPassesAttempted != current.ShortPassesAttempted) mask |= 1UL << 10;
+        if (prior.ShortPassesCompleted != current.ShortPassesCompleted) mask |= 1UL << 11;
+        if (prior.MediumPassesAttempted != current.MediumPassesAttempted) mask |= 1UL << 12;
+        if (prior.MediumPassesCompleted != current.MediumPassesCompleted) mask |= 1UL << 13;
+        if (prior.LongPassesAttempted != current.LongPassesAttempted) mask |= 1UL << 14;
+        if (prior.LongPassesCompleted != current.LongPassesCompleted) mask |= 1UL << 15;
+        if (prior.SwitchesAttempted != current.SwitchesAttempted) mask |= 1UL << 16;
+        if (prior.SwitchesCompleted != current.SwitchesCompleted) mask |= 1UL << 17;
+        if (prior.KeyHeaders != current.KeyHeaders) mask |= 1UL << 18;
+        if (prior.BlocksAllTypes != current.BlocksAllTypes) mask |= 1UL << 19;
+        if (prior.DirectFreeKickGoals != current.DirectFreeKickGoals) mask |= 1UL << 20;
+        if (prior.FlaggedClearances != current.FlaggedClearances) mask |= 1UL << 21;
+        if (prior.GoalsOutsideBox != current.GoalsOutsideBox) mask |= 1UL << 22;
+        if (prior.FreeKickShots != current.FreeKickShots) mask |= 1UL << 23;
+        return mask;
+    }
+
     private static ulong PlayerMask(PlayerTickData left, PlayerTickData right)
     {
         ulong mask = 0;
@@ -704,6 +913,7 @@ internal static partial class ArchiveFrameCodec
         Mark(39, left.SavesHeld != right.SavesHeld); Mark(40, left.SavesParried != right.SavesParried); Mark(41, left.SavesTipped != right.SavesTipped);
         Mark(42, left.ProgressivePasses != right.ProgressivePasses);
         Mark(43, left.Morale != right.Morale);
+        Mark(44, PlayerStatisticsMask(left, right) != 0);
         return mask;
         void Mark(int bit, bool changed) { if (changed) mask |= 1UL << bit; }
     }
@@ -722,6 +932,35 @@ internal static partial class ArchiveFrameCodec
         Int(39, value.SavesHeld); Int(40, value.SavesParried); Int(41, value.SavesTipped);
         Int(42, value.ProgressivePasses);
         Int(43, value.Morale ?? -1);
+        if ((mask & PlayerStatisticsField) != 0)
+        {
+            var statisticsMask = PlayerStatisticsMask(prior, value);
+            ArchiveBinary.WriteVarUInt64(writer, statisticsMask);
+            if ((statisticsMask & (1UL << 0)) != 0) WriteFloatXor(writer, value.Npxg, prior.Npxg);
+            if ((statisticsMask & (1UL << 1)) != 0) WriteFloatXor(writer, value.XgFaced, prior.XgFaced);
+            if ((statisticsMask & (1UL << 2)) != 0) WriteFloatXor(writer, value.XgOnTargetFaced, prior.XgOnTargetFaced);
+            if ((statisticsMask & (1UL << 3)) != 0) ArchiveBinary.WriteVarInt64(writer, (long)value.SubbedOnTick - prior.SubbedOnTick);
+            if ((statisticsMask & (1UL << 4)) != 0) ArchiveBinary.WriteVarInt64(writer, (long)value.LeftPitchTick - prior.LeftPitchTick);
+            if ((statisticsMask & (1UL << 5)) != 0) ArchiveBinary.WriteVarInt64(writer, (long)value.LongShots - prior.LongShots);
+            if ((statisticsMask & (1UL << 6)) != 0) ArchiveBinary.WriteVarInt64(writer, (long)value.HalfChances - prior.HalfChances);
+            if ((statisticsMask & (1UL << 7)) != 0) ArchiveBinary.WriteVarInt64(writer, (long)value.InjuredOffMinute - prior.InjuredOffMinute);
+            if ((statisticsMask & (1UL << 8)) != 0) ArchiveBinary.WriteVarInt64(writer, (long)value.YellowCardMinute - prior.YellowCardMinute);
+            if ((statisticsMask & (1UL << 9)) != 0) ArchiveBinary.WriteVarInt64(writer, (long)value.SentOffMinute - prior.SentOffMinute);
+            if ((statisticsMask & (1UL << 10)) != 0) ArchiveBinary.WriteVarInt64(writer, (long)value.ShortPassesAttempted - prior.ShortPassesAttempted);
+            if ((statisticsMask & (1UL << 11)) != 0) ArchiveBinary.WriteVarInt64(writer, (long)value.ShortPassesCompleted - prior.ShortPassesCompleted);
+            if ((statisticsMask & (1UL << 12)) != 0) ArchiveBinary.WriteVarInt64(writer, (long)value.MediumPassesAttempted - prior.MediumPassesAttempted);
+            if ((statisticsMask & (1UL << 13)) != 0) ArchiveBinary.WriteVarInt64(writer, (long)value.MediumPassesCompleted - prior.MediumPassesCompleted);
+            if ((statisticsMask & (1UL << 14)) != 0) ArchiveBinary.WriteVarInt64(writer, (long)value.LongPassesAttempted - prior.LongPassesAttempted);
+            if ((statisticsMask & (1UL << 15)) != 0) ArchiveBinary.WriteVarInt64(writer, (long)value.LongPassesCompleted - prior.LongPassesCompleted);
+            if ((statisticsMask & (1UL << 16)) != 0) ArchiveBinary.WriteVarInt64(writer, (long)value.SwitchesAttempted - prior.SwitchesAttempted);
+            if ((statisticsMask & (1UL << 17)) != 0) ArchiveBinary.WriteVarInt64(writer, (long)value.SwitchesCompleted - prior.SwitchesCompleted);
+            if ((statisticsMask & (1UL << 18)) != 0) ArchiveBinary.WriteVarInt64(writer, (long)value.KeyHeaders - prior.KeyHeaders);
+            if ((statisticsMask & (1UL << 19)) != 0) ArchiveBinary.WriteVarInt64(writer, (long)value.BlocksAllTypes - prior.BlocksAllTypes);
+            if ((statisticsMask & (1UL << 20)) != 0) ArchiveBinary.WriteVarInt64(writer, (long)value.DirectFreeKickGoals - prior.DirectFreeKickGoals);
+            if ((statisticsMask & (1UL << 21)) != 0) ArchiveBinary.WriteVarInt64(writer, (long)value.FlaggedClearances - prior.FlaggedClearances);
+            if ((statisticsMask & (1UL << 22)) != 0) ArchiveBinary.WriteVarInt64(writer, (long)value.GoalsOutsideBox - prior.GoalsOutsideBox);
+            if ((statisticsMask & (1UL << 23)) != 0) ArchiveBinary.WriteVarInt64(writer, (long)value.FreeKickShots - prior.FreeKickShots);
+        }
         void Int(int bit, int item) { if ((mask & (1UL << bit)) != 0) ArchiveBinary.WriteVarInt64(writer, item); }
         void Float(int bit, float item)
         {
@@ -737,7 +976,7 @@ internal static partial class ArchiveFrameCodec
         int Int(int bit, int oldValue) => (mask & (1UL << bit)) == 0 ? oldValue : checked((int)ArchiveBinary.ReadVarInt64(reader));
         float Float(int bit, float oldValue) => (mask & (1UL << bit)) == 0 ? oldValue : ReadFloatXor(reader, oldValue);
         bool Bool(int bit, bool oldValue) => (mask & (1UL << bit)) == 0 ? oldValue : reader.ReadBoolean();
-        return prior with
+        var current = prior with
         {
             Rating = Float(0, prior.Rating), IsSubstitute = Bool(1, prior.IsSubstitute), IsOnPitch = Bool(2, prior.IsOnPitch),
             SubbedOnMinute = Int(3, prior.SubbedOnMinute), SubbedOffMinute = Int(4, prior.SubbedOffMinute), Penalties = Int(5, prior.Penalties),
@@ -755,6 +994,38 @@ internal static partial class ArchiveFrameCodec
             SavesParried = Int(40, prior.SavesParried), SavesTipped = Int(41, prior.SavesTipped),
             ProgressivePasses = Int(42, prior.ProgressivePasses),
             Morale = ReadMorale()
+        };
+
+        if ((mask & PlayerStatisticsField) == 0) return current;
+        var statisticsMask = ArchiveBinary.ReadVarUInt64(reader);
+        if ((statisticsMask & ~AllPlayerStatisticsFields) != 0)
+            throw new ArchiveFormatException("unknown_player_field", "2.15 player statistics contain unknown fields.");
+        return current with
+        {
+            Npxg = (statisticsMask & (1UL << 0)) == 0 ? prior.Npxg : ReadFloatXor(reader, prior.Npxg),
+            XgFaced = (statisticsMask & (1UL << 1)) == 0 ? prior.XgFaced : ReadFloatXor(reader, prior.XgFaced),
+            XgOnTargetFaced = (statisticsMask & (1UL << 2)) == 0 ? prior.XgOnTargetFaced : ReadFloatXor(reader, prior.XgOnTargetFaced),
+            SubbedOnTick = (statisticsMask & (1UL << 3)) == 0 ? prior.SubbedOnTick : checked((int)(prior.SubbedOnTick + ArchiveBinary.ReadVarInt64(reader))),
+            LeftPitchTick = (statisticsMask & (1UL << 4)) == 0 ? prior.LeftPitchTick : checked((int)(prior.LeftPitchTick + ArchiveBinary.ReadVarInt64(reader))),
+            LongShots = (statisticsMask & (1UL << 5)) == 0 ? prior.LongShots : checked((int)(prior.LongShots + ArchiveBinary.ReadVarInt64(reader))),
+            HalfChances = (statisticsMask & (1UL << 6)) == 0 ? prior.HalfChances : checked((int)(prior.HalfChances + ArchiveBinary.ReadVarInt64(reader))),
+            InjuredOffMinute = (statisticsMask & (1UL << 7)) == 0 ? prior.InjuredOffMinute : checked((int)(prior.InjuredOffMinute + ArchiveBinary.ReadVarInt64(reader))),
+            YellowCardMinute = (statisticsMask & (1UL << 8)) == 0 ? prior.YellowCardMinute : checked((int)(prior.YellowCardMinute + ArchiveBinary.ReadVarInt64(reader))),
+            SentOffMinute = (statisticsMask & (1UL << 9)) == 0 ? prior.SentOffMinute : checked((int)(prior.SentOffMinute + ArchiveBinary.ReadVarInt64(reader))),
+            ShortPassesAttempted = (statisticsMask & (1UL << 10)) == 0 ? prior.ShortPassesAttempted : checked((int)(prior.ShortPassesAttempted + ArchiveBinary.ReadVarInt64(reader))),
+            ShortPassesCompleted = (statisticsMask & (1UL << 11)) == 0 ? prior.ShortPassesCompleted : checked((int)(prior.ShortPassesCompleted + ArchiveBinary.ReadVarInt64(reader))),
+            MediumPassesAttempted = (statisticsMask & (1UL << 12)) == 0 ? prior.MediumPassesAttempted : checked((int)(prior.MediumPassesAttempted + ArchiveBinary.ReadVarInt64(reader))),
+            MediumPassesCompleted = (statisticsMask & (1UL << 13)) == 0 ? prior.MediumPassesCompleted : checked((int)(prior.MediumPassesCompleted + ArchiveBinary.ReadVarInt64(reader))),
+            LongPassesAttempted = (statisticsMask & (1UL << 14)) == 0 ? prior.LongPassesAttempted : checked((int)(prior.LongPassesAttempted + ArchiveBinary.ReadVarInt64(reader))),
+            LongPassesCompleted = (statisticsMask & (1UL << 15)) == 0 ? prior.LongPassesCompleted : checked((int)(prior.LongPassesCompleted + ArchiveBinary.ReadVarInt64(reader))),
+            SwitchesAttempted = (statisticsMask & (1UL << 16)) == 0 ? prior.SwitchesAttempted : checked((int)(prior.SwitchesAttempted + ArchiveBinary.ReadVarInt64(reader))),
+            SwitchesCompleted = (statisticsMask & (1UL << 17)) == 0 ? prior.SwitchesCompleted : checked((int)(prior.SwitchesCompleted + ArchiveBinary.ReadVarInt64(reader))),
+            KeyHeaders = (statisticsMask & (1UL << 18)) == 0 ? prior.KeyHeaders : checked((int)(prior.KeyHeaders + ArchiveBinary.ReadVarInt64(reader))),
+            BlocksAllTypes = (statisticsMask & (1UL << 19)) == 0 ? prior.BlocksAllTypes : checked((int)(prior.BlocksAllTypes + ArchiveBinary.ReadVarInt64(reader))),
+            DirectFreeKickGoals = (statisticsMask & (1UL << 20)) == 0 ? prior.DirectFreeKickGoals : checked((int)(prior.DirectFreeKickGoals + ArchiveBinary.ReadVarInt64(reader))),
+            FlaggedClearances = (statisticsMask & (1UL << 21)) == 0 ? prior.FlaggedClearances : checked((int)(prior.FlaggedClearances + ArchiveBinary.ReadVarInt64(reader))),
+            GoalsOutsideBox = (statisticsMask & (1UL << 22)) == 0 ? prior.GoalsOutsideBox : checked((int)(prior.GoalsOutsideBox + ArchiveBinary.ReadVarInt64(reader))),
+            FreeKickShots = (statisticsMask & (1UL << 23)) == 0 ? prior.FreeKickShots : checked((int)(prior.FreeKickShots + ArchiveBinary.ReadVarInt64(reader)))
         };
 
         int? ReadMorale()

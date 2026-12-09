@@ -1248,10 +1248,32 @@ internal sealed partial class GameMatchTickHook : IDisposable
             SavesHeld: ReadByteDirect(stats + Offsets.PlayerStats.SavesHeld),
             SavesParried: ReadByteDirect(stats + Offsets.PlayerStats.SavesParried),
             SavesTipped: ReadByteDirect(stats + Offsets.PlayerStats.SavesTipped),
-            DistanceM: ReadFloatDirect(stats + Offsets.PlayerStats.DistanceM))
-        {
-            Morale = Math.Clamp((int)unchecked((sbyte)rawMorale), 1, 20)
-        };
+            DistanceM: ReadFloatDirect(stats + Offsets.PlayerStats.DistanceM),
+            Morale: Math.Clamp((int)unchecked((sbyte)rawMorale), 1, 20),
+            Npxg: ReadFloatDirect(stats + Offsets.PlayerStats.Npxg),
+            XgFaced: ReadFloatDirect(stats + Offsets.PlayerStats.XgFaced),
+            XgOnTargetFaced: ReadFloatDirect(stats + Offsets.PlayerStats.XgOnTargetFaced),
+            SubbedOnTick: Marshal.ReadInt32(stats + Offsets.PlayerStats.SubbedOnTick),
+            LeftPitchTick: Marshal.ReadInt32(stats + Offsets.PlayerStats.LeftPitchTick),
+            LongShots: ReadByteDirect(stats + Offsets.PlayerStats.LongShots),
+            HalfChances: ReadByteDirect(stats + Offsets.PlayerStats.HalfChances),
+            InjuredOffMinute: ReadByteDirect(stats + Offsets.PlayerStats.InjuredOffMinute),
+            YellowCardMinute: ReadByteDirect(stats + Offsets.PlayerStats.YellowCardMinute),
+            SentOffMinute: ReadByteDirect(stats + Offsets.PlayerStats.SentOffMinute),
+            ShortPassesAttempted: ReadByteDirect(stats + Offsets.PlayerStats.ShortPassesAttempted),
+            ShortPassesCompleted: ReadByteDirect(stats + Offsets.PlayerStats.ShortPassesCompleted),
+            MediumPassesAttempted: ReadByteDirect(stats + Offsets.PlayerStats.MediumPassesAttempted),
+            MediumPassesCompleted: ReadByteDirect(stats + Offsets.PlayerStats.MediumPassesCompleted),
+            LongPassesAttempted: ReadByteDirect(stats + Offsets.PlayerStats.LongPassesAttempted),
+            LongPassesCompleted: ReadByteDirect(stats + Offsets.PlayerStats.LongPassesCompleted),
+            SwitchesAttempted: ReadByteDirect(stats + Offsets.PlayerStats.SwitchesAttempted),
+            SwitchesCompleted: ReadByteDirect(stats + Offsets.PlayerStats.SwitchesCompleted),
+            KeyHeaders: ReadByteDirect(stats + Offsets.PlayerStats.KeyHeaders),
+            BlocksAllTypes: ReadByteDirect(stats + Offsets.PlayerStats.BlocksAllTypes),
+            DirectFreeKickGoals: ReadByteDirect(stats + Offsets.PlayerStats.DirectFreeKickGoals),
+            FlaggedClearances: ReadByteDirect(stats + Offsets.PlayerStats.FlaggedClearances),
+            GoalsOutsideBox: ReadByteDirect(stats + Offsets.PlayerStats.GoalsOutsideBox),
+            FreeKickShots: ReadByteDirect(stats + Offsets.PlayerStats.FreeKickShots));
         return true;
     }
 
@@ -1457,18 +1479,18 @@ internal sealed partial class GameMatchTickHook : IDisposable
             ReadByte(source, Offsets.PlayerStats.Aerials),
             ReadByte(source, Offsets.PlayerStats.AerialsWon),
             ReadByte(source, Offsets.PlayerStats.Interceptions),
-            ReadByte(source, Offsets.PlayerStats.ErrorsLeadingToShotOrGoalCandidate),
+            ReadByte(source, Offsets.PlayerStats.GoalMistakes),
             ReadByte(source, Offsets.PlayerStats.TeamGoalsWhileOnPitch),
             ReadByte(source, Offsets.PlayerStats.TeamConcededWhileOnPitch),
             ReadByte(source, Offsets.PlayerStats.PossessionWon),
             ReadByte(source, Offsets.PlayerStats.Clearances),
-            ReadByte(source, Offsets.PlayerStats.CrossAttemptsTypeOne),
-            ReadByte(source, Offsets.PlayerStats.CrossAttemptsTypeTwo),
-            ReadByte(source, Offsets.PlayerStats.CrossCompletionsTypeOne),
-            ReadByte(source, Offsets.PlayerStats.CrossCompletionsTypeTwo),
+            ReadByte(source, Offsets.PlayerStats.HighCrossesAttempted),
+            ReadByte(source, Offsets.PlayerStats.LowCrossesAttempted),
+            ReadByte(source, Offsets.PlayerStats.HighCrossesCompleted),
+            ReadByte(source, Offsets.PlayerStats.LowCrossesCompleted),
             ReadByte(source, Offsets.PlayerStats.GoalsConceded),
             ReadByte(source, Offsets.PlayerStats.Offsides),
-            ReadByte(source, Offsets.PlayerStats.HeadersLost),
+            ReadByte(source, Offsets.PlayerStats.AerialsLost),
             ReadByte(source, Offsets.PlayerStats.PossessionLost),
             ReadByte(source, Offsets.PlayerStats.PressesAttempted),
             ReadByte(source, Offsets.PlayerStats.PressesWon),
@@ -1623,7 +1645,7 @@ internal sealed partial class GameMatchTickHook : IDisposable
     {
         var teamBase = snapshot.TeamBase;
         if (teamBase == default ||
-            !VirtualMemory.IsReadable(teamBase, Offsets.TeamBase.MatchSquadUnconfirmed + IntPtr.Size))
+            !VirtualMemory.IsReadable(teamBase, Offsets.TeamBase.PlayerStatsTable + IntPtr.Size))
         {
             return default;
         }
@@ -1650,13 +1672,66 @@ internal sealed partial class GameMatchTickHook : IDisposable
             AerialsWon: Marshal.ReadInt16(teamBase + Offsets.TeamBase.AerialsWon),
             ProgressivePasses: Marshal.ReadInt16(teamBase + Offsets.TeamBase.ProgressivePasses),
             FinalThirdPasses: Marshal.ReadInt16(teamBase + Offsets.TeamBase.FinalThirdPasses),
-            TacklesAttempted: ReadByteDirect(teamBase + Offsets.TeamBase.TacklesAttempted),
-            TacklesWon: ReadByteDirect(teamBase + Offsets.TeamBase.TacklesWon),
+            TacklesAttempted: Marshal.ReadInt16(teamBase + Offsets.TeamBase.TacklesAttempted),
+            TacklesWon: Marshal.ReadInt16(teamBase + Offsets.TeamBase.TacklesWon),
             Fouls: ReadByteDirect(teamBase + Offsets.TeamBase.Fouls),
             Corners: ReadByteDirect(teamBase + Offsets.TeamBase.Corners),
             Offsides: ReadByteDirect(teamBase + Offsets.TeamBase.Offsides),
             YellowCards: ReadByteDirect(teamBase + Offsets.TeamBase.YellowCards),
-            RedCards: ReadByteDirect(teamBase + Offsets.TeamBase.RedCards));
+            RedCards: ReadByteDirect(teamBase + Offsets.TeamBase.RedCards),
+            OpenPlayXa: ReadFloatDirect(teamBase + Offsets.TeamBase.OpenPlayXa),
+            Clearances: Marshal.ReadInt16(teamBase + Offsets.TeamBase.Clearances),
+            AerialsLost: Marshal.ReadInt16(teamBase + Offsets.TeamBase.AerialsLost),
+            Interceptions: Marshal.ReadInt16(teamBase + Offsets.TeamBase.Interceptions),
+            ShortPassesAttempted: Marshal.ReadInt16(teamBase + Offsets.TeamBase.ShortPassesAttempted),
+            ShortPassesCompleted: Marshal.ReadInt16(teamBase + Offsets.TeamBase.ShortPassesCompleted),
+            MediumPassesAttempted: Marshal.ReadInt16(teamBase + Offsets.TeamBase.MediumPassesAttempted),
+            MediumPassesCompleted: Marshal.ReadInt16(teamBase + Offsets.TeamBase.MediumPassesCompleted),
+            LongPassesAttempted: Marshal.ReadInt16(teamBase + Offsets.TeamBase.LongPassesAttempted),
+            LongPassesCompleted: Marshal.ReadInt16(teamBase + Offsets.TeamBase.LongPassesCompleted),
+            SwitchesAttempted: Marshal.ReadInt16(teamBase + Offsets.TeamBase.SwitchesAttempted),
+            SwitchesCompleted: Marshal.ReadInt16(teamBase + Offsets.TeamBase.SwitchesCompleted),
+            PressesAttempted: Marshal.ReadInt16(teamBase + Offsets.TeamBase.PressesAttempted),
+            PressesWon: Marshal.ReadInt16(teamBase + Offsets.TeamBase.PressesWon),
+            FlaggedClearances: Marshal.ReadInt16(teamBase + Offsets.TeamBase.FlaggedClearances),
+            PassesDefensiveThird: Marshal.ReadInt16(teamBase + Offsets.TeamBase.PassesDefensiveThird),
+            PassesMiddleThird: Marshal.ReadInt16(teamBase + Offsets.TeamBase.PassesMiddleThird),
+            PassesCompletedDefensiveThird: Marshal.ReadInt16(teamBase + Offsets.TeamBase.PassesCompletedDefensiveThird),
+            PassesCompletedMiddleThird: Marshal.ReadInt16(teamBase + Offsets.TeamBase.PassesCompletedMiddleThird),
+            PassesCompletedAttackingThird: Marshal.ReadInt16(teamBase + Offsets.TeamBase.PassesCompletedAttackingThird),
+            LongShots: ReadByteDirect(teamBase + Offsets.TeamBase.LongShots),
+            BlocksAllTypes: ReadByteDirect(teamBase + Offsets.TeamBase.BlocksAllTypes),
+            PenaltyAttempts: ReadByteDirect(teamBase + Offsets.TeamBase.PenaltyAttempts),
+            Penalties: ReadByteDirect(teamBase + Offsets.TeamBase.Penalties),
+            HalfChances: ReadByteDirect(teamBase + Offsets.TeamBase.HalfChances),
+            HitWoodwork: ReadByteDirect(teamBase + Offsets.TeamBase.HitWoodwork),
+            OwnGoals: ReadByteDirect(teamBase + Offsets.TeamBase.OwnGoals),
+            SavesHeld: ReadByteDirect(teamBase + Offsets.TeamBase.SavesHeld),
+            SavesParried: ReadByteDirect(teamBase + Offsets.TeamBase.SavesParried),
+            SavesTipped: ReadByteDirect(teamBase + Offsets.TeamBase.SavesTipped),
+            PenaltiesFaced: ReadByteDirect(teamBase + Offsets.TeamBase.PenaltiesFaced),
+            PenaltiesSavedByOpponent: ReadByteDirect(teamBase + Offsets.TeamBase.PenaltiesSavedByOpponent),
+            DefensiveBlocks: ReadByteDirect(teamBase + Offsets.TeamBase.DefensiveBlocks),
+            FreeKicks: ReadByteDirect(teamBase + Offsets.TeamBase.FreeKicks),
+            ThrowIns: ReadByteDirect(teamBase + Offsets.TeamBase.ThrowIns),
+            DefensiveActionsZone0: Marshal.ReadInt32(teamBase + Offsets.TeamBase.DefensiveActionsZone0),
+            DefensiveActionsZone1: Marshal.ReadInt32(teamBase + Offsets.TeamBase.DefensiveActionsZone1),
+            DefensiveActionsZone2: Marshal.ReadInt32(teamBase + Offsets.TeamBase.DefensiveActionsZone2),
+            DefensiveActionsZone3: Marshal.ReadInt32(teamBase + Offsets.TeamBase.DefensiveActionsZone3),
+            DefensiveActionsZone4: Marshal.ReadInt32(teamBase + Offsets.TeamBase.DefensiveActionsZone4),
+            DefensiveActionsZone5: Marshal.ReadInt32(teamBase + Offsets.TeamBase.DefensiveActionsZone5),
+            PossessionWonZone0: Marshal.ReadInt32(teamBase + Offsets.TeamBase.PossessionWonZone0),
+            PossessionWonZone1: Marshal.ReadInt32(teamBase + Offsets.TeamBase.PossessionWonZone1),
+            PossessionWonZone2: Marshal.ReadInt32(teamBase + Offsets.TeamBase.PossessionWonZone2),
+            PossessionWonZone3: Marshal.ReadInt32(teamBase + Offsets.TeamBase.PossessionWonZone3),
+            PossessionWonZone4: Marshal.ReadInt32(teamBase + Offsets.TeamBase.PossessionWonZone4),
+            PossessionWonZone5: Marshal.ReadInt32(teamBase + Offsets.TeamBase.PossessionWonZone5),
+            PossessionLostZone0: Marshal.ReadInt32(teamBase + Offsets.TeamBase.PossessionLostZone0),
+            PossessionLostZone1: Marshal.ReadInt32(teamBase + Offsets.TeamBase.PossessionLostZone1),
+            PossessionLostZone2: Marshal.ReadInt32(teamBase + Offsets.TeamBase.PossessionLostZone2),
+            PossessionLostZone3: Marshal.ReadInt32(teamBase + Offsets.TeamBase.PossessionLostZone3),
+            PossessionLostZone4: Marshal.ReadInt32(teamBase + Offsets.TeamBase.PossessionLostZone4),
+            PossessionLostZone5: Marshal.ReadInt32(teamBase + Offsets.TeamBase.PossessionLostZone5));
     }
 
     private static byte ReadByteDirect(nint address) => Marshal.ReadByte(address);
@@ -2136,8 +2211,8 @@ internal sealed partial class GameMatchTickHook : IDisposable
         PassesCompleted: ReadOptionalUInt16(detailed + Offsets.SeasonDetailedStats.PassesCompleted),
         TacklesAttempted: ReadOptionalUInt16(detailed + Offsets.SeasonDetailedStats.TacklesAttempted),
         TacklesWon: ReadOptionalUInt16(detailed + Offsets.SeasonDetailedStats.TacklesWon),
-        HeadersAttempted: ReadOptionalUInt16(detailed + Offsets.SeasonDetailedStats.HeadersAttempted),
-        HeadersWon: ReadOptionalUInt16(detailed + Offsets.SeasonDetailedStats.HeadersWon),
+        HeadersAttempted: ReadOptionalUInt16(detailed + Offsets.SeasonDetailedStats.AerialsAttempted),
+        HeadersWon: ReadOptionalUInt16(detailed + Offsets.SeasonDetailedStats.AerialsWon),
         Dribbles: ReadOptionalUInt16(detailed + Offsets.SeasonDetailedStats.Dribbles),
         Fouls: ReadOptionalUInt16(detailed + Offsets.SeasonDetailedStats.Fouls),
         Fouled: ReadOptionalUInt16(detailed + Offsets.SeasonDetailedStats.Fouled),
@@ -2161,7 +2236,7 @@ internal sealed partial class GameMatchTickHook : IDisposable
         GoalsOutsideBox: ReadOptionalUInt16(detailed + Offsets.SeasonDetailedStats.GoalsOutsideBox),
         OpenPlayCrossesAttempted: ReadOptionalUInt16(detailed + Offsets.SeasonDetailedStats.OpenPlayCrossesAttempted),
         ShotsOutsideBox: ReadOptionalUInt16(detailed + Offsets.SeasonDetailedStats.ShotsOutsideBox),
-        GoalsPreventedTimes100: ReadOptionalUInt16(detailed + Offsets.SeasonDetailedStats.GoalsPreventedTimes100),
+        GoalsPreventedTimes100: ReadOptionalInt16(detailed + Offsets.SeasonDetailedStats.GoalsPreventedTimes100),
         Sprints: ReadOptionalUInt16(detailed + Offsets.SeasonDetailedStats.Sprints),
         ProgressivePasses: ReadOptionalUInt16(detailed + Offsets.SeasonDetailedStats.ProgressivePasses),
         PressesAttempted: ReadOptionalUInt16(detailed + Offsets.SeasonDetailedStats.PressesAttempted),
@@ -2170,7 +2245,24 @@ internal sealed partial class GameMatchTickHook : IDisposable
         NonPenaltyExpectedGoalsTimes100: ReadOptionalUInt16(detailed + Offsets.SeasonDetailedStats.NonPenaltyExpectedGoalsTimes100),
         CrossesAttempted: ReadOptionalUInt16(detailed + Offsets.SeasonDetailedStats.CrossesAttempted),
         CrossesCompleted: ReadOptionalUInt16(detailed + Offsets.SeasonDetailedStats.CrossesCompleted),
-        HeadersLost: ReadOptionalUInt16(detailed + Offsets.SeasonDetailedStats.HeadersLost));
+        HeadersLost: ReadOptionalUInt16(detailed + Offsets.SeasonDetailedStats.AerialsLost),
+        ExpectedGoalsFacedTimes100: ReadOptionalUInt16(detailed + Offsets.SeasonDetailedStats.ExpectedGoalsFacedTimes100),
+        SavesTipped: ReadOptionalUInt16(detailed + Offsets.SeasonDetailedStats.SavesTipped),
+        ExpectedGoalsOnTargetFacedTimes100: ReadOptionalUInt16(detailed + Offsets.SeasonDetailedStats.ExpectedGoalsOnTargetFacedTimes100),
+        KeyHeaders: ReadOptionalUInt16(detailed + Offsets.SeasonDetailedStats.KeyHeaders),
+        DirectFreeKickGoals: ReadOptionalUInt16(detailed + Offsets.SeasonDetailedStats.DirectFreeKickGoals),
+        SecondYellowCards: ReadOptionalUInt16(detailed + Offsets.SeasonDetailedStats.SecondYellowCards),
+        FreeKickShots: ReadOptionalUInt16(detailed + Offsets.SeasonDetailedStats.FreeKickShots),
+        GoalsMinusExpectedGoalsTimes100: ReadOptionalInt16(detailed + Offsets.SeasonDetailedStats.GoalsMinusExpectedGoalsTimes100),
+        DefensiveBlocks: ReadOptionalUInt16(detailed + Offsets.SeasonDetailedStats.DefensiveBlocks),
+        ShortPassesAttempted: ReadOptionalUInt16(detailed + Offsets.SeasonDetailedStats.ShortPassesAttempted),
+        ShortPassesCompleted: ReadOptionalUInt16(detailed + Offsets.SeasonDetailedStats.ShortPassesCompleted),
+        MediumPassesAttempted: ReadOptionalUInt16(detailed + Offsets.SeasonDetailedStats.MediumPassesAttempted),
+        MediumPassesCompleted: ReadOptionalUInt16(detailed + Offsets.SeasonDetailedStats.MediumPassesCompleted),
+        LongPassesAttempted: ReadOptionalUInt16(detailed + Offsets.SeasonDetailedStats.LongPassesAttempted),
+        LongPassesCompleted: ReadOptionalUInt16(detailed + Offsets.SeasonDetailedStats.LongPassesCompleted),
+        SwitchesAttempted: ReadOptionalUInt16(detailed + Offsets.SeasonDetailedStats.SwitchesAttempted),
+        SwitchesCompleted: ReadOptionalUInt16(detailed + Offsets.SeasonDetailedStats.SwitchesCompleted));
 
     private PlayerAttributes? ReadPlayerAttributes(nint person)
     {
@@ -2291,6 +2383,11 @@ internal sealed partial class GameMatchTickHook : IDisposable
     private int? ReadOptionalUInt16(nint address)
     {
         return _memoryReader.TryReadUInt16(address, out var value) ? value : null;
+    }
+
+    private int? ReadOptionalInt16(nint address)
+    {
+        return _memoryReader.TryReadInt16(address, out var value) ? value : null;
     }
 
     private string? ReadPersonName(nint person, int fieldOffset)

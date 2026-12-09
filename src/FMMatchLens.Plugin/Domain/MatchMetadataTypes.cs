@@ -33,6 +33,10 @@ internal sealed record PlayerSeasonStatsSlot(
     int? CleanSheets,
     PlayerSeasonDetailedStats? Detailed);
 
+// Existing TacklesAttempted/TacklesWon, HeadersAttempted/HeadersWon and Blocks
+// retain raw shared words +0x0C/+0x0E/+0x10/+0x12/+0x40 for later role interpretation.
+// SavesTipped (+0x32) and ExpectedGoalsOnTargetFacedTimes100 (+0x34) are
+// also raw shared words: outfield players use them for cross subtypes.
 internal sealed record PlayerSeasonDetailedStats(
     int? TeamGoals,
     int? TeamGoalsConceded,
@@ -75,7 +79,24 @@ internal sealed record PlayerSeasonDetailedStats(
     int? NonPenaltyExpectedGoalsTimes100,
     int? CrossesAttempted,
     int? CrossesCompleted,
-    int? HeadersLost);
+    int? HeadersLost,
+    int? ExpectedGoalsFacedTimes100 = null,
+    int? SavesTipped = null,
+    int? ExpectedGoalsOnTargetFacedTimes100 = null,
+    int? KeyHeaders = null,
+    int? DirectFreeKickGoals = null,
+    int? SecondYellowCards = null,
+    int? FreeKickShots = null,
+    int? GoalsMinusExpectedGoalsTimes100 = null,
+    int? DefensiveBlocks = null,
+    int? ShortPassesAttempted = null,
+    int? ShortPassesCompleted = null,
+    int? MediumPassesAttempted = null,
+    int? MediumPassesCompleted = null,
+    int? LongPassesAttempted = null,
+    int? LongPassesCompleted = null,
+    int? SwitchesAttempted = null,
+    int? SwitchesCompleted = null);
 
 internal sealed record PlayerProfile(
     int? WeeklyWage,

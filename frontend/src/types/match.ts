@@ -296,6 +296,23 @@ export type PlayerSeasonStatsSlot = {
 }
 
 export type PlayerSeasonDetailedStats = {
+  expectedGoalsFacedTimes100?: number
+  savesTipped?: number
+  expectedGoalsOnTargetFacedTimes100?: number
+  keyHeaders?: number
+  directFreeKickGoals?: number
+  secondYellowCards?: number
+  freeKickShots?: number
+  goalsMinusExpectedGoalsTimes100?: number
+  defensiveBlocks?: number
+  shortPassesAttempted?: number
+  shortPassesCompleted?: number
+  mediumPassesAttempted?: number
+  mediumPassesCompleted?: number
+  longPassesAttempted?: number
+  longPassesCompleted?: number
+  switchesAttempted?: number
+  switchesCompleted?: number
   teamGoals?: number
   teamGoalsConceded?: number
   wins?: number

@@ -23,7 +23,7 @@ internal static partial class ArchiveFrameCodec
         long sequence = 0, captured = 0;
         int display = 0, period = 0;
         float halfWidth = 0, halfLength = 0;
-        var playerFields = minor >= 12 ? CompactPlayerFields : minor >= 8 ? Version28CompactPlayerFields
+        var playerFields = minor >= 15 ? CompactPlayerFields : minor >= 12 ? Version212PlayerFields & ~DistanceField : minor >= 8 ? Version28CompactPlayerFields
             : minor >= 7 ? Version27CompactPlayerFields : minor >= 6 ? Version27PlayerFields : LegacyPlayerFields;
         for (var frame = 0; frame < count; frame++)
         {
@@ -46,13 +46,15 @@ internal static partial class ArchiveFrameCodec
             }
             if (preview)
             {
-                home = ReadTeamDelta(r, home, minor >= 6 ? AllTeamFields : LegacyTeamFields);
-                away = ReadTeamDelta(r, away, minor >= 6 ? AllTeamFields : LegacyTeamFields);
+                home = ReadTeamDelta(r, home, minor >= 6 ? AllTeamFields : LegacyTeamFields, minor);
+                away = ReadTeamDelta(r, away, minor >= 6 ? AllTeamFields : LegacyTeamFields, minor);
             }
             else
             {
                 SkipMaskValues(r, minor >= 6 ? AllTeamFields : LegacyTeamFields);
+                if (minor >= 15) SkipMaskValues(r, AllTeamStatisticsFields);
                 SkipMaskValues(r, minor >= 6 ? AllTeamFields : LegacyTeamFields);
+                if (minor >= 15) SkipMaskValues(r, AllTeamStatisticsFields);
             }
             if ((flags & RosterResetFlag) != 0)
             {
@@ -142,6 +144,7 @@ internal static partial class ArchiveFrameCodec
                 else if (marker > 3 || (marker == 0 && frame == 0))
                     throw new ArchiveFormatException("invalid_tactics", "Invalid tactical marker.");
             }
+
         }
         if (stream.Position != stream.Length) throw new ArchiveFormatException("trailing_data", "Trailing event chunk data.");
         // This projection is for the compact database preview only, never replay.
@@ -188,5 +191,6 @@ internal static partial class ArchiveFrameCodec
             if (bit is 1 or 2) r.ReadByte();
             else ArchiveBinary.ReadVarUInt64(r);
         }
+        if ((mask & PlayerStatisticsField) != 0) SkipMaskValues(r, AllPlayerStatisticsFields);
     }
 }

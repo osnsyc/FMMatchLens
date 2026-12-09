@@ -63,7 +63,8 @@ internal static class ArchiveWireFormat
     // morale (player field bit 43). Earlier 2.x payload layouts remain readable.
     // 2.13 adds nullable fixture stage/round/leg names and match-context deltas.
     // 2.14 stores venue dimensions only in match metadata, never in frame blocks.
-    internal const ushort StructureMinor = 14;
+    // 2.15 expands team/player statistics masks and season metadata.
+    internal const ushort StructureMinor = 15;
     internal const byte Legacy21BlockStructure = 1;
     internal const byte Legacy21FramePayloadMarker = 1;
 }

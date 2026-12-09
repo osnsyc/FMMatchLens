@@ -22,7 +22,7 @@ import {
 const magic = "FMLENS2\0"
 const archiveStructureMajor = 2
 const firstSupportedStructureMinor = 1
-const archiveStructureMinor = 14
+const archiveStructureMinor = 15
 const legacy21FramePayloadMarker = 1
 const legacy21BlockStructure = 1
 const metadataRecord = 1
@@ -39,7 +39,8 @@ const allTeamFields = (1n << 25n) - 1n
 const legacyPlayerFields = (1n << 39n) - 1n
 const version27PlayerFields = (1n << 42n) - 1n
 const version28PlayerFields = (1n << 43n) - 1n
-const allPlayerFields = (1n << 44n) - 1n
+const version212PlayerFields = (1n << 44n) - 1n
+const allPlayerFields = (1n << 45n) - 1n
 const compactPlayerFields = allPlayerFields & ~(1n << 36n)
 const version28CompactPlayerFields = version28PlayerFields & ~(1n << 36n)
 const version27CompactPlayerFields = version27PlayerFields & ~(1n << 36n)
@@ -274,8 +275,10 @@ function readFrames(
 ) {
   const reader = new ArchiveBufferReader(payload)
   const supportedTeamFields = structureMinor >= 6 ? allTeamFields : legacyTeamFields
-  const supportedPlayerFields = structureMinor >= 12
+  const supportedPlayerFields = structureMinor >= 15
     ? compactPlayerFields
+    : structureMinor >= 12
+      ? version212PlayerFields & ~(1n << 36n)
     : structureMinor >= 8
       ? version28CompactPlayerFields
       : structureMinor >= 7
@@ -319,8 +322,8 @@ function readFrames(
       halfPitchLength = reader.readFloat32()
       validatePitch(halfPitchWidth, halfPitchLength)
     }
-    const home = readTeamDelta(reader, previous?.home, supportedTeamFields)
-    const away = readTeamDelta(reader, previous?.away, supportedTeamFields)
+    const home = readTeamDelta(reader, previous?.home, supportedTeamFields, structureMinor)
+    const away = readTeamDelta(reader, previous?.away, supportedTeamFields, structureMinor)
     let players: RealtimePlayer[]
     if (rosterReset) {
       const count = reader.readVarUint()
@@ -563,7 +566,97 @@ function readRawRecordTail(reader: ArchiveBufferReader, previous: Uint8Array[] |
 }
 
 
-function readTeamDelta(reader: ArchiveBufferReader, previous: RealtimeTeam | undefined, supportedTeamFields: bigint): RealtimeTeam {
+
+// Field order is the 2.15 archive contract; each mask is independent of the legacy mask.
+function readTeamStatistics(reader: ArchiveBufferReader, prior: RealtimeTeam | undefined, current: RealtimeTeam) {
+  const mask = reader.readVarUintBig()
+  if ((mask >> 53n) !== 0n) throw new ArchiveError("2.15 team statistics contain unknown fields")
+  current.openPlayXa = (mask & (1n << 0n)) === 0n ? (prior?.openPlayXa ?? 0) : reader.readFloatXor(prior?.openPlayXa ?? 0)
+  current.clearances = (mask & (1n << 1n)) === 0n ? (prior?.clearances ?? 0) : addSafe(prior?.clearances ?? 0, reader.readVarInt())
+  current.aerialsLost = (mask & (1n << 2n)) === 0n ? (prior?.aerialsLost ?? 0) : addSafe(prior?.aerialsLost ?? 0, reader.readVarInt())
+  current.interceptions = (mask & (1n << 3n)) === 0n ? (prior?.interceptions ?? 0) : addSafe(prior?.interceptions ?? 0, reader.readVarInt())
+  current.shortPassesAttempted = (mask & (1n << 4n)) === 0n ? (prior?.shortPassesAttempted ?? 0) : addSafe(prior?.shortPassesAttempted ?? 0, reader.readVarInt())
+  current.shortPassesCompleted = (mask & (1n << 5n)) === 0n ? (prior?.shortPassesCompleted ?? 0) : addSafe(prior?.shortPassesCompleted ?? 0, reader.readVarInt())
+  current.mediumPassesAttempted = (mask & (1n << 6n)) === 0n ? (prior?.mediumPassesAttempted ?? 0) : addSafe(prior?.mediumPassesAttempted ?? 0, reader.readVarInt())
+  current.mediumPassesCompleted = (mask & (1n << 7n)) === 0n ? (prior?.mediumPassesCompleted ?? 0) : addSafe(prior?.mediumPassesCompleted ?? 0, reader.readVarInt())
+  current.longPassesAttempted = (mask & (1n << 8n)) === 0n ? (prior?.longPassesAttempted ?? 0) : addSafe(prior?.longPassesAttempted ?? 0, reader.readVarInt())
+  current.longPassesCompleted = (mask & (1n << 9n)) === 0n ? (prior?.longPassesCompleted ?? 0) : addSafe(prior?.longPassesCompleted ?? 0, reader.readVarInt())
+  current.switchesAttempted = (mask & (1n << 10n)) === 0n ? (prior?.switchesAttempted ?? 0) : addSafe(prior?.switchesAttempted ?? 0, reader.readVarInt())
+  current.switchesCompleted = (mask & (1n << 11n)) === 0n ? (prior?.switchesCompleted ?? 0) : addSafe(prior?.switchesCompleted ?? 0, reader.readVarInt())
+  current.pressesAttempted = (mask & (1n << 12n)) === 0n ? (prior?.pressesAttempted ?? 0) : addSafe(prior?.pressesAttempted ?? 0, reader.readVarInt())
+  current.pressesWon = (mask & (1n << 13n)) === 0n ? (prior?.pressesWon ?? 0) : addSafe(prior?.pressesWon ?? 0, reader.readVarInt())
+  current.flaggedClearances = (mask & (1n << 14n)) === 0n ? (prior?.flaggedClearances ?? 0) : addSafe(prior?.flaggedClearances ?? 0, reader.readVarInt())
+  current.passesDefensiveThird = (mask & (1n << 15n)) === 0n ? (prior?.passesDefensiveThird ?? 0) : addSafe(prior?.passesDefensiveThird ?? 0, reader.readVarInt())
+  current.passesMiddleThird = (mask & (1n << 16n)) === 0n ? (prior?.passesMiddleThird ?? 0) : addSafe(prior?.passesMiddleThird ?? 0, reader.readVarInt())
+  current.passesCompletedDefensiveThird = (mask & (1n << 17n)) === 0n ? (prior?.passesCompletedDefensiveThird ?? 0) : addSafe(prior?.passesCompletedDefensiveThird ?? 0, reader.readVarInt())
+  current.passesCompletedMiddleThird = (mask & (1n << 18n)) === 0n ? (prior?.passesCompletedMiddleThird ?? 0) : addSafe(prior?.passesCompletedMiddleThird ?? 0, reader.readVarInt())
+  current.passesCompletedAttackingThird = (mask & (1n << 19n)) === 0n ? (prior?.passesCompletedAttackingThird ?? 0) : addSafe(prior?.passesCompletedAttackingThird ?? 0, reader.readVarInt())
+  current.longShots = (mask & (1n << 20n)) === 0n ? (prior?.longShots ?? 0) : addSafe(prior?.longShots ?? 0, reader.readVarInt())
+  current.blocksAllTypes = (mask & (1n << 21n)) === 0n ? (prior?.blocksAllTypes ?? 0) : addSafe(prior?.blocksAllTypes ?? 0, reader.readVarInt())
+  current.penaltyAttempts = (mask & (1n << 22n)) === 0n ? (prior?.penaltyAttempts ?? 0) : addSafe(prior?.penaltyAttempts ?? 0, reader.readVarInt())
+  current.penalties = (mask & (1n << 23n)) === 0n ? (prior?.penalties ?? 0) : addSafe(prior?.penalties ?? 0, reader.readVarInt())
+  current.halfChances = (mask & (1n << 24n)) === 0n ? (prior?.halfChances ?? 0) : addSafe(prior?.halfChances ?? 0, reader.readVarInt())
+  current.hitWoodwork = (mask & (1n << 25n)) === 0n ? (prior?.hitWoodwork ?? 0) : addSafe(prior?.hitWoodwork ?? 0, reader.readVarInt())
+  current.ownGoals = (mask & (1n << 26n)) === 0n ? (prior?.ownGoals ?? 0) : addSafe(prior?.ownGoals ?? 0, reader.readVarInt())
+  current.savesHeld = (mask & (1n << 27n)) === 0n ? (prior?.savesHeld ?? 0) : addSafe(prior?.savesHeld ?? 0, reader.readVarInt())
+  current.savesParried = (mask & (1n << 28n)) === 0n ? (prior?.savesParried ?? 0) : addSafe(prior?.savesParried ?? 0, reader.readVarInt())
+  current.savesTipped = (mask & (1n << 29n)) === 0n ? (prior?.savesTipped ?? 0) : addSafe(prior?.savesTipped ?? 0, reader.readVarInt())
+  current.penaltiesFaced = (mask & (1n << 30n)) === 0n ? (prior?.penaltiesFaced ?? 0) : addSafe(prior?.penaltiesFaced ?? 0, reader.readVarInt())
+  current.penaltiesSavedByOpponent = (mask & (1n << 31n)) === 0n ? (prior?.penaltiesSavedByOpponent ?? 0) : addSafe(prior?.penaltiesSavedByOpponent ?? 0, reader.readVarInt())
+  current.defensiveBlocks = (mask & (1n << 32n)) === 0n ? (prior?.defensiveBlocks ?? 0) : addSafe(prior?.defensiveBlocks ?? 0, reader.readVarInt())
+  current.freeKicks = (mask & (1n << 33n)) === 0n ? (prior?.freeKicks ?? 0) : addSafe(prior?.freeKicks ?? 0, reader.readVarInt())
+  current.throwIns = (mask & (1n << 34n)) === 0n ? (prior?.throwIns ?? 0) : addSafe(prior?.throwIns ?? 0, reader.readVarInt())
+  current.defensiveActionsZone0 = (mask & (1n << 35n)) === 0n ? (prior?.defensiveActionsZone0 ?? 0) : addSafe(prior?.defensiveActionsZone0 ?? 0, reader.readVarInt())
+  current.defensiveActionsZone1 = (mask & (1n << 36n)) === 0n ? (prior?.defensiveActionsZone1 ?? 0) : addSafe(prior?.defensiveActionsZone1 ?? 0, reader.readVarInt())
+  current.defensiveActionsZone2 = (mask & (1n << 37n)) === 0n ? (prior?.defensiveActionsZone2 ?? 0) : addSafe(prior?.defensiveActionsZone2 ?? 0, reader.readVarInt())
+  current.defensiveActionsZone3 = (mask & (1n << 38n)) === 0n ? (prior?.defensiveActionsZone3 ?? 0) : addSafe(prior?.defensiveActionsZone3 ?? 0, reader.readVarInt())
+  current.defensiveActionsZone4 = (mask & (1n << 39n)) === 0n ? (prior?.defensiveActionsZone4 ?? 0) : addSafe(prior?.defensiveActionsZone4 ?? 0, reader.readVarInt())
+  current.defensiveActionsZone5 = (mask & (1n << 40n)) === 0n ? (prior?.defensiveActionsZone5 ?? 0) : addSafe(prior?.defensiveActionsZone5 ?? 0, reader.readVarInt())
+  current.possessionWonZone0 = (mask & (1n << 41n)) === 0n ? (prior?.possessionWonZone0 ?? 0) : addSafe(prior?.possessionWonZone0 ?? 0, reader.readVarInt())
+  current.possessionWonZone1 = (mask & (1n << 42n)) === 0n ? (prior?.possessionWonZone1 ?? 0) : addSafe(prior?.possessionWonZone1 ?? 0, reader.readVarInt())
+  current.possessionWonZone2 = (mask & (1n << 43n)) === 0n ? (prior?.possessionWonZone2 ?? 0) : addSafe(prior?.possessionWonZone2 ?? 0, reader.readVarInt())
+  current.possessionWonZone3 = (mask & (1n << 44n)) === 0n ? (prior?.possessionWonZone3 ?? 0) : addSafe(prior?.possessionWonZone3 ?? 0, reader.readVarInt())
+  current.possessionWonZone4 = (mask & (1n << 45n)) === 0n ? (prior?.possessionWonZone4 ?? 0) : addSafe(prior?.possessionWonZone4 ?? 0, reader.readVarInt())
+  current.possessionWonZone5 = (mask & (1n << 46n)) === 0n ? (prior?.possessionWonZone5 ?? 0) : addSafe(prior?.possessionWonZone5 ?? 0, reader.readVarInt())
+  current.possessionLostZone0 = (mask & (1n << 47n)) === 0n ? (prior?.possessionLostZone0 ?? 0) : addSafe(prior?.possessionLostZone0 ?? 0, reader.readVarInt())
+  current.possessionLostZone1 = (mask & (1n << 48n)) === 0n ? (prior?.possessionLostZone1 ?? 0) : addSafe(prior?.possessionLostZone1 ?? 0, reader.readVarInt())
+  current.possessionLostZone2 = (mask & (1n << 49n)) === 0n ? (prior?.possessionLostZone2 ?? 0) : addSafe(prior?.possessionLostZone2 ?? 0, reader.readVarInt())
+  current.possessionLostZone3 = (mask & (1n << 50n)) === 0n ? (prior?.possessionLostZone3 ?? 0) : addSafe(prior?.possessionLostZone3 ?? 0, reader.readVarInt())
+  current.possessionLostZone4 = (mask & (1n << 51n)) === 0n ? (prior?.possessionLostZone4 ?? 0) : addSafe(prior?.possessionLostZone4 ?? 0, reader.readVarInt())
+  current.possessionLostZone5 = (mask & (1n << 52n)) === 0n ? (prior?.possessionLostZone5 ?? 0) : addSafe(prior?.possessionLostZone5 ?? 0, reader.readVarInt())
+}
+
+// Field order is the 2.15 archive contract; each mask is independent of the legacy mask.
+function readPlayerStatistics(reader: ArchiveBufferReader, prior: RealtimePlayer | undefined, current: RealtimePlayer) {
+  const mask = reader.readVarUintBig()
+  if ((mask >> 24n) !== 0n) throw new ArchiveError("2.15 player statistics contain unknown fields")
+  current.npxg = (mask & (1n << 0n)) === 0n ? (prior?.npxg ?? 0) : reader.readFloatXor(prior?.npxg ?? 0)
+  current.xgFaced = (mask & (1n << 1n)) === 0n ? (prior?.xgFaced ?? 0) : reader.readFloatXor(prior?.xgFaced ?? 0)
+  current.xgOnTargetFaced = (mask & (1n << 2n)) === 0n ? (prior?.xgOnTargetFaced ?? 0) : reader.readFloatXor(prior?.xgOnTargetFaced ?? 0)
+  current.subbedOnTick = (mask & (1n << 3n)) === 0n ? (prior?.subbedOnTick ?? 0) : addSafe(prior?.subbedOnTick ?? 0, reader.readVarInt())
+  current.leftPitchTick = (mask & (1n << 4n)) === 0n ? (prior?.leftPitchTick ?? 0) : addSafe(prior?.leftPitchTick ?? 0, reader.readVarInt())
+  current.longShots = (mask & (1n << 5n)) === 0n ? (prior?.longShots ?? 0) : addSafe(prior?.longShots ?? 0, reader.readVarInt())
+  current.halfChances = (mask & (1n << 6n)) === 0n ? (prior?.halfChances ?? 0) : addSafe(prior?.halfChances ?? 0, reader.readVarInt())
+  current.injuredOffMinute = (mask & (1n << 7n)) === 0n ? (prior?.injuredOffMinute ?? 0) : addSafe(prior?.injuredOffMinute ?? 0, reader.readVarInt())
+  current.yellowCardMinute = (mask & (1n << 8n)) === 0n ? (prior?.yellowCardMinute ?? 0) : addSafe(prior?.yellowCardMinute ?? 0, reader.readVarInt())
+  current.sentOffMinute = (mask & (1n << 9n)) === 0n ? (prior?.sentOffMinute ?? 0) : addSafe(prior?.sentOffMinute ?? 0, reader.readVarInt())
+  current.shortPassesAttempted = (mask & (1n << 10n)) === 0n ? (prior?.shortPassesAttempted ?? 0) : addSafe(prior?.shortPassesAttempted ?? 0, reader.readVarInt())
+  current.shortPassesCompleted = (mask & (1n << 11n)) === 0n ? (prior?.shortPassesCompleted ?? 0) : addSafe(prior?.shortPassesCompleted ?? 0, reader.readVarInt())
+  current.mediumPassesAttempted = (mask & (1n << 12n)) === 0n ? (prior?.mediumPassesAttempted ?? 0) : addSafe(prior?.mediumPassesAttempted ?? 0, reader.readVarInt())
+  current.mediumPassesCompleted = (mask & (1n << 13n)) === 0n ? (prior?.mediumPassesCompleted ?? 0) : addSafe(prior?.mediumPassesCompleted ?? 0, reader.readVarInt())
+  current.longPassesAttempted = (mask & (1n << 14n)) === 0n ? (prior?.longPassesAttempted ?? 0) : addSafe(prior?.longPassesAttempted ?? 0, reader.readVarInt())
+  current.longPassesCompleted = (mask & (1n << 15n)) === 0n ? (prior?.longPassesCompleted ?? 0) : addSafe(prior?.longPassesCompleted ?? 0, reader.readVarInt())
+  current.switchesAttempted = (mask & (1n << 16n)) === 0n ? (prior?.switchesAttempted ?? 0) : addSafe(prior?.switchesAttempted ?? 0, reader.readVarInt())
+  current.switchesCompleted = (mask & (1n << 17n)) === 0n ? (prior?.switchesCompleted ?? 0) : addSafe(prior?.switchesCompleted ?? 0, reader.readVarInt())
+  current.keyHeaders = (mask & (1n << 18n)) === 0n ? (prior?.keyHeaders ?? 0) : addSafe(prior?.keyHeaders ?? 0, reader.readVarInt())
+  current.blocksAllTypes = (mask & (1n << 19n)) === 0n ? (prior?.blocksAllTypes ?? 0) : addSafe(prior?.blocksAllTypes ?? 0, reader.readVarInt())
+  current.directFreeKickGoals = (mask & (1n << 20n)) === 0n ? (prior?.directFreeKickGoals ?? 0) : addSafe(prior?.directFreeKickGoals ?? 0, reader.readVarInt())
+  current.flaggedClearances = (mask & (1n << 21n)) === 0n ? (prior?.flaggedClearances ?? 0) : addSafe(prior?.flaggedClearances ?? 0, reader.readVarInt())
+  current.goalsOutsideBox = (mask & (1n << 22n)) === 0n ? (prior?.goalsOutsideBox ?? 0) : addSafe(prior?.goalsOutsideBox ?? 0, reader.readVarInt())
+  current.freeKickShots = (mask & (1n << 23n)) === 0n ? (prior?.freeKickShots ?? 0) : addSafe(prior?.freeKickShots ?? 0, reader.readVarInt())
+}
+
+function readTeamDelta(reader: ArchiveBufferReader, previous: RealtimeTeam | undefined, supportedTeamFields: bigint, structureMinor: number): RealtimeTeam {
   const mask = reader.readVarUintBig()
   if ((mask & ~supportedTeamFields) !== 0n) throw new ArchiveError("Team state contains unknown fields")
   const prior: RealtimeTeam = previous ?? {
@@ -575,7 +668,7 @@ function readTeamDelta(reader: ArchiveBufferReader, previous: RealtimeTeam | und
   }
   const integer = (bit: number, value: number) => (mask & (1n << BigInt(bit))) === 0n ? value : addSafe(previous ? value : 0, reader.readVarInt())
   const float = (bit: number, value: number) => (mask & (1n << BigInt(bit))) === 0n ? value : reader.readFloatXor(value)
-  return {
+  const current = {
     goals: integer(0, prior.goals), xg: float(1, prior.xg), possessionTime: integer(2, prior.possessionTime),
     shots: integer(3, prior.shots), shotsOnTarget: integer(4, prior.shotsOnTarget), shotsOffTarget: integer(5, prior.shotsOffTarget),
     blockedShots: integer(6, prior.blockedShots), clearCutChances: integer(7, prior.clearCutChances), passes: integer(8, prior.passes),
@@ -586,6 +679,8 @@ function readTeamDelta(reader: ArchiveBufferReader, previous: RealtimeTeam | und
     yellowCards: integer(21, prior.yellowCards), redCards: integer(22, prior.redCards),
     firstHalfShots: integer(23, prior.firstHalfShots), secondHalfShots: integer(24, prior.secondHalfShots),
   }
+  if (structureMinor >= 15) readTeamStatistics(reader, previous, current)
+  return current
 }
 
 function readFullPlayer(
@@ -648,6 +743,7 @@ function readPlayerFields(reader: ArchiveBufferReader, prior: RealtimePlayer, ma
     if (morale !== -1 && (morale < 1 || morale > 20)) throw new ArchiveError("Match morale must be 1..20 or unavailable (-1)")
     result.morale = morale === -1 ? undefined : morale
   }
+  if (has(44)) readPlayerStatistics(reader, prior, result)
   return result
 }
 
@@ -992,26 +1088,26 @@ function readProfile(reader: ArchiveBufferReader, structureMinor: number): Playe
   }
   if (structureMinor >= 7) {
     profile.matchSharpness = readNullableInt(reader)
-    profile.seasonStats = readSeasonStats(reader)
+    profile.seasonStats = readSeasonStats(reader, structureMinor)
   }
   return profile
 }
 
-function readSeasonStats(reader: ArchiveBufferReader): PlayerSeasonStats | undefined {
+function readSeasonStats(reader: ArchiveBufferReader, structureMinor: number): PlayerSeasonStats | undefined {
   if (!reader.readBoolean()) return undefined
   return {
-    friendly: readSeasonStatsSlot(reader),
-    league: readSeasonStatsSlot(reader),
-    cup: readSeasonStatsSlot(reader),
-    otherCompetition: readSeasonStatsSlot(reader),
-    international: readSeasonStatsSlot(reader),
-    clubTotal: readSeasonStatsSlot(reader),
-    unknown: readSeasonStatsSlot(reader),
-    internationalTotal: readSeasonStatsSlot(reader),
+    friendly: readSeasonStatsSlot(reader, structureMinor),
+    league: readSeasonStatsSlot(reader, structureMinor),
+    cup: readSeasonStatsSlot(reader, structureMinor),
+    otherCompetition: readSeasonStatsSlot(reader, structureMinor),
+    international: readSeasonStatsSlot(reader, structureMinor),
+    clubTotal: readSeasonStatsSlot(reader, structureMinor),
+    unknown: readSeasonStatsSlot(reader, structureMinor),
+    internationalTotal: readSeasonStatsSlot(reader, structureMinor),
   }
 }
 
-function readSeasonStatsSlot(reader: ArchiveBufferReader): PlayerSeasonStatsSlot | undefined {
+function readSeasonStatsSlot(reader: ArchiveBufferReader, structureMinor: number): PlayerSeasonStatsSlot | undefined {
   if (!reader.readBoolean()) return undefined
   return {
     ratingSumTimes10: readNullableInt(reader),
@@ -1028,11 +1124,11 @@ function readSeasonStatsSlot(reader: ArchiveBufferReader): PlayerSeasonStatsSlot
     redCards: readNullableInt(reader),
     yellowCards: readNullableInt(reader),
     cleanSheets: readNullableInt(reader),
-    detailed: readSeasonDetailedStats(reader),
+    detailed: readSeasonDetailedStats(reader, structureMinor),
   }
 }
 
-function readSeasonDetailedStats(reader: ArchiveBufferReader): PlayerSeasonDetailedStats | undefined {
+function readSeasonDetailedStats(reader: ArchiveBufferReader, structureMinor: number): PlayerSeasonDetailedStats | undefined {
   if (!reader.readBoolean()) return undefined
   return {
     teamGoals: readNullableInt(reader),
@@ -1077,6 +1173,25 @@ function readSeasonDetailedStats(reader: ArchiveBufferReader): PlayerSeasonDetai
     crossesAttempted: readNullableInt(reader),
     crossesCompleted: readNullableInt(reader),
     headersLost: readNullableInt(reader),
+    ...(structureMinor >= 15 ? {
+      expectedGoalsFacedTimes100: readNullableInt(reader),
+      savesTipped: readNullableInt(reader),
+      expectedGoalsOnTargetFacedTimes100: readNullableInt(reader),
+      keyHeaders: readNullableInt(reader),
+      directFreeKickGoals: readNullableInt(reader),
+      secondYellowCards: readNullableInt(reader),
+      freeKickShots: readNullableInt(reader),
+      goalsMinusExpectedGoalsTimes100: readNullableInt(reader),
+      defensiveBlocks: readNullableInt(reader),
+      shortPassesAttempted: readNullableInt(reader),
+      shortPassesCompleted: readNullableInt(reader),
+      mediumPassesAttempted: readNullableInt(reader),
+      mediumPassesCompleted: readNullableInt(reader),
+      longPassesAttempted: readNullableInt(reader),
+      longPassesCompleted: readNullableInt(reader),
+      switchesAttempted: readNullableInt(reader),
+      switchesCompleted: readNullableInt(reader),
+    } : {}),
   }
 }
 

@@ -150,10 +150,10 @@ internal sealed record RatingResearchPlayerWireData(
         writer.Write(value.DefensiveBlocksCandidate); writer.Write(value.PenaltiesFaced); writer.Write(value.PenaltiesSaved);
         writer.Write(value.ChancesCreated); writer.Write(value.YellowCards); writer.Write(value.RedCards);
         writer.Write(value.OpenPlayKeyPasses);
-        writer.Write(value.ErrorsLeadingToShotOrGoalCandidate); writer.Write(value.TeamGoalsWhileOnPitchCandidate);
+        writer.Write(value.GoalMistakes); writer.Write(value.TeamGoalsWhileOnPitchCandidate);
         writer.Write(value.TeamConcededWhileOnPitchCandidate); writer.Write(value.PossessionWonCandidate);
-        writer.Write(value.CrossAttemptsTypeOne); writer.Write(value.CrossAttemptsTypeTwo);
-        writer.Write(value.CrossCompletionsTypeOne); writer.Write(value.CrossCompletionsTypeTwo);
+        writer.Write(value.HighCrossesAttempted); writer.Write(value.LowCrossesAttempted);
+        writer.Write(value.HighCrossesCompleted); writer.Write(value.LowCrossesCompleted);
         writer.Write(value.GoalsConceded); writer.Write(value.Offsides); writer.Write(value.HeadersLost);
         writer.Write(value.PossessionLost); writer.Write(value.PressesAttempted); writer.Write(value.PressesWon);
         writer.Write(value.ShortPassesAttemptedCandidate); writer.Write(value.LongPassesAttemptedCandidate);
@@ -204,15 +204,15 @@ internal readonly record struct RatingStatsInputs(
     byte AerialsAttempted,
     byte AerialsWon,
     byte Interceptions,
-    byte ErrorsLeadingToShotOrGoalCandidate,
+    byte GoalMistakes,
     byte TeamGoalsWhileOnPitchCandidate,
     byte TeamConcededWhileOnPitchCandidate,
     byte PossessionWonCandidate,
     byte Clearances,
-    byte CrossAttemptsTypeOne,
-    byte CrossAttemptsTypeTwo,
-    byte CrossCompletionsTypeOne,
-    byte CrossCompletionsTypeTwo,
+    byte HighCrossesAttempted,
+    byte LowCrossesAttempted,
+    byte HighCrossesCompleted,
+    byte LowCrossesCompleted,
     byte GoalsConceded,
     byte Offsides,
     byte HeadersLost,
@@ -312,7 +312,60 @@ internal readonly record struct TeamTickData(
     int YellowCards,
     int RedCards,
     int FirstHalfShots,
-    int SecondHalfShots);
+    int SecondHalfShots,
+    float OpenPlayXa = 0,
+    int Clearances = 0,
+    int AerialsLost = 0,
+    int Interceptions = 0,
+    int ShortPassesAttempted = 0,
+    int ShortPassesCompleted = 0,
+    int MediumPassesAttempted = 0,
+    int MediumPassesCompleted = 0,
+    int LongPassesAttempted = 0,
+    int LongPassesCompleted = 0,
+    int SwitchesAttempted = 0,
+    int SwitchesCompleted = 0,
+    int PressesAttempted = 0,
+    int PressesWon = 0,
+    int FlaggedClearances = 0,
+    int PassesDefensiveThird = 0,
+    int PassesMiddleThird = 0,
+    int PassesCompletedDefensiveThird = 0,
+    int PassesCompletedMiddleThird = 0,
+    int PassesCompletedAttackingThird = 0,
+    int LongShots = 0,
+    int BlocksAllTypes = 0,
+    int PenaltyAttempts = 0,
+    int Penalties = 0,
+    int HalfChances = 0,
+    int HitWoodwork = 0,
+    int OwnGoals = 0,
+    int SavesHeld = 0,
+    int SavesParried = 0,
+    int SavesTipped = 0,
+    int PenaltiesFaced = 0,
+    int PenaltiesSavedByOpponent = 0,
+    int DefensiveBlocks = 0,
+    int FreeKicks = 0,
+    int ThrowIns = 0,
+    int DefensiveActionsZone0 = 0,
+    int DefensiveActionsZone1 = 0,
+    int DefensiveActionsZone2 = 0,
+    int DefensiveActionsZone3 = 0,
+    int DefensiveActionsZone4 = 0,
+    int DefensiveActionsZone5 = 0,
+    int PossessionWonZone0 = 0,
+    int PossessionWonZone1 = 0,
+    int PossessionWonZone2 = 0,
+    int PossessionWonZone3 = 0,
+    int PossessionWonZone4 = 0,
+    int PossessionWonZone5 = 0,
+    int PossessionLostZone0 = 0,
+    int PossessionLostZone1 = 0,
+    int PossessionLostZone2 = 0,
+    int PossessionLostZone3 = 0,
+    int PossessionLostZone4 = 0,
+    int PossessionLostZone5 = 0);
 
 internal readonly record struct PlayerTickData(
     int Slot,
@@ -367,11 +420,34 @@ internal readonly record struct PlayerTickData(
     int SavesHeld,
     int SavesParried,
     int SavesTipped,
-    float DistanceM)
-{
+    float DistanceM,
+    float Npxg = 0,
+    float XgFaced = 0,
+    float XgOnTargetFaced = 0,
+    int SubbedOnTick = 0,
+    int LeftPitchTick = 0,
+    int LongShots = 0,
+    int HalfChances = 0,
+    int InjuredOffMinute = 0,
+    int YellowCardMinute = 0,
+    int SentOffMinute = 0,
+    int ShortPassesAttempted = 0,
+    int ShortPassesCompleted = 0,
+    int MediumPassesAttempted = 0,
+    int MediumPassesCompleted = 0,
+    int LongPassesAttempted = 0,
+    int LongPassesCompleted = 0,
+    int SwitchesAttempted = 0,
+    int SwitchesCompleted = 0,
+    int KeyHeaders = 0,
+    int BlocksAllTypes = 0,
+    int DirectFreeKickGoals = 0,
+    int FlaggedClearances = 0,
+    int GoalsOutsideBox = 0,
+    int FreeKickShots = 0,
     // Null for archives before 2.12; never infer live morale from profile metadata.
-    public int? Morale { get; init; }
-
+    int? Morale = null)
+{
     [JsonIgnore]
     public RatingResearchPlayerData? RatingResearch { get; init; }
 
