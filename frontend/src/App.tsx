@@ -80,6 +80,7 @@ import {
 import { useExploreTour } from "@/features/explore-tour/useExploreTour"
 import { exploreTourCloseOverlaysEventName } from "@/features/explore-tour/exploreTourEvents"
 import { FMMatchLensLogo } from "@/components/fmmatchlens-logo"
+import { UpdateBadge } from "@/components/UpdateBadge"
 import type { SpatialMapView } from "@/components/map/MapPanelControls"
 
 type PlayerDetailsOverlayState = {
@@ -576,12 +577,15 @@ export function App() {
         <div className="relative flex w-full max-w-lg flex-col items-center">
           <Card className="w-full overflow-hidden border-border/70 bg-card/90 p-0 shadow-2xl backdrop-blur-xl">
             <div className="flex flex-col items-center px-8 py-10 text-center sm:px-12">
-              <FMMatchLensLogo
-                size={80}
-                color="currentColor"
-                className="mb-5 size-20 text-primary drop-shadow-[0_0_24px_color-mix(in_oklch,var(--primary)_55%,transparent)]"
-                aria-hidden="true"
-              />
+              <div className="relative mb-5 size-20">
+                <FMMatchLensLogo
+                  size={80}
+                  color="currentColor"
+                  className="size-20 text-primary drop-shadow-[0_0_24px_color-mix(in_oklch,var(--primary)_55%,transparent)]"
+                  aria-hidden="true"
+                />
+                <UpdateBadge />
+              </div>
               <h1 className="font-fm-universe text-3xl tracking-tight text-foreground">
                 FMMatchLens
               </h1>

@@ -167,6 +167,8 @@ const resources = {
       },
       common: {
         language: "语言",
+        newVersion: "新!",
+        updateAvailable: "发现新版本，点击前往Github主页",
         switchToLightTheme: "切换到亮色主题",
         switchToDarkTheme: "切换到暗色主题",
         chinese: "中文",
@@ -1203,6 +1205,8 @@ const resources = {
       },
       common: {
         language: "Language",
+        newVersion: "New!",
+        updateAvailable: "New version available. Click to visit GitHub.",
         switchToLightTheme: "Switch to light theme",
         switchToDarkTheme: "Switch to dark theme",
         chinese: "中文",

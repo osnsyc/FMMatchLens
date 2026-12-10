@@ -6,6 +6,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip"
 import { BrandIcon } from "@/components/BrandIcon"
+import { UpdateBadge } from "@/components/UpdateBadge"
 import { ScoreboardToolbar } from "@/components/ScoreboardToolbar"
 import type { MatchManager, MatchSnapshot } from "@/types/match"
 import type { MatchReportContext } from "@/features/match-report/reportTypes"
@@ -71,7 +72,8 @@ export function ScoreHeader({
               >
                 FMMatchLens
               </span>
-              {!reportMode && <span className="shrink-0 text-[9px] font-medium text-muted-foreground tabular-nums">
+              {!reportMode && <span className="relative shrink-0 text-[9px] font-medium text-muted-foreground tabular-nums">
+                <UpdateBadge placement="above-text" />
                 v{__APP_VERSION__}
               </span>}
             </div>
