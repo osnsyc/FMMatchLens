@@ -371,7 +371,8 @@ internal sealed class LocalApiServer : IDisposable
     private async Task HandleArchiveRequestAsync(HttpListenerContext context, string path, CancellationToken cancellationToken)
     {
         var segments = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
-        if (segments.Length != 4 || segments[0] != "api" || segments[1] != "archives" || segments[3] != "frames")
+        if (segments.Length != 4 || segments[0] != "api" || segments[1] != "archives" ||
+            (segments[3] != "preview" && segments[3] != "file"))
         {
             context.Response.StatusCode = 404;
             await WriteTextAsync(context.Response, "Not found", cancellationToken).ConfigureAwait(false);
@@ -379,25 +380,58 @@ internal sealed class LocalApiServer : IDisposable
         }
 
         var matchId = Uri.UnescapeDataString(segments[2]);
-        var query = context.Request.QueryString;
-        if (!_archives.TryReadFrames(
-                matchId,
-                ParseQueryInt(query["fromTick"], 0),
-                TryParseQueryInt(query["toTick"]),
-                ParseQueryInt(query["stride"], 1),
-                ParseQueryInt(query["limit"], 2_400),
-                out var slice))
+        if (segments[3] == "file")
+        {
+            if (context.Request.HttpMethod != "GET")
+            {
+                context.Response.StatusCode = 405;
+                await WriteTextAsync(context.Response, "Method not allowed", cancellationToken).ConfigureAwait(false);
+                return;
+            }
+            await using var archive = _archives.OpenArchiveFile(matchId);
+            if (archive is null)
+            {
+                context.Response.StatusCode = 404;
+                await WriteTextAsync(context.Response, "Archive not found", cancellationToken).ConfigureAwait(false);
+                return;
+            }
+            var response = context.Response;
+            response.ContentType = "application/octet-stream";
+            response.Headers["Cache-Control"] = "no-store";
+            response.Headers["X-Archive-File-Name"] = Uri.EscapeDataString(Path.GetFileName(archive.Name));
+            response.Headers["Access-Control-Expose-Headers"] = "X-Archive-File-Name";
+            var length = archive.Length;
+            response.ContentLength64 = length;
+            await CopyArchiveBytesAsync(archive, response.OutputStream, length, cancellationToken).ConfigureAwait(false);
+            response.Close();
+            return;
+        }
+        if (context.Request.HttpMethod != "GET")
+        {
+            context.Response.StatusCode = 405;
+            await WriteTextAsync(context.Response, "Method not allowed", cancellationToken).ConfigureAwait(false);
+            return;
+        }
+        if (!_archives.TryReadPreview(matchId, out var preview))
         {
             context.Response.StatusCode = 404;
             await WriteTextAsync(context.Response, "Archive not found", cancellationToken).ConfigureAwait(false);
             return;
         }
+        await WriteJsonAsync(context.Response, preview, cancellationToken).ConfigureAwait(false);
+    }
 
-        // ArchiveReader returns internal frames whose rating research is hidden
-        // from JSON. Each returned frame must carry a self-contained wire input,
-        // independent of page boundaries, stride and the requested tick range.
-        var wireSlice = slice with { Frames = slice.Frames.Select(frame => frame.ToWireFrame()).ToArray() };
-        await WriteJsonAsync(context.Response, wireSlice, cancellationToken).ConfigureAwait(false);
+    internal static async Task CopyArchiveBytesAsync(Stream archive, Stream output, long length, CancellationToken cancellationToken)
+    {
+        // Freeze the response length even if a live archive appends another chunk.
+        var buffer = new byte[64 * 1024];
+        while (length > 0)
+        {
+            var count = await archive.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, length)), cancellationToken).ConfigureAwait(false);
+            if (count == 0) throw new EndOfStreamException("Archive was truncated during transfer.");
+            await output.WriteAsync(buffer.AsMemory(0, count), cancellationToken).ConfigureAwait(false);
+            length -= count;
+        }
     }
 
     private void PublishLatestRealtimeFrame()

@@ -235,31 +235,35 @@ internal sealed partial class MatchArchiveStore : IDisposable
         }
     }
 
-    public bool TryReadFrames(string matchId, int fromTick, int? toTick, int stride, int limit, out ArchivedFrameSlice slice)
+    public FileStream? OpenArchiveFile(string matchId)
     {
-        slice = default!;
-        if (!IsSafeMatchId(matchId)) return false;
-        stride = Math.Clamp(stride, 1, 1_000);
-        limit = Math.Clamp(limit, 1, 10_000);
+        if (!IsSafeMatchId(matchId)) return null;
         string path;
         lock (_gate) path = FindPath(matchId);
-        // Reading finalized files must not hold the live capture writer's lock.
-        if (!ArchiveReader.TryScan(path, fromTick, toTick, stride, limit, materialize: true, out var scan))
-            return false;
-        var summary = Database?.Get(matchId) ?? WithLocation(scan.Summary, path);
-        var metadata = scan.Metadata;
-        var pitch = scan.Frames.FirstOrDefault(f => f.HalfPitchWidth > 0 && f.HalfPitchLength > 0);
-        if (pitch is not null && (metadata?.HalfPitchWidth is not > 0 || metadata.HalfPitchLength is not > 0))
+        try
         {
-            // Legacy archives may store venue dimensions only in frames, whose
-            // compatibility fields are intentionally omitted from wire JSON.
-            metadata ??= new RealtimeMatchMetadata(summary.MatchId, summary.StartedUnixMilliseconds, 0,
-                new RealtimeTeamMetadata(null, null, summary.HomeName ?? "Home", null, null, null, null),
-                new RealtimeTeamMetadata(null, null, summary.AwayName ?? "Away", null, null, null, null),
-                Array.Empty<RealtimePlayerMetadata>());
-            metadata = metadata with { HalfPitchWidth = pitch.HalfPitchWidth, HalfPitchLength = pitch.HalfPitchLength };
+            // Resolve through the same archive IDs as frame queries. Never accept a client path.
+            return new FileStream(path, FileMode.Open, FileAccess.Read,
+                FileShare.ReadWrite | FileShare.Delete, 64 * 1024,
+                FileOptions.Asynchronous | FileOptions.SequentialScan);
         }
-        slice = new ArchivedFrameSlice(summary, metadata, scan.MetadataTimeline, scan.Frames);
+        catch (FileNotFoundException) { return null; }
+        catch (DirectoryNotFoundException) { return null; }
+    }
+
+    // Used only by the library preview when SQLite is disabled. Replay downloads
+    // the original archive through OpenArchiveFile and is decoded in the browser.
+    public bool TryReadPreview(string matchId, out object preview)
+    {
+        preview = default!;
+        if (!IsSafeMatchId(matchId)) return false;
+        string path;
+        lock (_gate) path = FindPath(matchId);
+        if (!ArchiveReader.TryScan(path, 0, null, 1, 0, false, out var scan)) return false;
+        if (scan.Summary.LastTick >= 0 &&
+            !ArchiveReader.TryScan(path, scan.Summary.LastTick, null, 1, 1, true, out scan)) return false;
+        // No wire rating inputs or historical frame pages are needed for a preview.
+        preview = new { metadata = scan.Metadata, frames = scan.Frames };
         return true;
     }
 
@@ -440,9 +444,3 @@ internal readonly record struct CachedArchiveSummary(
     long Length,
     DateTime LastWriteTimeUtc,
     MatchArchiveSummary Summary);
-
-internal sealed record ArchivedFrameSlice(
-    MatchArchiveSummary Archive,
-    RealtimeMatchMetadata? Metadata,
-    IReadOnlyList<RealtimeMatchMetadata> MetadataTimeline,
-    IReadOnlyList<RealtimeTickFrame> Frames);

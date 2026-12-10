@@ -368,7 +368,7 @@ describe("archive library integration", () => {
     expect(fetch).not.toHaveBeenCalled()
   })
 
-  it("reads only the final frame for a preview and uses the explicit player of the match", async () => {
+  it("uses the dedicated final-frame preview and the explicit player of the match", async () => {
     const fetch = vi.fn(async () => ({
       ok: true,
       json: async () => ({
@@ -393,7 +393,7 @@ describe("archive library integration", () => {
     const repo = createLibraryRepository("http://test")
     const preview = await repo.preview!(toLibraryArchive(archive(1)))
     expect(fetch.mock.calls[0]).toEqual([
-      "http://test/api/archives/1/frames?fromTick=99&stride=1&limit=1",
+      "http://test/api/archives/1/preview",
       { signal: undefined },
     ])
     expect(preview).toMatchObject({

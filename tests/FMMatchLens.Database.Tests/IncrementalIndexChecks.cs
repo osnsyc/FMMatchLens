@@ -84,7 +84,16 @@ internal static class IncrementalIndexChecks
             }
             await Scanned(store.Database);
             Check(store.Database.Query(new()).TotalCount == 1, "Capture completed before publication is discovered");
-            Check(store.TryReadFrames(legacyId, 0, null, 1, 1, out _), "Compact selection survives transition from file IDs to database IDs");
+            Check(store.TryReadPreview(legacyId, out _), "Preview survives transition from file IDs to database IDs");
+            foreach (var reference in new[] { legacyId, store.Database.Query(new()).Items.Single().MatchId })
+            {
+                using var raw = store.OpenArchiveFile(reference);
+                Check(raw is not null, "Raw download supports capture IDs and database references after publication");
+                using var output = new MemoryStream();
+                raw!.CopyTo(output);
+                Check(output.ToArray().SequenceEqual(File.ReadAllBytes(Path.Combine(deferred, "early.fmlens"))),
+                    "Database reference downloads the original archive bytes");
+            }
         }
         var stopped = new MatchArchiveStore(Path.Combine(root, "stopped", "matches"), enableSqliteDatabase: true);
         stopped.StartDatabase();

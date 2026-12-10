@@ -324,7 +324,7 @@ export function createLibraryRepository(
       const response = await fetch(
         databaseEnabled
           ? `${apiBase}/api/library/matches/${encodeURIComponent(match.matchId)}/preview`
-          : `${apiBase}/api/archives/${encodeURIComponent(match.matchId)}/frames?fromTick=${match.lastTick}&stride=1&limit=1`,
+          : `${apiBase}/api/archives/${encodeURIComponent(match.matchId)}/preview`,
         { signal }
       )
       if (!response.ok)

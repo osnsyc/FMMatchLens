@@ -44,20 +44,11 @@ import {
 } from "@/components/ui/tooltip"
 import type { MatchSnapshot, TeamSide } from "@/types/match"
 import { playbackToggleEventName } from "@/lib/appShortcuts"
-import { observedRatingWeightConfiguration } from "@/lib/ratingCalculator"
+import { fetchServerArchive } from "@/api/serverArchive"
 import {
   emitExploreTourInteraction,
   exploreTourTimelineSeekEventName,
 } from "@/features/explore-tour/exploreTourEvents"
-
-const pageSize = 2_400
-
-type ArchiveSlice = {
-  archive: ArchiveSummary
-  metadata?: RealtimeMatchMetadata
-  metadataTimeline?: RealtimeMatchMetadata[]
-  frames: readonly RealtimeFrame[]
-}
 
 type MatchTimelineProps = {
   match: MatchSnapshot
@@ -212,63 +203,30 @@ export function MatchTimeline({
       return
 
     let cancelled = false
+    const controller = new AbortController()
     const targetId = pendingSourceId
 
     const load = async () => {
-      const loaded: RealtimeFrame[] = []
-      let loadedMetadata: RealtimeMatchMetadata | undefined
-      let loadedMetadataTimeline: RealtimeMatchMetadata[] = []
-      let loadedSummary: ArchiveSummary | undefined
-      let fromTick = 0
-
       try {
-        while (!cancelled) {
-          const url = `${apiBase}/api/archives/${encodeURIComponent(targetId)}/frames?fromTick=${fromTick}&stride=1&limit=${pageSize}`
-          const response = await fetch(url)
-          if (!response.ok) throw new Error("archive read failed")
-          const page = (await response.json()) as ArchiveSlice
-          loadedSummary = page.archive
-          loadedMetadata ??= page.metadata
-          if (
-            loadedMetadataTimeline.length === 0 &&
-            page.metadataTimeline?.length
-          ) {
-            loadedMetadataTimeline = page.metadataTimeline
-          }
-          if (page.frames.length === 0) break
-
-          loaded.push(...page.frames)
-          const lastTick = page.frames.at(-1)?.tick ?? fromTick
-          if (
-            lastTick >= page.archive.lastTick ||
-            page.frames.length < pageSize
-          )
-            break
-          fromTick = lastTick + 1
-        }
-
-        if (!cancelled) {
-          if (!loadedSummary) throw new Error("archive has no summary")
-          const prepared = await prepareReplay({
-            summary: {
-              ...loadedSummary,
-              fileName:
-                loadedSummary.fileName ?? `${loadedSummary.matchId}.fmlens`,
-            },
-            metadata: loadedMetadata,
-            metadataTimeline: loadedMetadataTimeline,
-            frames: loaded,
-            ratingConfiguration: observedRatingWeightConfiguration,
-          })
-          if (!cancelled && prepared) {
-            activateReplay(prepared)
-            setFrames(prepared.frames)
-            seekFrameIndex(0)
-            setSelectedArchive(loadedSummary)
-            setSelectedId(targetId)
-            setPendingSourceId(undefined)
-            setArchiveError("")
-          }
+        const { parsed, summary } = await fetchServerArchive(
+          apiBase, targetId, controller.signal
+        )
+        if (cancelled) return
+        const prepared = await prepareReplay({
+          summary: parsed.archive,
+          metadata: parsed.metadata,
+          metadataTimeline: parsed.metadataTimeline,
+          frames: parsed.frames,
+          ratingConfiguration: parsed.ratingConfiguration,
+        })
+        if (!cancelled && prepared) {
+          activateReplay(prepared)
+          setFrames(prepared.frames)
+          seekFrameIndex(0)
+          setSelectedArchive(summary)
+          setSelectedId(targetId)
+          setPendingSourceId(undefined)
+          setArchiveError("")
         }
       } catch {
         if (!cancelled) {
@@ -283,6 +241,7 @@ export function MatchTimeline({
     void load()
     return () => {
       cancelled = true
+      controller.abort()
     }
   }, [
     activateReplay,

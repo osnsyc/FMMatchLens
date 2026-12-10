@@ -47,10 +47,9 @@ internal static class DatabaseProfile
                 var first = database.Query(new()).Items.FirstOrDefault();
                 if (first is not null)
                 {
-                    if (!store.TryReadFrames(first.MatchId, first.LastTick, null, 1, 1, out var slice) ||
-                        slice.Archive.ArchiveId != first.ArchiveId || slice.Archive.MatchId != first.MatchId ||
-                        slice.Frames.Count != 1)
-                        throw new Exception("Database archive reference must resolve replay frames and preserve API summary identity.");
+                    using var archive = store.OpenArchiveFile(first.MatchId);
+                    if (archive is null || archive.Length != first.FileSizeBytes)
+                        throw new Exception("Database archive reference must resolve the original replay file.");
                     if (database.Preview(first.MatchId) is null) throw new Exception("Indexed compact preview must be queryable.");
                 }
             }

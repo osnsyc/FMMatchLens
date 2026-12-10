@@ -47,6 +47,7 @@ var root = Path.Combine(testRoot, "matches");
 Directory.CreateDirectory(root);
 try
 {
+    await ArchiveFileChecks.Run(Path.Combine(testRoot, "archive-file-checks"));
     await DatabaseMigrationChecks.Run(Path.Combine(testRoot, "migration-checks"));
     await MomentumIndexChecks.Run(Path.Combine(testRoot, "momentum-checks"));
     await IncrementalIndexChecks.Run(Path.Combine(testRoot, "incremental-checks"));
