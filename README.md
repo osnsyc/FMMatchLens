@@ -15,7 +15,7 @@
 <p align="center">
   <a href="https://github.com/osnsyc/FMMatchLens/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/osnsyc/FMMatchLens/actions/workflows/ci.yml/badge.svg"></a>
   <a href="https://github.com/osnsyc/FMMatchLens/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/osnsyc/FMMatchLens?display_name=tag&color=7c3aed"></a>
-  <a href="https://www.footballmanager.com/"><img alt="Football Manager 26.x" src="https://img.shields.io/badge/Football%20Manager-26.x-7c3aed"></a>
+  <a href="https://www.footballmanager.com/"><img alt="Football Manager 27.2" src="https://img.shields.io/badge/Football%20Manager-27.2-7c3aed"></a>
   <img alt="Windows platform" src="https://img.shields.io/badge/platform-Windows-2563eb">
 </p>
 

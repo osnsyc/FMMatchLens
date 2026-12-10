@@ -14,30 +14,30 @@ internal static class Offsets
         public const int CompetitionTertiaryColour = 0x694;
         public const int EventRewardBranch = 0xAD2;
         public const int BallPosition = 0x12A40; // inline structure, not a pointer
-        public const int MomentumEventSource = 0x14EA8;
-        public const int WaitingReceiver = 0x12E70;
-        public const int HomeTeam = 0x15380;
-        public const int AwayTeam = 0x15388;
-        public const int PreviousBallHolder = 0x15398;
-        public const int CurrentBallHolder = 0x153A0;
-        public const int PlayerOfMatch = 0x153B0; // MATCH_PLAYER*, populated by native award selection
-        public const int Referee = 0x153F0;
-        public const int StadiumColourObject = 0x153F8;
-        public const int PossessionTeam = 0x15440;
+        public const int MomentumEventSource = 0x14EB8;
+        public const int WaitingReceiver = 0x12E80;
+        public const int HomeTeam = 0x15390;
+        public const int AwayTeam = 0x15398;
+        public const int PreviousBallHolder = 0x153A8;
+        public const int CurrentBallHolder = 0x153B0;
+        public const int PlayerOfMatch = 0x153C0; // MATCH_PLAYER*, populated by native award selection
+        public const int Referee = 0x15400;
+        public const int StadiumColourObject = 0x15408;
+        public const int PossessionTeam = 0x15450;
         // RTTI-verified official objects; the former FM26 constants pointed to
         // auxiliary data and timestamps rather than these officials.
-        public const int AssistantRefereeOne = 0x15350;
-        public const int AssistantRefereeTwo = 0x15358;
-        public const int FourthOfficialOne = 0x15360;
-        public const int FourthOfficialTwo = 0x15368;
-        public const int DisplayTick = 0x15464;
-        public const int Tick = 0x154EC;
-        public const int RatingBaseCondition = 0x15500;
-        public const int Period = 0x15547;
-        public const int LifecycleStateA = 0x15568;
-        public const int LifecycleStateB = 0x15569;
-        public const int LifecycleStateC = 0x1556A;
-        public const int LifecycleStateD = 0x1556B;
+        public const int AssistantRefereeOne = 0x15360;
+        public const int AssistantRefereeTwo = 0x15368;
+        public const int FourthOfficialOne = 0x15370;
+        public const int FourthOfficialTwo = 0x15378;
+        public const int DisplayTick = 0x15474;
+        public const int Tick = 0x154FC;
+        public const int RatingBaseCondition = 0x15510;
+        public const int Period = 0x15557;
+        public const int LifecycleStateA = 0x15578;
+        public const int LifecycleStateB = 0x15579;
+        public const int LifecycleStateC = 0x1557A;
+        public const int LifecycleStateD = 0x1557B;
     }
 
     public static class BallPosition
@@ -162,7 +162,7 @@ internal static class Offsets
         public const byte UnknownEvent55 = 55;
     }
 
-    // FM27 RVA 0x3BDE0 consumes this input while producing a MomentumEvent.
+    // Native momentum conversion consumes this input while producing a MomentumEvent.
     // These are not offsets inside the 0x38 output record and are not collected
     // through a second native read path.
     public static class RawMomentumEvent
@@ -186,16 +186,16 @@ internal static class Offsets
     {
         // Pointer to the team's manager wrapper. Manager.Person resolves to the
         // shared Person subobject for both human managers and AI staff.
-        public const int Manager = 0x630;
+        public const int Manager = 0x638;
         // Inline table of MATCH_PLAYER pointers. MomentumEvent player slots are
         // zero-based indexes into this table.
         public const int PlayerTable = 0x138;
         // Total entries can include players outside this match's squad. Those
         // entries may alias another player's Stats or have no Stats at all.
-        public const int PlayerTableCount = 0x72D;
+        public const int PlayerTableCount = 0x735;
         // One-byte matchday count: the selected prefix of PlayerTable, including
         // starters and substitutes. Use it for frames, metadata and event slots.
-        public const int PlayerCount = 0x72E;
+        public const int PlayerCount = 0x736;
         public const int UniqueId = 0x2C;
         public const int BackgroundColour = 0x30;
         public const int ForegroundColour = 0x34;
@@ -205,7 +205,7 @@ internal static class Offsets
         public const int DbTeam = 0xB0;
         // Unverified legacy location inside PlayerTable, not a validated list.
         public const int PlayerListUnconfirmed = 0x200;
-        public const int TeamBase = 0x690;
+        public const int TeamBase = 0x698;
     }
 
     public static class Manager
@@ -358,9 +358,9 @@ internal static class Offsets
 
     public static class MatchPlayer
     {
-        public const int OppositionPositionKey = 0x1278;
-        public const int TacticalRosterSlot = 0x23C7;
-        public const int TacticalFormationSlot = 0x23F1;
+        public const int OppositionPositionKey = 0x1290;
+        public const int TacticalRosterSlot = 0x23D3;
+        public const int TacticalFormationSlot = 0x23FD;
         public const int Person = 0x28;
         // Pointer to an inline FM UTF-8 string instance. The byte length is at
         // +0x0 and zero-terminated text begins at +0x4.
@@ -378,30 +378,30 @@ internal static class Offsets
         public const int RatingContext288 = 0x288;
         public const int RatingContext290 = 0x290;
         public const int RatingContext298 = 0x298;
-        public const int MatchTick = 0x2A8;
-        public const int ShirtNumber = 0x1234;
-        public const int InPossessionPosition = 0x1308;
-        public const int InPossessionRoleDuty = 0x1348;
-        public const int OutOfPossessionPosition = 0x1398;
-        public const int OutOfPossessionRoleDuty = 0x13D8;
-        public const int Stats = 0x1E20;
+        public const int MatchTick = 0x2B4;
+        public const int ShirtNumber = 0x124C;
+        public const int InPossessionPosition = 0x1320;
+        public const int InPossessionRoleDuty = 0x1360;
+        public const int OutOfPossessionPosition = 0x13B0;
+        public const int OutOfPossessionRoleDuty = 0x13F0;
+        public const int Stats = 0x1E30;
         // Match UI inputs, distinct from ActualPlayer profile fields.
-        public const int Condition = 0x2214; // int32; UI integer percentage = raw / 10000
-        public const int Sharpness = 0x1228; // int16; verified UI Sharpness getter, raw / 100 (truncate)
-        public const int Morale = 0x123B; // int8; verified UI getter clamps signed value to 1..20
-        public const int RatingEventsBegin = 0x2048;
-        public const int RatingEventsEnd = 0x2050;
-        public const int CategoryHistoryBegin = 0x2060;
-        public const int CategoryHistoryEnd = 0x2068;
-        public const int SpecialW2C = 0x208D;
-        public const int SpecialW2E = 0x208E;
-        public const int SpecialW2D = 0x208F;
-        public const int InternalW25 = 0x215C;
-        public const int InternalW24 = 0x21E8;
-        public const int RawInternalRating = 0x22F8;
-        public const int SpecialW2F = 0x23EA;
-        public const int SpecialW30 = 0x23EB;
-        public const int SpecialW31 = 0x23EC;
+        public const int Condition = 0x2224; // int32; UI integer percentage = raw / 10000
+        public const int Sharpness = 0x1240; // int16; verified UI Sharpness getter, raw / 100 (truncate)
+        public const int Morale = 0x1253; // int8; verified UI getter clamps signed value to 1..20
+        public const int RatingEventsBegin = 0x2058;
+        public const int RatingEventsEnd = 0x2060;
+        public const int CategoryHistoryBegin = 0x2070;
+        public const int CategoryHistoryEnd = 0x2078;
+        public const int SpecialW2C = 0x209D;
+        public const int SpecialW2E = 0x209E;
+        public const int SpecialW2D = 0x209F;
+        public const int InternalW25 = 0x216C;
+        public const int InternalW24 = 0x21F8;
+        public const int RawInternalRating = 0x2308;
+        public const int SpecialW2F = 0x23F6;
+        public const int SpecialW30 = 0x23F7;
+        public const int SpecialW31 = 0x23F8;
     }
 
     public static class RatingContext
@@ -410,15 +410,15 @@ internal static class Offsets
         // Their football semantics and the exact mode-dependent expression are
         // still candidates, so retain the original bytes without relabelling.
         public const int EventAdjustmentCandidate = 0x122;
-        public const int SpecialCondition = 0x729;
-        public const int EventCounterCandidate = 0x72A;
-        public const int MatchBackgroundInput = 0x34CC;
+        public const int SpecialCondition = 0x731;
+        public const int EventCounterCandidate = 0x732;
+        public const int MatchBackgroundInput = 0x34B4;
     }
 
     public static class RatingEvent
     {
         public const int Size = 0x10;
-        // FM27 scoring RVA 0x457F100 consumes these same 16 raw bytes.
+        // Native rating scoring consumes these same 16 raw bytes.
         // Context and Flag remain raw inputs; their full football semantics
         // are not inferred from the field locations.
         public const int CategoryMask = 0x00; // uint64
@@ -787,11 +787,11 @@ internal static class Offsets
 
         public static class Context
         {
-            public const int ProcessingConfiguration = 0x1820;
-            public const int CommandConfiguration = 0x2770;
-            public const int PersonalOpposition = 0x1700;
-            public const int PositionOppositionCount = 0x1750;
-            public const int PositionOppositionEntries = 0x1754;
+            public const int ProcessingConfiguration = 0x1808;
+            public const int CommandConfiguration = 0x2758;
+            public const int PersonalOpposition = 0x16E8;
+            public const int PositionOppositionCount = 0x1738;
+            public const int PositionOppositionEntries = 0x173C;
         }
 
         public static class Configuration

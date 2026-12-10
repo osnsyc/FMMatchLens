@@ -2,31 +2,29 @@ namespace FMMatchLens.Plugin.Memory;
 
 internal sealed class GameMatchTickSignature
 {
-    // steam-26385295 and steam-26577676: image base 0x180000000, entry 0x184764AC0.
-    // Rechecked against steam-26577676: one executable-section match, also an unwind entry.
-    // Covers inlined floating-point initialization and three GAME_MATCH state checks.
-    // Wildcard the RIP-relative security-cookie reference and branch targets.
+    // FM 27.2.0 Steam: entry RVA 0x04802ED0, unique executable/unwind entry.
+    // Keep GAME_MATCH field displacements exact; wildcard relative addresses.
     private const string SteamPattern =
         "41 57 41 56 41 55 41 54 56 57 55 53 48 83 EC 58 " +
         "48 8B 05 ? ? ? ? 48 31 E0 48 89 44 24 50 " +
         "0F AE 5C 24 4C B8 FF 9F FF FF 23 44 24 4C " +
         "89 44 24 48 0F AE 54 24 48 0F AE 5C 24 44 " +
         "B8 00 80 00 00 0B 44 24 44 89 44 24 40 0F AE 54 24 40 " +
-        "80 B9 70 55 01 00 01 0F 85 ? ? ? ? 48 89 CF " +
-        "80 B9 6E 55 01 00 01 0F 85 ? ? ? ? " +
-        "80 BF 75 55 01 00 00 0F 84 ? ? ? ?";
+        "80 B9 80 55 01 00 01 0F 85 ? ? ? ? 48 89 CF " +
+        "80 B9 7E 55 01 00 01 0F 85 ? ? ? ? " +
+        "80 BF 85 55 01 00 00 0F 84 ? ? ? ?";
 
-    // XGP 27.1.0-1117: entry RVA 0x043831C0, unique executable-section match.
-    // Includes the R8D spill and zero/nonzero state checks used by this build.
+    // XGP: retain its R8D spill and zero/nonzero branches, updating the three
+    // state displacements for the 27.2.0 layout.
     private const string XgpPattern =
         "41 57 41 56 41 55 41 54 56 57 55 53 48 83 EC 58 " +
         "44 89 44 24 3C 48 8B 05 ? ? ? ? 48 31 E0 48 89 44 24 50 " +
         "0F AE 5C 24 4C B8 FF 9F FF FF 23 44 24 4C " +
         "89 44 24 48 0F AE 54 24 48 0F AE 5C 24 44 " +
         "B8 00 80 00 00 0B 44 24 44 89 44 24 40 0F AE 54 24 40 " +
-        "80 B9 70 55 01 00 00 0F 84 ? ? ? ? 48 89 CF " +
-        "80 B9 6E 55 01 00 00 0F 84 ? ? ? ? " +
-        "80 BF 75 55 01 00 00 0F 84 ? ? ? ?";
+        "80 B9 80 55 01 00 00 0F 84 ? ? ? ? 48 89 CF " +
+        "80 B9 7E 55 01 00 00 0F 84 ? ? ? ? " +
+        "80 BF 85 55 01 00 00 0F 84 ? ? ? ?";
 
     // Priority order: stop after the first signature with a match. Each signature
     // must still be unique across all executable sections before it is accepted.

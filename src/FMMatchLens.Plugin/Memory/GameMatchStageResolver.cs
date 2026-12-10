@@ -21,23 +21,23 @@ internal sealed record GameMatchStageResolution(int AdvanceRva, int Stage1CallRv
 internal static class GameMatchStageResolver
 {
     // Keep opcodes, stage numbers, argument registers and GAME_MATCH offsets fixed.
-    // Wildcard relative addresses and stack displacements; stage1 XMM spill registers
-    // also vary between Steam and XGP, with their addressing form checked below.
+    // FM 27.2.0 Windows Steam. Wildcard relative addresses and stack displacements;
+    // validate stage1 XMM spill addressing below.
     private static readonly byte?[] Stage1 = Pattern(
-        "41 80 F8 01 0F 85 ? ? ? ? 48 89 F9 89 DA E8 ? ? ? ? 88 87 6B 55 01 00");
+        "41 80 F8 01 0F 85 ? ? ? ? 48 89 F9 89 DA E8 ? ? ? ? 88 87 7B 55 01 00");
     private static readonly byte?[] Dispatch = Pattern(
         "41 0F B6 C0 83 C0 FE 83 F8 03 0F 87 ? ? ? ? 48 8D 0D ? ? ? ? 48 63 04 81 48 01 C8 FF E0");
     private static readonly byte?[] StageCall = Pattern("48 89 F9 E8 ? ? ? ? E9 ? ? ? ?");
     private static readonly byte?[] Inline5 = Pattern(
-        "8B 87 EC 54 01 00 39 87 C4 52 01 00 0F 8E ? ? ? ? FF 87 64 54 01 00 FF C0 89 87 EC 54 01 00");
+        "8B 87 FC 54 01 00 39 87 D4 52 01 00 0F 8E ? ? ? ? FF 87 74 54 01 00 FF C0 89 87 FC 54 01 00");
     private static readonly byte?[][] Entries =
     {
-        // Stage1 saves XMM13/12 on Steam and XMM12/11 on XGP; validate the
-        // wildcarded ModRM addressing bits separately below.
+        // Stage1 saves XMM13/12; validate the wildcarded ModRM addressing
+        // bits separately below.
         Pattern("41 57 41 56 41 55 41 54 56 57 55 53 B8 ? ? ? ? E8 ? ? ? ? 48 29 C4 44 0F 29 ? 24 ? ? ? ? 44 0F 29 ? 24 ? ? ? ?"),
         Pattern("41 57 41 56 41 55 41 54 56 57 55 53 B8 ? ? ? ? E8 ? ? ? ? 48 29 C4 0F 29 B4 24 ? ? ? ? 48 89 CE 48 8B 05 ? ? ? ? 48 31 E0"),
-        Pattern("41 57 41 56 56 57 53 48 83 EC 50 48 89 CE 48 8B 05 ? ? ? ? 48 31 E0 48 89 44 24 48 4C 8D B1 B0 52 01 00"),
-        Pattern("41 57 41 56 56 57 53 48 83 EC 60 0F 29 74 24 50 48 89 CE 48 8B 05 ? ? ? ? 48 31 E0 48 89 44 24 48 48 8B 89 E0 2E 01 00")
+        Pattern("41 57 41 56 56 57 53 48 83 EC 50 48 89 CE 48 8B 05 ? ? ? ? 48 31 E0 48 89 44 24 48 4C 8D B1 C0 52 01 00"),
+        Pattern("41 57 41 56 56 57 53 48 83 EC 60 0F 29 74 24 50 48 89 CE 48 8B 05 ? ? ? ? 48 31 E0 48 89 44 24 48 48 8B 89 F0 2E 01 00")
     };
 
     internal static bool TryResolve(nint module, string path, int advanceRva,

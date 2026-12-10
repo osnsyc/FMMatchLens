@@ -12,33 +12,9 @@ internal static class GamePluginBuildCatalog
     private static readonly GamePluginBuild[] SupportedBuilds =
     [
         new(
-            "xgp-27.1.0-1117",
-            "e499d2bddbe90568eae0b86fa39f64ec0b13f96ae5ddd0c94ffb7fc0ba861920",
-            0x043831C0),
-        new(
-            "steam-26797085",
-            "4781439443abfb4b8197de03f1bed5b76063c862d014cfe01c5f54d83c9875ee",
-            0x47C5350),
-        new(
-            "steam-26620374",
-            "d12202dd01c3911d4c4e55e778f37b2251ffb10f9cf8cecc3b9ec08ece622c6b",
-            0x47B46F0),
-        new(
-            "steam-26577676",
-            "8c6971ce0b1c8afe6529ea3f46205a5175aea988a97d7421a980da42e23fe340",
-            0x4764AC0),
-        new(
-            "steam-26385295",
-            "f79b0a3413dd0e3f461b0afbc3ff397003f4a26d7525a30717428de6a8b91196",
-            0x4764AC0),
-        new(
-            "steam-26340721",
-            "252ff8fb5b7a4a5a5464db6ba632e309eef9b6e65ffa992ae20575a189e66c6a",
-            0x4520BD0),
-        new(
-            "steam-26227640",
-            "bc940e472418fc5c214208d7cf30fecf600f689b6f9d71c11ba19a2df0fe057f",
-            0x451ED90),
+            "steam-27154886",
+            "c986c4696bd672d0e78491d51fd5fb141268cfabc5fc13256879e54a1b2d95d4",
+            0x04802ED0),
     ];
 
     public static bool TryResolve(
