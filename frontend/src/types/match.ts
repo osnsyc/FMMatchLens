@@ -151,6 +151,7 @@ export type TacticalEventAnnotation =
   | "attackingFreeKick"
   | "defensiveFreeKick"
   | "clearCutChance"
+  | "halfChance"
   | "yellowCard"
   | "redCard"
   | "penaltyKick"
@@ -184,6 +185,30 @@ export type TacticalEventPoint = {
 }
 
 export type PlayerStats = {
+  highCrossesAttempted?: number
+  highCrossesCompleted?: number
+  lowCrossesAttempted?: number
+  lowCrossesCompleted?: number
+  npxg?: number
+  xgFaced?: number
+  xgOnTargetFaced?: number
+  longShots?: number
+  halfChances?: number
+  shortPassesAttempted?: number
+  shortPassesCompleted?: number
+  mediumPassesAttempted?: number
+  mediumPassesCompleted?: number
+  longPassesAttempted?: number
+  longPassesCompleted?: number
+  switchesAttempted?: number
+  switchesCompleted?: number
+  keyHeaders?: number
+  blocksAllTypes?: number
+  directFreeKickGoals?: number
+  flaggedClearances?: number
+  goalsOutsideBox?: number
+  freeKickShots?: number
+
   openPlayXa?: number
   penaltyAttempts?: number
   blocks?: number
@@ -192,6 +217,7 @@ export type PlayerStats = {
   yellowCards?: number
   redCards?: number
   openPlayKeyPasses?: number
+  errorsLeadingToGoal?: number
   possessionWon?: number
 
   goalsConceded?: number
@@ -297,7 +323,9 @@ export type PlayerSeasonStatsSlot = {
 
 export type PlayerSeasonDetailedStats = {
   expectedGoalsFacedTimes100?: number
+  /** +0x32: saves tipped for keepers; open-play cross attempts for outfield players. */
   savesTipped?: number
+  /** +0x34: xGOT faced times 100 for keepers; integer open-play cross completions for outfield players. */
   expectedGoalsOnTargetFacedTimes100?: number
   keyHeaders?: number
   directFreeKickGoals?: number
@@ -366,6 +394,56 @@ export type PlayerAttributes = {
 }
 
 export type TeamStats = {
+  openPlayXa?: number
+  aerialsLost?: number
+  shortPassesAttempted?: number
+  shortPassesCompleted?: number
+  mediumPassesAttempted?: number
+  mediumPassesCompleted?: number
+  longPassesAttempted?: number
+  longPassesCompleted?: number
+  switchesAttempted?: number
+  switchesCompleted?: number
+  pressesAttempted?: number
+  pressesWon?: number
+  flaggedClearances?: number
+  passesDefensiveThird?: number
+  passesMiddleThird?: number
+  passesCompletedDefensiveThird?: number
+  passesCompletedMiddleThird?: number
+  passesCompletedAttackingThird?: number
+  longShots?: number
+  blocksAllTypes?: number
+  penaltyAttempts?: number
+  penalties?: number
+  halfChances?: number
+  ownGoals?: number
+  savesHeld?: number
+  savesParried?: number
+  savesTipped?: number
+  penaltiesFaced?: number
+  penaltiesSavedByOpponent?: number
+  defensiveBlocks?: number
+  freeKicks?: number
+  defensiveActionsZone0?: number
+  defensiveActionsZone1?: number
+  defensiveActionsZone2?: number
+  defensiveActionsZone3?: number
+  defensiveActionsZone4?: number
+  defensiveActionsZone5?: number
+  possessionWonZone0?: number
+  possessionWonZone1?: number
+  possessionWonZone2?: number
+  possessionWonZone3?: number
+  possessionWonZone4?: number
+  possessionWonZone5?: number
+  possessionLostZone0?: number
+  possessionLostZone1?: number
+  possessionLostZone2?: number
+  possessionLostZone3?: number
+  possessionLostZone4?: number
+  possessionLostZone5?: number
+
   goals: number
   xg: number
   possessionTime: number

@@ -1,9 +1,10 @@
+import { playerStatPosition } from "@/lib/playerStatPosition"
 import type { MatchPlayer, PlayerStats, PlayerSeasonStatsSlot, PlayerSeasonDetailedStats } from "@/types/match"
 
 export type PlayerMetric = {
   id: string
   value: (player: MatchPlayer) => number | undefined
-  seasonValue?: (stats: PlayerSeasonStatsSlot) => number | undefined
+  seasonValue?: (stats: PlayerSeasonStatsSlot, player?: MatchPlayer) => number | undefined
   format?: (value: number) => string
   lowerIsBetter?: boolean
   statusIcon?: "condition" | "sharpness" | "morale"
@@ -14,10 +15,39 @@ const decimal = (value: number) => value.toFixed(2)
 const percent = (value: number) => `${value.toFixed(1)}%`
 const metric = (id: keyof PlayerStats, detailed?: keyof PlayerSeasonDetailedStats, slot?: keyof PlayerSeasonStatsSlot, lowerIsBetter = false): PlayerMetric => ({
   id, value: (player) => player.stats[id], format: integer, lowerIsBetter,
-  seasonValue: detailed ? (stats) => stats.detailed?.[detailed] : slot ? (stats) => {
+  seasonValue: detailed ? (stats, player) => {
+    if (player && playerStatPosition(player) === "GK" && ["tacklesAttempted", "tacklesWon", "headersAttempted", "headersWon", "blocks"].includes(detailed)) return undefined
+    return stats.detailed?.[detailed]
+  } : slot ? (stats) => {
     const value = stats[slot]
     return typeof value === "number" ? value : undefined
   } : undefined,
+})
+// These season words are shared with outfield counters in the native structure.
+const goalkeeperSeason = (id: keyof PlayerStats, detailed: keyof PlayerSeasonDetailedStats, scale = 1): PlayerMetric => ({
+  ...metric(id),
+  format: scale === 1 ? integer : decimal,
+  seasonValue: (stats, player) => {
+    if (!player || playerStatPosition(player) !== "GK") return undefined
+    const value = stats.detailed?.[detailed]
+    return value == null ? undefined : value / scale
+  },
+})
+// +0x32/+0x34 are integer open-play cross counts for outfield players,
+// and saves tipped / xGOT faced times 100 for goalkeepers.
+const outfieldCrossSeason = (id: "openPlayCrossesAttempted" | "openPlayCrossesCompleted", detailed: keyof PlayerSeasonDetailedStats): PlayerMetric => ({
+  id, format: integer,
+  value: (player) => {
+    const high = id === "openPlayCrossesAttempted" ? player.stats.highCrossesAttempted : player.stats.highCrossesCompleted
+    const low = id === "openPlayCrossesAttempted" ? player.stats.lowCrossesAttempted : player.stats.lowCrossesCompleted
+    return high == null || low == null ? undefined : high + low
+  },
+  seasonValue: (stats, player) => {
+    const position = player && playerStatPosition(player)
+    if (!position || position === "GK" || position === "-") return undefined
+    return stats.detailed?.[detailed]
+      ?? (id === "openPlayCrossesAttempted" ? stats.detailed?.openPlayCrossesAttempted : undefined)
+  },
 })
 const seasonOnly = (id: string, detailed?: keyof PlayerSeasonDetailedStats, slot?: keyof PlayerSeasonStatsSlot, scale = 1, lowerIsBetter = false): PlayerMetric => ({
   id, value: () => undefined, lowerIsBetter, format: scale === 1 ? integer : decimal,
@@ -75,6 +105,7 @@ export const playerStatGroups = [
       metric("possessionWon", "possessionWon"),
       metric("possessionLost", "possessionLost", undefined, true),
       distance,
+      metric("sprints", "sprints"),
     ],
   },
   {
@@ -82,18 +113,22 @@ export const playerStatGroups = [
     fields: [
       goals,
       xg,
-      seasonOnly("nonPenaltyXg", "nonPenaltyExpectedGoalsTimes100", undefined, 100),
+      { ...metric("npxg"), format: decimal, seasonValue: (s) => s.detailed?.nonPenaltyExpectedGoalsTimes100 == null ? undefined : s.detailed.nonPenaltyExpectedGoalsTimes100 / 100 },
+      seasonOnly("goalsMinusExpectedGoals", "goalsMinusExpectedGoalsTimes100", undefined, 100),
       metric("shots", "shots"),
       metric("shotsOnTarget", "shotsOnTarget"),
       rate("shotAccuracy", "shotsOnTarget", "shots", "shotsOnTarget", "shots"),
       metric("blockedShots"),
-      metric("hitWoodwork"),
       metric("clearCutChances"),
+      metric("halfChances"),
+      metric("hitWoodwork"),
+      metric("longShots"),
       metric("shotsOutsideBox", "shotsOutsideBox"),
-      seasonOnly("goalsOutsideBox", "goalsOutsideBox"),
+      metric("goalsOutsideBox", "goalsOutsideBox"),
+      metric("freeKickShots", "freeKickShots"),
+      metric("directFreeKickGoals", "directFreeKickGoals"),
       metric("penaltyAttempts", undefined, "penaltyAttempts"),
       metric("penalties", undefined, "penaltiesScored"),
-      metric("ownGoals", undefined, undefined, true),
     ],
   },
   {
@@ -101,7 +136,7 @@ export const playerStatGroups = [
     fields: [
       assists,
       xa,
-      metric("openPlayXa"),
+      { ...metric("openPlayXa"), format: decimal },
       chances,
       metric("keyPasses", "keyPasses"),
       metric("openPlayKeyPasses", "openPlayKeyPasses"),
@@ -116,10 +151,23 @@ export const playerStatGroups = [
       metric("passesCompleted", "passesCompleted"),
       passRate,
       metric("progressivePasses", "progressivePasses"),
+      metric("shortPassesAttempted", "shortPassesAttempted"),
+      metric("shortPassesCompleted", "shortPassesCompleted"),
+      metric("mediumPassesAttempted", "mediumPassesAttempted"),
+      metric("mediumPassesCompleted", "mediumPassesCompleted"),
+      metric("longPassesAttempted", "longPassesAttempted"),
+      metric("longPassesCompleted", "longPassesCompleted"),
+      metric("switchesAttempted", "switchesAttempted"),
+      metric("switchesCompleted", "switchesCompleted"),
       metric("crosses", "crossesAttempted"),
       metric("crossesCompleted", "crossesCompleted"),
       rate("crossAccuracy", "crossesCompleted", "crosses", "crossesCompleted", "crossesAttempted"),
-      seasonOnly("openPlayCrossesAttempted", "openPlayCrossesAttempted"),
+      outfieldCrossSeason("openPlayCrossesAttempted", "savesTipped"),
+      outfieldCrossSeason("openPlayCrossesCompleted", "expectedGoalsOnTargetFacedTimes100"),
+      metric("highCrossesAttempted"),
+      metric("highCrossesCompleted"),
+      metric("lowCrossesAttempted"),
+      metric("lowCrossesCompleted"),
       metric("corners"),
       metric("attackingFreeKicks"),
       metric("defensiveFreeKicks"),
@@ -134,35 +182,43 @@ export const playerStatGroups = [
       rate("tackleAccuracy", "tacklesWon", "tacklesAttempted", "tacklesWon", "tacklesAttempted"),
       metric("keyTackles", "keyTackles"),
       metric("interceptions", "interceptions"),
-      metric("blocks", "blocks"),
       metric("clearances", "clearances"),
+      metric("flaggedClearances"),
+      metric("blocksAllTypes", "blocks"),
+      metric("blocks", "defensiveBlocks"),
       metric("aerials", "headersAttempted"),
       metric("aerialsWon", "headersWon"),
+      metric("headersLost", "headersLost"),
       rate("aerialAccuracy", "aerialsWon", "aerials", "headersWon", "headersAttempted"),
+      metric("keyHeaders", "keyHeaders"),
+      metric("possessionWon", "possessionWon"),
+      metric("possessionLost", "possessionLost", undefined, true),
       metric("pressesAttempted", "pressesAttempted"),
       metric("pressesWon", "pressesWon"),
       rate("pressAccuracy", "pressesWon", "pressesAttempted", "pressesWon", "pressesAttempted"),
-      metric("possessionWon", "possessionWon"),
-      metric("possessionLost", "possessionLost", undefined, true),
       metric("fouls", "fouls", undefined, true),
       metric("fouled", "fouled"),
       metric("yellowCards", undefined, "yellowCards", true),
+      seasonOnly("secondYellowCards", "secondYellowCards", undefined, 1, true),
       metric("redCards", undefined, "redCards", true),
-      seasonOnly("errorsLeadingToGoal", "errorsLeadingToGoal", undefined, 1, true),
+      metric("errorsLeadingToGoal", "errorsLeadingToGoal", undefined, true),
+      metric("ownGoals", undefined, undefined, true),
     ],
   },
   {
     id: "goalkeeping",
     fields: [
-      seasonOnly("goalsPrevented", "goalsPreventedTimes100", undefined, 100),
       metric("goalsConceded", undefined, "goalsConceded", true),
       seasonOnly("cleanSheets", undefined, "cleanSheets"),
-      metric("shotsFaced"),
-      metric("savesHeld"),
-      metric("savesParried"),
-      metric("savesTipped"),
-      metric("penaltiesFaced"),
-      metric("penaltiesSaved"),
+      goalkeeperSeason("shotsFaced", "blocks"),
+      { ...metric("xgFaced"), format: decimal, seasonValue: (s) => s.detailed?.expectedGoalsFacedTimes100 == null ? undefined : s.detailed.expectedGoalsFacedTimes100 / 100 },
+      goalkeeperSeason("xgOnTargetFaced", "expectedGoalsOnTargetFacedTimes100", 100),
+      seasonOnly("goalsPrevented", "goalsPreventedTimes100", undefined, 100),
+      goalkeeperSeason("savesHeld", "headersAttempted"),
+      goalkeeperSeason("savesParried", "headersWon"),
+      goalkeeperSeason("savesTipped", "savesTipped"),
+      goalkeeperSeason("penaltiesFaced", "tacklesAttempted"),
+      goalkeeperSeason("penaltiesSaved", "tacklesWon"),
     ],
   },
   {

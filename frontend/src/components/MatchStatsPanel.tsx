@@ -12,6 +12,7 @@ import {
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Button } from "@/components/ui/button"
 import { NativeTabs } from "@/components/ui/tabs"
+import { aggregatePlayerTeamStats, oppda, possessionTotal, samePlayerTeamStatInputs, type PlayerTeamStats } from "@/lib/teamStatMetrics"
 import { sameTeamStats } from "@/lib/matchRenderEquality"
 import type {
   MatchSnapshot,
@@ -29,6 +30,10 @@ type StatGroup = "all" | "attack" | "defence"
 
 type StatSource =
   | keyof TeamStats
+  | keyof PlayerTeamStats
+  | "oppda"
+  | "possessionWon"
+  | "possessionLost"
   | "possession"
   | "passAccuracy"
   | "crossAccuracy"
@@ -43,78 +48,193 @@ type StatRow = {
   lowerIsBetter?: boolean
 }
 
-// Every raw row below maps directly to TeamTickData/Offsets.TeamBase, except
-// shotsOffTarget which is derived from reliable player counters. Percentage
-// rows are derived only when both inputs are known.
+// Native team counters are supplemented by full-squad player totals.
+// Percentage rows are derived only when both inputs are known.
 const allRows: StatRow[] = [
-  { label: "stats.possession", source: "possession", suffix: "%" },
   { label: "stats.goals", source: "goals" },
   { label: "stats.expectedGoals", source: "xg", precision: 2 },
+  { label: "stats.possession", source: "possession", suffix: "%" },
   { label: "stats.shots", source: "shots" },
   { label: "stats.shotsOnTarget", source: "shotsOnTarget" },
-  { label: "stats.firstHalfShots", source: "firstHalfShots" },
-  { label: "stats.secondHalfShots", source: "secondHalfShots" },
   { label: "stats.shotsOffTarget", source: "shotsOffTarget" },
   { label: "stats.blockedShots", source: "blockedShots" },
   { label: "stats.clearCutChances", source: "clearCutChances" },
+  { label: "stats.halfChances", source: "halfChances" },
+  { label: "stats.openPlayXa", source: "openPlayXa", precision: 2 },
+  { label: "stats.dribbles", source: "dribbles" },
   { label: "stats.passes", source: "passes" },
   { label: "stats.completedPasses", source: "passesCompleted" },
   { label: "stats.passAccuracy", source: "passAccuracy", suffix: "%" },
-  { label: "stats.progressivePasses", source: "progressivePasses" },
-  { label: "stats.finalThirdPasses", source: "finalThirdPasses" },
-  { label: "stats.crosses", source: "crosses" },
-  { label: "stats.crossesCompleted", source: "crossesCompleted" },
-  { label: "stats.crossAccuracy", source: "crossAccuracy", suffix: "%" },
+  { label: "stats.keyPasses", source: "keyPasses" },
+  { label: "stats.openPlayKeyPasses", source: "openPlayKeyPasses" },
   { label: "stats.corners", source: "corners" },
-  { label: "stats.offsides", source: "offsides", lowerIsBetter: true },
   { label: "stats.tacklesAttempted", source: "tacklesAttempted" },
   { label: "stats.tacklesWon", source: "tacklesWon" },
   { label: "stats.tackleSuccess", source: "tackleSuccess", suffix: "%" },
-  { label: "stats.aerials", source: "aerials" },
-  { label: "stats.aerialsWon", source: "aerialsWon" },
-  { label: "stats.aerialSuccess", source: "aerialSuccess", suffix: "%" },
+  { label: "stats.keyTackles", source: "keyTackles" },
+  { label: "stats.interceptions", source: "interceptions" },
+  { label: "stats.clearances", source: "clearances" },
+  { label: "stats.flaggedClearances", source: "flaggedClearances" },
   { label: "stats.fouls", source: "fouls", lowerIsBetter: true },
   { label: "stats.yellowCards", source: "yellowCards", lowerIsBetter: true },
   { label: "stats.redCards", source: "redCards", lowerIsBetter: true },
-]
-
-const reportGroups = [
-  { label: "Overview", icon: Analytics01Icon, sources: ["possession", "xg", "shots", "shotsOnTarget", "clearCutChances"] },
-  { label: "Attack", icon: AdventureIcon, sources: ["passes", "passAccuracy", "progressivePasses", "finalThirdPasses", "crosses", "crossAccuracy", "corners", "offsides"] },
-  { label: "Defence", icon: ShieldCogIcon, sources: ["tacklesAttempted", "tackleSuccess", "aerials", "aerialSuccess", "fouls", "yellowCards", "redCards"] },
-].map(group => ({ ...group, rows: group.sources.map(source => allRows.find(row => row.source === source)!) }))
-
-const attackRows: StatRow[] = [
-  { label: "stats.expectedGoals", source: "xg", precision: 2 },
-  { label: "stats.shots", source: "shots" },
-  { label: "stats.shotsOnTarget", source: "shotsOnTarget" },
-  { label: "stats.firstHalfShots", source: "firstHalfShots" },
-  { label: "stats.secondHalfShots", source: "secondHalfShots" },
-  { label: "stats.shotsOffTarget", source: "shotsOffTarget" },
-  { label: "stats.blockedShots", source: "blockedShots" },
-  { label: "stats.clearCutChances", source: "clearCutChances" },
-  { label: "stats.passes", source: "passes" },
-  { label: "stats.completedPasses", source: "passesCompleted" },
-  { label: "stats.passAccuracy", source: "passAccuracy", suffix: "%" },
+  { label: "stats.offsides", source: "offsides", lowerIsBetter: true },
   { label: "stats.progressivePasses", source: "progressivePasses" },
   { label: "stats.finalThirdPasses", source: "finalThirdPasses" },
+  { label: "stats.passesCompletedAttackingThird", source: "passesCompletedAttackingThird" },
+  { label: "stats.passesMiddleThird", source: "passesMiddleThird" },
+  { label: "stats.passesCompletedMiddleThird", source: "passesCompletedMiddleThird" },
+  { label: "stats.passesDefensiveThird", source: "passesDefensiveThird" },
+  { label: "stats.passesCompletedDefensiveThird", source: "passesCompletedDefensiveThird" },
   { label: "stats.crosses", source: "crosses" },
   { label: "stats.crossesCompleted", source: "crossesCompleted" },
   { label: "stats.crossAccuracy", source: "crossAccuracy", suffix: "%" },
+  { label: "stats.openPlayCrossesAttempted", source: "openPlayCrossesAttempted" },
+  { label: "stats.openPlayCrossesCompleted", source: "openPlayCrossesCompleted" },
+  { label: "stats.highCrossesAttempted", source: "highCrossesAttempted" },
+  { label: "stats.highCrossesCompleted", source: "highCrossesCompleted" },
+  { label: "stats.lowCrossesAttempted", source: "lowCrossesAttempted" },
+  { label: "stats.lowCrossesCompleted", source: "lowCrossesCompleted" },
+  { label: "stats.aerials", source: "aerials" },
+  { label: "stats.aerialsWon", source: "aerialsWon" },
+  { label: "stats.aerialsLost", source: "aerialsLost" },
+  { label: "stats.aerialSuccess", source: "aerialSuccess", suffix: "%" },
+  { label: "stats.keyHeaders", source: "keyHeaders" },
+  { label: "stats.possessionWon", source: "possessionWon" },
+  { label: "stats.possessionLost", source: "possessionLost", lowerIsBetter: true },
+  { label: "stats.oppda", source: "oppda", precision: 1, lowerIsBetter: true },
+  { label: "stats.pressesAttempted", source: "pressesAttempted" },
+  { label: "stats.pressesWon", source: "pressesWon" },
+  { label: "stats.blocksAllTypes", source: "blocksAllTypes" },
+  { label: "stats.defensiveBlocks", source: "defensiveBlocks" },
+  { label: "stats.hitWoodwork", source: "hitWoodwork" },
+  { label: "stats.longShots", source: "longShots" },
+  { label: "stats.shotsOutsideBox", source: "shotsOutsideBox" },
+  { label: "stats.firstHalfShots", source: "firstHalfShots" },
+  { label: "stats.secondHalfShots", source: "secondHalfShots" },
+  { label: "stats.shortPassesAttempted", source: "shortPassesAttempted" },
+  { label: "stats.shortPassesCompleted", source: "shortPassesCompleted" },
+  { label: "stats.mediumPassesAttempted", source: "mediumPassesAttempted" },
+  { label: "stats.mediumPassesCompleted", source: "mediumPassesCompleted" },
+  { label: "stats.longPassesAttempted", source: "longPassesAttempted" },
+  { label: "stats.longPassesCompleted", source: "longPassesCompleted" },
+  { label: "stats.switchesAttempted", source: "switchesAttempted" },
+  { label: "stats.switchesCompleted", source: "switchesCompleted" },
+  { label: "stats.savesHeld", source: "savesHeld" },
+  { label: "stats.savesParried", source: "savesParried" },
+  { label: "stats.savesTipped", source: "savesTipped" },
+  { label: "stats.freeKicks", source: "freeKicks" },
+  { label: "stats.attackingFreeKicks", source: "attackingFreeKicks" },
+  { label: "stats.defensiveFreeKicks", source: "defensiveFreeKicks" },
+  { label: "stats.throwIns", source: "throwIns" },
+  { label: "stats.penaltyAttempts", source: "penaltyAttempts" },
+  { label: "stats.penalties", source: "penalties" },
+  { label: "stats.penaltiesFaced", source: "penaltiesFaced" },
+  { label: "stats.penaltiesSavedByOpponent", source: "penaltiesSavedByOpponent" },
+  { label: "stats.ownGoals", source: "ownGoals", lowerIsBetter: true },
+  { label: "stats.errorsLeadingToGoal", source: "errorsLeadingToGoal", lowerIsBetter: true },
+]
+
+const reportGroups = [
+  { label: "Overview", icon: Analytics01Icon, sources: ["possession", "xg", "shots", "shotsOnTarget", "clearCutChances", "halfChances"] },
+  { label: "Attack", icon: AdventureIcon, sources: ["passes", "passAccuracy", "progressivePasses", "finalThirdPasses", "crosses", "crossAccuracy", "corners", "offsides"] },
+  { label: "Defence", icon: ShieldCogIcon, sources: ["tacklesAttempted", "tackleSuccess", "aerials", "aerialSuccess", "pressesWon", "oppda", "fouls", "yellowCards"] },
+].map(group => ({ ...group, rows: group.sources.map(source => allRows.find(row => row.source === source)!) }))
+
+const attackRows: StatRow[] = [
+  { label: "stats.goals", source: "goals" },
+  { label: "stats.expectedGoals", source: "xg", precision: 2 },
+  { label: "stats.possession", source: "possession", suffix: "%" },
+  { label: "stats.shots", source: "shots" },
+  { label: "stats.shotsOnTarget", source: "shotsOnTarget" },
+  { label: "stats.shotsOffTarget", source: "shotsOffTarget" },
+  { label: "stats.blockedShots", source: "blockedShots" },
+  { label: "stats.clearCutChances", source: "clearCutChances" },
+  { label: "stats.halfChances", source: "halfChances" },
+  { label: "stats.openPlayXa", source: "openPlayXa", precision: 2 },
+  { label: "stats.dribbles", source: "dribbles" },
+  { label: "stats.passes", source: "passes" },
+  { label: "stats.completedPasses", source: "passesCompleted" },
+  { label: "stats.passAccuracy", source: "passAccuracy", suffix: "%" },
+  { label: "stats.keyPasses", source: "keyPasses" },
+  { label: "stats.openPlayKeyPasses", source: "openPlayKeyPasses" },
+  { label: "stats.progressivePasses", source: "progressivePasses" },
+  { label: "stats.finalThirdPasses", source: "finalThirdPasses" },
+  { label: "stats.passesCompletedAttackingThird", source: "passesCompletedAttackingThird" },
+  { label: "stats.passesMiddleThird", source: "passesMiddleThird" },
+  { label: "stats.passesCompletedMiddleThird", source: "passesCompletedMiddleThird" },
+  { label: "stats.passesDefensiveThird", source: "passesDefensiveThird" },
+  { label: "stats.passesCompletedDefensiveThird", source: "passesCompletedDefensiveThird" },
+  { label: "stats.crosses", source: "crosses" },
+  { label: "stats.crossesCompleted", source: "crossesCompleted" },
+  { label: "stats.crossAccuracy", source: "crossAccuracy", suffix: "%" },
+  { label: "stats.openPlayCrossesAttempted", source: "openPlayCrossesAttempted" },
+  { label: "stats.openPlayCrossesCompleted", source: "openPlayCrossesCompleted" },
+  { label: "stats.highCrossesAttempted", source: "highCrossesAttempted" },
+  { label: "stats.highCrossesCompleted", source: "highCrossesCompleted" },
+  { label: "stats.lowCrossesAttempted", source: "lowCrossesAttempted" },
+  { label: "stats.lowCrossesCompleted", source: "lowCrossesCompleted" },
   { label: "stats.corners", source: "corners" },
   { label: "stats.offsides", source: "offsides", lowerIsBetter: true },
+  { label: "stats.hitWoodwork", source: "hitWoodwork" },
+  { label: "stats.longShots", source: "longShots" },
+  { label: "stats.shotsOutsideBox", source: "shotsOutsideBox" },
+  { label: "stats.firstHalfShots", source: "firstHalfShots" },
+  { label: "stats.secondHalfShots", source: "secondHalfShots" },
+  { label: "stats.shortPassesAttempted", source: "shortPassesAttempted" },
+  { label: "stats.shortPassesCompleted", source: "shortPassesCompleted" },
+  { label: "stats.mediumPassesAttempted", source: "mediumPassesAttempted" },
+  { label: "stats.mediumPassesCompleted", source: "mediumPassesCompleted" },
+  { label: "stats.longPassesAttempted", source: "longPassesAttempted" },
+  { label: "stats.longPassesCompleted", source: "longPassesCompleted" },
+  { label: "stats.switchesAttempted", source: "switchesAttempted" },
+  { label: "stats.switchesCompleted", source: "switchesCompleted" },
+  { label: "stats.aerials", source: "aerials" },
+  { label: "stats.aerialsWon", source: "aerialsWon" },
+  { label: "stats.aerialsLost", source: "aerialsLost" },
+  { label: "stats.aerialSuccess", source: "aerialSuccess", suffix: "%" },
+  { label: "stats.keyHeaders", source: "keyHeaders" },
+  { label: "stats.possessionWon", source: "possessionWon" },
+  { label: "stats.possessionLost", source: "possessionLost", lowerIsBetter: true },
+  { label: "stats.freeKicks", source: "freeKicks" },
+  { label: "stats.attackingFreeKicks", source: "attackingFreeKicks" },
+  { label: "stats.defensiveFreeKicks", source: "defensiveFreeKicks" },
+  { label: "stats.throwIns", source: "throwIns" },
+  { label: "stats.penaltyAttempts", source: "penaltyAttempts" },
+  { label: "stats.penalties", source: "penalties" },
 ]
 
 const defenceRows: StatRow[] = [
   { label: "stats.tacklesAttempted", source: "tacklesAttempted" },
   { label: "stats.tacklesWon", source: "tacklesWon" },
   { label: "stats.tackleSuccess", source: "tackleSuccess", suffix: "%" },
+  { label: "stats.keyTackles", source: "keyTackles" },
+  { label: "stats.interceptions", source: "interceptions" },
+  { label: "stats.clearances", source: "clearances" },
+  { label: "stats.flaggedClearances", source: "flaggedClearances" },
+  { label: "stats.blocksAllTypes", source: "blocksAllTypes" },
+  { label: "stats.defensiveBlocks", source: "defensiveBlocks" },
+  { label: "stats.possessionWon", source: "possessionWon" },
+  { label: "stats.possessionLost", source: "possessionLost", lowerIsBetter: true },
+  { label: "stats.possession", source: "possession", suffix: "%" },
+  { label: "stats.oppda", source: "oppda", precision: 1, lowerIsBetter: true },
+  { label: "stats.pressesAttempted", source: "pressesAttempted" },
+  { label: "stats.pressesWon", source: "pressesWon" },
   { label: "stats.aerials", source: "aerials" },
   { label: "stats.aerialsWon", source: "aerialsWon" },
+  { label: "stats.aerialsLost", source: "aerialsLost" },
   { label: "stats.aerialSuccess", source: "aerialSuccess", suffix: "%" },
+  { label: "stats.keyHeaders", source: "keyHeaders" },
   { label: "stats.fouls", source: "fouls", lowerIsBetter: true },
   { label: "stats.yellowCards", source: "yellowCards", lowerIsBetter: true },
   { label: "stats.redCards", source: "redCards", lowerIsBetter: true },
+  { label: "stats.savesHeld", source: "savesHeld" },
+  { label: "stats.savesParried", source: "savesParried" },
+  { label: "stats.savesTipped", source: "savesTipped" },
+  { label: "stats.penaltiesFaced", source: "penaltiesFaced" },
+  { label: "stats.penaltiesSavedByOpponent", source: "penaltiesSavedByOpponent" },
+  { label: "stats.ownGoals", source: "ownGoals", lowerIsBetter: true },
+  { label: "stats.errorsLeadingToGoal", source: "errorsLeadingToGoal", lowerIsBetter: true },
 ]
 
 function focusedRowColumns(rows: readonly StatRow[]) {
@@ -190,6 +310,7 @@ export const MatchStatsPanel = memo(function MatchStatsPanel({
   isFocusMode,
 }: MatchStatsPanelProps) {
   const { t } = useTranslation()
+  const playerTotals = aggregatePlayerTeamStats(match.players)
 
   const [activeGroup, setActiveGroup] =
     useStoredChoice<StatGroup>("matchStats.group", "all", ["all", "attack", "defence"])
@@ -240,7 +361,17 @@ export const MatchStatsPanel = memo(function MatchStatsPanel({
     const stats =
       match[side].stats
 
+    if (row.source in playerTotals[side]) {
+      return playerTotals[side][row.source as keyof PlayerTeamStats] ?? 0
+    }
+
     switch (row.source) {
+      case "oppda":
+        return oppda(stats, match[opposite(side)].stats) ?? 0
+      case "possessionWon":
+      case "possessionLost":
+        return possessionTotal(stats, row.source) ?? 0
+
       case "possession":
         return possession(side)
 
@@ -281,6 +412,13 @@ export const MatchStatsPanel = memo(function MatchStatsPanel({
     row: StatRow,
     side: TeamSide
   ) {
+    const stats = match[side].stats
+    const source = row.source
+    if (source === "oppda" ? oppda(stats, match[opposite(side)].stats) == null
+      : source === "possessionWon" || source === "possessionLost" ? possessionTotal(stats, source) == null
+      : source in playerTotals[side] ? playerTotals[side][source as keyof PlayerTeamStats] == null
+      : source in stats ? stats[source as keyof TeamStats] == null
+      : !["possession", "passAccuracy", "crossAccuracy", "tackleSuccess", "aerialSuccess"].includes(source)) return "?"
     return `${numericValue(
       row,
       side
@@ -586,4 +724,5 @@ function sameMatchStatsPanelProps(previous: MatchStatsPanelProps, next: MatchSta
     && previous.match.away.color === next.match.away.color
     && sameTeamStats(previous.match.home.stats, next.match.home.stats)
     && sameTeamStats(previous.match.away.stats, next.match.away.stats)
+    && samePlayerTeamStatInputs(previous.match.players, next.match.players)
 }

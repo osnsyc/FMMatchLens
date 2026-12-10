@@ -346,7 +346,7 @@ export class HistoricalDerivations {
           event.sequenceIndex,
           previousPoint?.annotations?.some(
             (annotation) =>
-              annotation === "clearCutChance" || annotation === "penaltyKick"
+              (annotation === "clearCutChance" || annotation === "halfChance") || annotation === "penaltyKick"
           )
             ? {
                 ...point,
@@ -354,7 +354,7 @@ export class HistoricalDerivations {
                   ...(point.annotations ?? []),
                   ...(previousPoint.annotations ?? []).filter(
                     (annotation) =>
-                      (annotation === "clearCutChance" ||
+                      ((annotation === "clearCutChance" || annotation === "halfChance") ||
                         annotation === "penaltyKick") &&
                       !point.annotations?.includes(annotation)
                   ),
@@ -394,7 +394,7 @@ export class HistoricalDerivations {
     for (const [key, point] of this.tactical) {
       const annotations = point.annotations?.filter(
         (annotation) =>
-          annotation !== "clearCutChance" && annotation !== "penaltyKick"
+          annotation !== "clearCutChance" && annotation !== "halfChance" && annotation !== "penaltyKick"
       )
       if (annotations?.length !== point.annotations?.length)
         this.tactical.set(key, { ...point, annotations })
@@ -500,7 +500,7 @@ export class HistoricalDerivations {
     }
     if (
       updates.some(
-        ({ event }) => event.eventType === 22 || event.eventType === 35
+        ({ event }) => event.eventType === 22 || event.eventType === 35 || event.eventType === 36
       )
     ) {
       this.refreshXgShotDetails()

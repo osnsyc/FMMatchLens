@@ -1704,7 +1704,7 @@ function playerSeasonStatsSlot(player: MatchPlayer, scope: PlayerDataScope) {
 function playerMetricValue(player: MatchPlayer, field: PlayerMetric, scope: PlayerDataScope) {
   if (scope === "match") return field.value(player)
   const stats = playerSeasonStatsSlot(player, scope)
-  return stats && field.seasonValue ? field.seasonValue(stats) : undefined
+  return stats && field.seasonValue ? field.seasonValue(stats, player) : undefined
 }
 
 function TeamStatsDrawer({

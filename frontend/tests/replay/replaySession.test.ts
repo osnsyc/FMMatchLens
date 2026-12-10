@@ -175,7 +175,7 @@ describe("ReplaySession", () => {
       qualityFlags: [], ratingEvents: [],
     }
     const packed = current.players[0].archiveRatingInputs!.statsPacked
-    const confirmedStats = { penaltyAttempts: 4, blocks: 5, penaltiesFaced: 6, penaltiesSaved: 7, yellowCards: 9, redCards: 10, openPlayKeyPasses: 11, possessionWon: 15, goalsConceded: 20, chancesCreated: 8, offsides: 21, headersLost: 22, possessionLost: 23, pressesAttempted: 24, pressesWon: 25, shotsOutsideBox: 34, sprints: 35 } as const
+    const confirmedStats = { penaltyAttempts: 4, blocks: 5, penaltiesFaced: 6, penaltiesSaved: 7, yellowCards: 9, redCards: 10, openPlayKeyPasses: 11, errorsLeadingToGoal: 12, possessionWon: 15, goalsConceded: 20, chancesCreated: 8, offsides: 21, headersLost: 22, possessionLost: 23, pressesAttempted: 24, pressesWon: 25, shotsOutsideBox: 34, sprints: 35 } as const
     Object.values(confirmedStats).forEach((index) => { packed[index] = index + 1 })
     new DataView(packed.buffer).setFloat32(0, 0.375, true)
     current.players[0].progressivePasses = 9

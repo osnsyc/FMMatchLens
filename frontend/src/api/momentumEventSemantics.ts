@@ -63,6 +63,7 @@ const ANNOTATION_BY_EVENT_TYPE: Partial<
   21: "redCard",
   22: "penaltyKick",
   35: "clearCutChance",
+  36: "halfChance",
   37: "goalkeeperSaveHeld",
   38: "goalkeeperSaveParried",
   39: "goalkeeperSaveTipped",
@@ -112,11 +113,11 @@ export function attachAuxiliaryEventAnnotations(
   nativeEvents: readonly RealtimeMomentumEvent[]
 ) {
   const auxiliaryEvents = nativeEvents.filter(
-    (event) => event.eventType === 22 || event.eventType === 35
+    (event) => event.eventType === 22 || event.eventType === 35 || event.eventType === 36
   )
   for (const auxiliary of auxiliaryEvents) {
     const annotation: TacticalEventAnnotation =
-      auxiliary.eventType === 22 ? "penaltyKick" : "clearCutChance"
+      auxiliary.eventType === 22 ? "penaltyKick" : auxiliary.eventType === 36 ? "halfChance" : "clearCutChance"
     let best: [number, TacticalEventPoint] | undefined
     for (const entry of points) {
       const point = entry[1]
