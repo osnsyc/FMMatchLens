@@ -123,19 +123,25 @@ internal static class Offsets
         public const byte ShotHitWoodwork = 3;
         public const byte ShotSaved = 4;
         public const byte ShotBlocked = 5;
+        // raw pass outcome 4; same selector as shot woodwork, unobserved in survey
         public const byte PassIncompleteD = 6;
         public const byte PassCompleted = 7;
         public const byte PassTurnedOver = 8;
         public const byte PassBlocked = 9;
+        // generic unsuccessful/fallback pass result; not synonymous with interception
         public const byte PassIncompleteB = 10;
+        // pass out of play: raw outcome 3, matching cross #16; survey endpoints all outside pitch
         public const byte PassIncompleteC = 11;
         public const byte CrossCompleted = 12;
         public const byte CrossIntercepted = 13;
         public const byte CrossBlocked = 14;
+        // generic unsuccessful/fallback cross result, matching pass #10 selector
         public const byte CrossIncompleteC = 15;
         public const byte CrossOutOfPlay = 16;
+        // raw cross outcome 4; matching pass #6 selector, unobserved in survey
         public const byte CrossIncompleteE = 17;
         public const byte Fouled = 18;
+        // default raw foul result; yellow/red/offside have separate selectors
         public const byte FoulCommittedA = 19;
         public const byte FoulCommittedYellowCard = 20;
         public const byte FoulCommittedRedCard = 21;
@@ -171,6 +177,7 @@ internal static class Offsets
         public const byte UnknownEvent51 = 51;
         public const byte PossessionGained = 52;
         public const byte PossessionLost = 53;
+        // raw type 4: ball contact/trajectory handling; does not establish possession
         public const byte Touch = 54;
         public const byte UnknownEvent55 = 55;
     }
@@ -183,6 +190,8 @@ internal static class Offsets
         public const int Tick = 0x44; // int32; output event retains the low uint16
         public const int Flags = 0x64; // uint32; input and output flag bits differ
         public const int EventType = 0x68; // byte; converted before writing the output type
+        // byte; converter may instead derive this selector from the linked action chain
+        public const int Result = 0x69;
         public const int Team = 0x6A; // byte
         public const int PlayerSlot = 0x6B; // byte
         public const int EventMinute = 0x6C; // byte
