@@ -1,3 +1,4 @@
+import { useAsset } from "@/api/assets"
 import * as React from "react"
 import { Avatar as AvatarPrimitive } from "@base-ui/react/avatar"
 
@@ -23,9 +24,11 @@ function Avatar({
   )
 }
 
-function AvatarImage({ className, ...props }: AvatarPrimitive.Image.Props) {
+function AvatarImage({ className, src, ...props }: AvatarPrimitive.Image.Props) {
+  const url = useAsset(src)
   return (
     <AvatarPrimitive.Image
+      src={url}
       data-slot="avatar-image"
       className={cn(
         "aspect-square size-full rounded-full object-cover",

@@ -128,6 +128,7 @@ export interface SocketState {
   changed: string[]
   live: Live
   events: Event[]
+  initialFrame?: Record<string, unknown> | null
   motion: Record<string, unknown> | null
   statistics: Record<string, unknown> | null
 }

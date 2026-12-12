@@ -11,7 +11,7 @@ public sealed partial class V1Tests
         await socket.ConnectAsync(new Uri($"ws://127.0.0.1:{_http.BaseAddress!.Port}/api/v1/ws"), stop);
         var hello = JsonSerializer.SerializeToUtf8Bytes(new
         {
-            type = "subscribe", topics = new[] { "lifecycle", "summary", "motion", "metadataChanged", "events", "libraryChanged" },
+            type = "subscribe", topics = new[] { "lifecycle", "summary", "motion", "metadataChanged", "events", "libraryChanged", "initialFrame" },
             maxRateHz = 10
         });
         await socket.SendAsync(hello.AsMemory(), WebSocketMessageType.Text, true, stop);
@@ -29,6 +29,7 @@ public sealed partial class V1Tests
         using var fast = await Connect(ct);
         var hello = await LegacyTests.Receive(fast, ct);
         Assert.Equal("welcome", hello.GetProperty("type").GetString());
+        Assert.Equal(7, hello.GetProperty("initialFrame").GetProperty("tick").GetInt32());
         var meta = _f.Timeline.GetMetadata()!;
         _f.Timeline.SetMetadata(meta.Home, meta.Away, meta.Players, null, null, stageName: "Final");
         var paused = await LegacyTests.Receive(fast, ct);

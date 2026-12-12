@@ -52,6 +52,8 @@ public sealed partial class V1Tests
         var path = $"live/{_f.Timeline.Reads!.Current.Version.SessionId}/";
         var page = await Get(path + "frames?limit=1");
         var cursor = page.GetProperty("nextCursor").GetString();
+        var resumed = await Get(path + "frames?after=" + page.GetProperty("resumeCursor").GetString());
+        Assert.Equal("2", resumed.GetProperty("items")[0].GetProperty("frameRevision").GetString());
         last.Sequence++;
         last.FinishedByFlags = true;
         _f.Timeline.Append(last);

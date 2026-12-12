@@ -1,3 +1,5 @@
+import { ConnectionContext, useConnection } from "@/api/useConnection"
+import { ApiConnection } from "@/components/ApiConnection"
 import { useAppSettings } from "@/lib/appSettings"
 import { useStoredChoice, useStoredPreference } from "@/hooks/useStoredPreference"
 import { defaultKeyStatOrder, defaultKeyStatSelection, parseKeyStatOrder } from "@/lib/playerStatMetrics"
@@ -196,10 +198,14 @@ export function App() {
     !__ONLINE_DEMO_ENABLED__ || experimentalLiveEnabled
   const [liveMotionSource] = useState(() => new LiveMotionSource())
   const [replayMotionSource] = useState(() => new ReplayMotionSource())
+  const connection = useConnection(backendUrl, liveConnectionEnabled)
+  const v1 = connection.client
+  const allowLegacy = connection.legacy
   const realtimeMatch = useRealtimeMatch(
-    replayMatch === null && liveConnectionEnabled,
+    replayMatch === null && liveConnectionEnabled && (allowLegacy || !!v1),
     backendUrl,
-    liveMotionSource
+    liveMotionSource,
+    v1
   )
   const [startupArchive, setStartupArchive] = useState<ReplayArchive>()
   const [tacticalReplayFrames, setTacticalReplayFrames] = useState<
@@ -394,6 +400,8 @@ export function App() {
         )
       }
 
+      if (v1) return v1.window(fromTick, toTick, activeMatchId, signal)
+      if (!allowLegacy || !liveConnectionEnabled) return []
       const limit = Math.max(1, toTick - fromTick + 1)
       const response = await fetch(
         `${backendUrl}/api/match/frames?fromTick=${fromTick}&toTick=${toTick}&stride=1&limit=${limit}`,
@@ -415,7 +423,7 @@ export function App() {
         .map((frame) => tactics.hydrate(frame))
         .filter((frame) => frame.tick <= toTick)
     },
-    [activeMatchId, backendUrl, isReplayMode, tacticalReplayFrames]
+    [activeMatchId, backendUrl, isReplayMode, tacticalReplayFrames, v1, allowLegacy, liveConnectionEnabled]
   )
   const pinnedPlayerMatchScope = pinnedPlayerMatchScopeKey(sourceMatch)
   const pinnedPlayerMatchScopeRef = useRef(pinnedPlayerMatchScope)
@@ -572,7 +580,8 @@ export function App() {
 
   if (!match) {
     return (
-      <main className="relative flex h-svh w-full items-center justify-center overflow-hidden bg-background p-6">
+      <ConnectionContext.Provider value={connection}>
+      <main className="relative flex min-h-svh w-full items-center justify-center overflow-auto bg-background p-6">
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_25%,color-mix(in_oklch,var(--primary)_18%,transparent),transparent_38%)]" />
         <div className="relative flex w-full max-w-lg flex-col items-center">
           <Card className="w-full overflow-hidden border-border/70 bg-card/90 p-0 shadow-2xl backdrop-blur-xl">
@@ -668,6 +677,9 @@ export function App() {
                   </AccordionContent>
                 </AccordionItem>
               </Accordion>
+              <div className="mt-2 w-full max-w-xs">
+                <ApiConnection key={backendUrl} />
+              </div>
               <input
                 ref={fileInputRef}
                 type="file"
@@ -815,6 +827,7 @@ export function App() {
           </div>
         </div>
       </main>
+    </ConnectionContext.Provider>
     )
   }
   const homePlayers = match.players.filter((player) => player.team === "home")
@@ -838,6 +851,7 @@ export function App() {
     : undefined
 
   return (
+    <ConnectionContext.Provider value={connection}>
     <main className="scrollbar-hidden h-svh w-full overflow-auto bg-background p-4 sm:p-6">
       <MatchKitSymbols kits={kits} />
       {exploreTour.Tour}
@@ -1149,7 +1163,7 @@ export function App() {
                 <MatchTimeline
                   match={match}
                   initialLocalArchive={startupArchive}
-                  localConnectionEnabled={liveConnectionEnabled}
+                  localConnectionEnabled={liveConnectionEnabled && (allowLegacy || !!v1?.caps.legacy)}
                   backendUrl={backendUrl}
                   onReplayFrame={showReplayFrame}
                   onReplayFramesChange={setTacticalReplayFrames}
@@ -1190,6 +1204,7 @@ export function App() {
         )}
       </AnimatePresence>
     </main>
+    </ConnectionContext.Provider>
   )
 }
 

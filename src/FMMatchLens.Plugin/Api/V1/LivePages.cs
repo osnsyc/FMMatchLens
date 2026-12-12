@@ -72,10 +72,14 @@ internal sealed partial class ApiServer
             var row = new { operation, status.FrameRevision, status.EventSequence, status.MetadataRevision,
                 status.TacticsRevision, replacesRevision = !window && change.ReplaceTail ? status.FrameRevision - 1 : (long?)null,
                 change.MissingTicksBefore, frame = payload };
-            if (!output.Append(row)) return output.Finish(new(lease.Token, item.Key, offset, false), null);
+            if (!output.Append(row)) return output.Finish(new(lease.Token, item.Key, offset, false),
+                window ? null : new(lease.Token, item.Key, offset, true));
             offset = item.Next;
         }
-        return output.Finish(page.NextCursor, page.ResumeCursor);
+        // A long catch-up may outlive its frozen view. Resume from the last fully applied page.
+        var resume = !window && page.NextCursor is { } next
+            ? new PageCursor(lease.Token, next.Query, next.Offset, true) : page.ResumeCursor;
+        return output.Finish(page.NextCursor, resume);
     }
 
     private object Events(ReadLease lease, NameValueCollection q, bool updates,

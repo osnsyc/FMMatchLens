@@ -4,6 +4,8 @@ import {
   repairLegacyFormation,
   formationMetadata,
 } from "@/components/formation/formationProjection"
+import { connectV1, LiveTail } from "./liveClient"
+import type { V1Client } from "./v1Client"
 import type { LiveMotionSource } from "@/api/liveMotionSource"
 import { startTransition, useEffect, useRef, useState } from "react"
 
@@ -696,9 +698,10 @@ export class LegacyLiveDerivations {
 export function useRealtimeMatch(
   enabled = true,
   backendUrl = defaultBackendUrl,
-  motionSource?: LiveMotionSource
+  motionSource?: LiveMotionSource,
+  v1?: V1Client
 ): MatchSnapshot | null {
-  const [match, setMatch] = useState<MatchSnapshot | null>(null)
+  const [match, setMatch] = useState<{ value: MatchSnapshot; backendUrl: string; v1?: V1Client } | null>(null)
   const metadata = useRef<RealtimeMatchMetadata | null>(null)
   const enabledRef = useRef(enabled)
 
@@ -811,14 +814,14 @@ export function useRealtimeMatch(
             historyLastTick === frame.tick &&
             historyLastSequence === frame.sequence,
         }
-        setMatch(publishedSnapshot)
+        setMatch({ value: publishedSnapshot, backendUrl, v1 })
       }
       if (lowPriority) startTransition(commit)
       else commit()
     }
 
-    const resetFor = (matchId: string) => {
-      if (historyMatchId === matchId) return
+    const resetFor = (matchId: string, force = false) => {
+      if (!force && historyMatchId === matchId) return
       motionSource?.reset()
       motionSource?.resetMovement()
       motionSource?.setStatus("buffering")
@@ -836,6 +839,108 @@ export function useRealtimeMatch(
       derived = new HistoricalDerivations()
       historical = derived.snapshot(0)
       if (metadata.current?.matchId !== matchId) metadata.current = null
+    }
+
+    if (v1) {
+      let tail = new LiveTail()
+      metadata.current = null
+      let current: RealtimeFrame | undefined
+      const hydrate = (raw: RealtimeFrame) =>
+        hydrateRealtimeRatingFrame(hydratePitchDimensions(raw, metadata.current), historyRatingInputs)
+      const commitHistory = (frames: RealtimeFrame[]) => {
+        if (!frames.length) return
+        for (const frame of frames) formations.append(frame, metadata.current)
+        derived.append(frames)
+        motionSource?.ingestMovementFrames(frames)
+        historical = derived.snapshot(frames.at(-1)!.tick)
+      }
+      const stop = connectV1(v1, {
+        reset(matchId) {
+          resetFor(matchId, true)
+          latestFrame = null
+          metadata.current = null
+          current = undefined
+          tail = new LiveTail()
+          setMatch(null)
+        },
+        disconnected() { motionSource?.setStatus("disconnected") },
+        metadata(value) {
+          metadata.current = value
+          if (current) {
+            current = hydratePitchDimensions(current, value)
+            motionSource?.publish(current, false)
+            publish(current, true)
+          }
+        },
+        current(frame) {
+          current = hydrate(frame)
+          motionSource?.publish(current, false)
+          publish(current, false)
+        },
+        motion(message) {
+          if (!current || !message.live.summary || current.matchId !== message.live.matchId) return
+          const summary = message.live.summary
+          const sample = message.motion as unknown as {
+            source: { tick: number; displayTick: number; captureSequence: string; period: number }
+            ballPosition?: { x: number; y: number; z: number }
+            players: { playerId: string; position?: { x: number; y: number }; isOnPitch: boolean;
+              isBallHolder: boolean; movement?: { speedMetersPerSecond: number; angleDegrees: number } }[]
+          }
+          const ball = sample.ballPosition
+          const byId = new Map(sample.players.map(p => [Number(p.playerId), p]))
+          current = {
+            ...current, tick: sample.source.tick, displayTick: sample.source.displayTick, period: sample.source.period,
+            sequence: Number(sample.source.captureSequence),
+            home: { ...current.home, goals: summary.homeGoals },
+            away: { ...current.away, goals: summary.awayGoals },
+            ballHolderPlayerId: summary.ballHolderPlayerId ? Number(summary.ballHolderPlayerId) : undefined,
+            possessionTeam: (summary.possessionTeam ?? undefined) as TeamSide | undefined,
+            ballXCentimeters: ball ? ball.x * 100 : NaN,
+            ballYCentimeters: ball ? ball.y * 100 : NaN,
+            ballZCentimeters: ball ? ball.z * 100 : NaN,
+            players: current.players.map(player => {
+              const next = byId.get(player.playerId)
+              return next ? {
+                ...player, isOnPitch: next.isOnPitch, isBallHolder: next.isBallHolder,
+                x: next.position?.x ?? player.x, y: next.position?.y ?? player.y,
+                speedCentimetersPerSecond: next.movement ? next.movement.speedMetersPerSecond * 100 : undefined,
+                angleDegrees: next.movement?.angleDegrees,
+              } : player
+            }),
+          }
+          motionSource?.publish(current)
+          publish(current, false)
+        },
+        page(batch) {
+          const { sealed, latest } = tail.push(batch, hydrate)
+          commitHistory(sealed)
+          if (!latest) return
+          historyLastTick = latest.tick
+          historyLastSequence = latest.sequence
+          if (!current || latest.tick > current.tick ||
+            (latest.tick === current.tick && latest.sequence >= current.sequence)) current = latest
+          if (batch.last || !publishedSnapshot) {
+            motionSource?.publish(current, false)
+            publish(current, true)
+          }
+        },
+        settled(finished) {
+          if (finished) {
+            const last = tail.finish()
+            if (last) commitHistory([last])
+            isFullTime = true
+            reportDataReady = metadata.current?.matchId === current?.matchId
+            motionSource?.setStatus("ended")
+          }
+          if (current) publish(current, true)
+        },
+      })
+      return () => {
+        disposed = true
+        stop()
+        motionSource?.reset()
+        motionSource?.resetMovement()
+      }
     }
 
     const applyTimelineStatus = (status: { matchId?: string; status: string }) => {
@@ -1058,9 +1163,9 @@ export function useRealtimeMatch(
       window.clearInterval(syncTimer)
       socket?.close()
     }
-  }, [backendUrl, enabled, motionSource])
+  }, [backendUrl, enabled, motionSource, v1])
 
-  return enabled ? match : null
+  return enabled && match?.backendUrl === backendUrl && match.v1 === v1 ? match.value : null
 }
 
 export function toMatchSnapshot(

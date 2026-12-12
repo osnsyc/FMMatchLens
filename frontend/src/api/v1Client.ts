@@ -1,0 +1,263 @@
+import { decodeFramePage } from "./analysis"
+import type { RealtimeFrame, RealtimeMatchMetadata } from "./realtimeMatch"
+import type {
+  Capabilities,
+  Frame,
+  FramePage,
+  Live,
+  Metadata,
+  Status,
+} from "./v1.types"
+
+export class V1Error extends Error {
+  readonly status: number
+  constructor(status: number, message = `HTTP ${status}`) {
+    super(message)
+    this.status = status
+  }
+}
+
+function endpoint(base: string, path: string) {
+  const url = new URL(base)
+  if (
+    url.username ||
+    url.password ||
+    url.search ||
+    url.hash ||
+    !["https:", "http:"].includes(url.protocol)
+  )
+    throw new V1Error(0, "Invalid backend URL")
+  const target = new URL(`${base}/api/v1/${path}`)
+  if (!target.href.startsWith(`${base}/api/v1/`))
+    throw new V1Error(0, "Invalid API path")
+  return target.toString()
+}
+
+async function send(base: string, path: string, init: RequestInit) {
+  const response = await fetch(endpoint(base, path), {
+    ...init,
+    redirect: "error",
+    credentials: "omit",
+    cache: "no-store",
+    referrerPolicy: "no-referrer",
+  })
+  if (response.ok || response.status === 304) return response
+  throw new V1Error(response.status)
+}
+
+export async function discover(
+  base: string,
+  signal: AbortSignal
+): Promise<Capabilities> {
+  const response = await send(base, "capabilities", { signal })
+  const caps: Capabilities = await response.json()
+  if (
+    caps.apiVersion !== "v1" ||
+    !caps.live ||
+    !caps.profiles?.includes("full")
+  )
+    throw new V1Error(426, "Incompatible API")
+  return caps
+}
+
+// Keep the lossless wire format outside the existing dashboard projection.
+const ids = new Set([
+  "playerId",
+  "receiverPlayerId",
+  "ballHolderPlayerId",
+  "sequence",
+  "revision",
+  "capturedUnixMilliseconds",
+  "startedUnixMilliseconds",
+  "updateSequence",
+  "tacticsUnchangedFrom",
+])
+export function dashboard<T>(object: unknown, seen = new WeakSet<object>()): T {
+  if (object && typeof object === "object" && !seen.has(object)) {
+    seen.add(object)
+    for (const [key, value] of Object.entries(object)) {
+      if (typeof value === "string" && ids.has(key) && /^-?\d+$/.test(value)) {
+        const n = Number(value)
+        if (!Number.isSafeInteger(n)) throw new Error("Unsafe dashboard number")
+        ;(object as Record<string, unknown>)[key] = n
+      } else if (value && typeof value === "object") dashboard(value, seen)
+    }
+  }
+  return object as T
+}
+
+export type Batch = {
+  through: Status
+  frames: RealtimeFrame[]
+  rows: Frame[]
+  last: boolean
+  resume?: string
+}
+export class V1Client {
+  live?: Live
+  metadata?: RealtimeMatchMetadata
+  private readonly libraryListeners = new Set<() => void>()
+  readonly base: string
+  readonly caps: Capabilities
+  readonly analysis: boolean
+  constructor(base: string, caps: Capabilities, analysis: boolean) {
+    this.base = base
+    this.caps = caps
+    this.analysis = analysis
+  }
+
+  withAnalysis(analysis: boolean) {
+    return new V1Client(this.base, this.caps, analysis)
+  }
+  libraryChanged() {
+    this.libraryListeners.forEach((notify) => notify())
+  }
+  onLibraryChange(notify: () => void) {
+    this.libraryListeners.add(notify)
+    return () => {
+      this.libraryListeners.delete(notify)
+    }
+  }
+  async request(path: string, init: RequestInit = {}) {
+    return send(this.base, path, init)
+  }
+  async json<T>(path: string, init: RequestInit = {}): Promise<T> {
+    return (await this.request(path, init)).json()
+  }
+  openSocket() {
+    const url = new URL(endpoint(this.base, "ws"))
+    url.protocol = url.protocol === "https:" ? "wss:" : "ws:"
+    const socket = new WebSocket(url)
+    socket.onopen = () => {
+      const topics = [
+        "initialFrame",
+        "lifecycle",
+        "motion",
+        "summary",
+        "historyAvailable",
+        "metadataChanged",
+        "libraryChanged",
+      ].filter((t) => this.caps.topics.includes(t))
+      socket.send(
+        JSON.stringify({
+          type: "subscribe",
+          topics,
+          maxRateHz: 4,
+        })
+      )
+    }
+    return socket
+  }
+  async readMetadata(target: Live, signal: AbortSignal) {
+    const q = new URLSearchParams({
+      include:
+        "teams,roster,venue,kits,competition,profiles,attributes,seasonStats",
+    })
+    if (target.readToken) q.set("at", target.readToken)
+    const { metadata, through } = await this.json<Metadata>(
+      `live/${target.sessionId}/metadata?${q}`,
+      { signal }
+    )
+    if (through.sessionId !== target.sessionId) throw new V1Error(409)
+    return {
+      data: dashboard<RealtimeMatchMetadata | null>(metadata),
+      revision: through.metadataRevision,
+    }
+  }
+  private async unpack(
+    prefix: string,
+    row: Frame,
+    signal: AbortSignal
+  ): Promise<Frame> {
+    if (!row.parts) return row
+    if (!row.length || row.length > 32 * 1024 * 1024 || row.parts.length > 64)
+      throw new Error("Invalid part length")
+    const bytes = new Uint8Array(row.length)
+    let position = 0
+    for (const part of row.parts) {
+      if (!/^[\w-]+$/.test(part)) throw new Error("Invalid part id")
+      const data = await (
+        await this.request(`${prefix}/parts/${part}`, { signal })
+      ).arrayBuffer()
+      bytes.set(new Uint8Array(data), position)
+      position += data.byteLength
+    }
+    if (position !== bytes.length) throw new Error("Incomplete frame")
+    return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes))
+  }
+
+  async *pages(
+    target: Live,
+    signal: AbortSignal,
+    after?: string,
+    window?: [number, number]
+  ): AsyncGenerator<Batch> {
+    const prefix = `live/${target.sessionId}`
+    const q = new URLSearchParams({
+      profile:
+        this.analysis && this.caps.profiles.includes("analysis")
+          ? "analysis"
+          : "full",
+      limit: "256",
+    })
+    if (window) {
+      q.set("fromTick", String(window[0]))
+      q.set("toTick", String(window[1]))
+    }
+    if (after) q.set("after", after)
+    if (target.readToken) q.set("at", target.readToken)
+    let through: string | undefined
+    do {
+      const page = await this.json<FramePage>(`${prefix}/frames?${q}`, {
+        signal,
+      })
+      if (
+        page.through.sessionId !== target.sessionId ||
+        (through && page.through.revision !== through) ||
+        !!page.nextCursor !== page.hasMore ||
+        (page.hasMore && !page.items.length)
+      )
+        throw new V1Error(409)
+      through = page.through.revision
+      const rows = page.items
+      for (let i = 0; i < rows.length; i++)
+        if (rows[i].parts) rows[i] = await this.unpack(prefix, rows[i], signal)
+      const frames = dashboard<RealtimeFrame[]>(decodeFramePage(rows))
+      if (frames.some((f) => f.matchId !== target.matchId))
+        throw new V1Error(409)
+      signal.throwIfAborted()
+      yield {
+        frames,
+        rows,
+        through: page.through,
+        last: !page.hasMore,
+        resume: page.resumeCursor ?? undefined,
+      }
+      if (!page.nextCursor) break
+      q.delete("after")
+      q.delete("at")
+      q.set("cursor", page.nextCursor)
+    } while (!signal.aborted)
+  }
+
+  async window(
+    from: number,
+    to: number,
+    matchId: string | undefined,
+    signal: AbortSignal
+  ) {
+    const target = this.live
+    if (!target?.sessionId || target.matchId !== matchId) return []
+    const frames: RealtimeFrame[] = []
+    for await (const page of this.pages(
+      { ...target, readToken: null },
+      signal,
+      undefined,
+      [from, to]
+    )) {
+      if (this.live?.sessionId !== target.sessionId) return []
+      frames.push(...page.frames)
+    }
+    return frames
+  }
+}
