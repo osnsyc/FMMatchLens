@@ -5,6 +5,10 @@ This file records the project's important changes. Version numbers follow [Seman
 
 ## [Unreleased]
 
+### Fixed
+
+- Deliver same-tick full-time replacements and new matches through the legacy WebSocket. Limit clip reads to their end tick and keep history syncing with approximate pitch dimensions until valid venue or frame dimensions arrive.
+
 ### Performance
 
 - Stream large JSON responses with a 16-request limit and negotiated gzip above 4 KiB. Honor explicit identity exclusions with gzip for small responses or an empty 406 response when no supported encoding is acceptable.

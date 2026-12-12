@@ -96,7 +96,7 @@ internal sealed class RealtimeMatchTimeline
 
             ResetLocked();
             _sourceMatchAddress = sourceMatchAddress;
-            _startedUnixMilliseconds = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            _startedUnixMilliseconds = Math.Max(_startedUnixMilliseconds + 1, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
             _matchId = _retainFrames ? $"match-{_startedUnixMilliseconds}" : $"pending-background-{Guid.NewGuid():N}";
             _status = "live";
             _archives.Begin(_matchId, _startedUnixMilliseconds);

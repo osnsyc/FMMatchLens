@@ -396,7 +396,7 @@ export function App() {
 
       const limit = Math.max(1, toTick - fromTick + 1)
       const response = await fetch(
-        `${backendUrl}/api/match/frames?fromTick=${fromTick}&stride=1&limit=${limit}`,
+        `${backendUrl}/api/match/frames?fromTick=${fromTick}&toTick=${toTick}&stride=1&limit=${limit}`,
         { cache: "no-store", signal }
       )
       if (!response.ok) throw new Error(`HTTP ${response.status}`)

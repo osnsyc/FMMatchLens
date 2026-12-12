@@ -884,8 +884,6 @@ export function useRealtimeMatch(
           )
             return
           if (slice.matchId) resetFor(slice.matchId)
-          if (!toPitchDimensions(metadata.current) &&
-              slice.frames.some((frame) => !toPitchDimensions(frame))) return
           applyTimelineStatus(slice)
           const hydratedFrames = slice.frames.map((frame) =>
             hydrateRealtimeRatingFrame(
@@ -1008,7 +1006,9 @@ export function useRealtimeMatch(
             if (!rawFrame?.matchId) return
             if (
               latestFrame?.matchId === rawFrame.matchId &&
-              rawFrame.tick < latestFrame.tick
+              (rawFrame.tick < latestFrame.tick ||
+                (rawFrame.tick === latestFrame.tick &&
+                  rawFrame.sequence < latestFrame.sequence))
             )
               return
             resetFor(rawFrame.matchId)
@@ -1103,8 +1103,9 @@ export function toMatchSnapshot(
     pomUid: metadata?.pomUid ?? 0,
     tactics: cachedTacticalSnapshot(frame.tactics),
     matchId: frame.matchId,
-    pitchDimensions: (previous?.matchId === frame.matchId ? previous.pitchDimensions : undefined) ??
-      toPitchDimensions(venueMetadata) ?? toPitchDimensions(frame),
+    pitchDimensions: toPitchDimensions(venueMetadata) ?? toPitchDimensions(frame) ??
+      (previous?.matchId === frame.matchId ? previous.pitchDimensions : undefined) ??
+      { length: fallbackPitch.halfPitchLength * 2, width: fallbackPitch.halfPitchWidth * 2 },
     clock: {
       minute,
       second,
@@ -1295,16 +1296,20 @@ function sameRatingPlayerSource(left: RealtimePlayer, right: RealtimePlayer) {
   )
 }
 
+// Approximate native reset dimensions, used only until valid venue or frame dimensions arrive.
+const fallbackPitch = { halfPitchWidth: 34.3125, halfPitchLength: 50.3250 }
+
 /** Internal projection for legacy coordinate consumers; wire dimensions live in metadata. */
 function hydratePitchDimensions(
   frame: RealtimeFrame,
   metadata?: RealtimeMatchMetadata | null,
 ): RealtimeFrame {
-  if (metadata?.matchId !== frame.matchId ||
-      metadata.halfPitchWidth == null || metadata.halfPitchLength == null) return frame
-  if (frame.halfPitchWidth === metadata.halfPitchWidth &&
-      frame.halfPitchLength === metadata.halfPitchLength) return frame
-  return { ...frame, halfPitchWidth: metadata.halfPitchWidth, halfPitchLength: metadata.halfPitchLength }
+  const source = metadata?.matchId === frame.matchId && toPitchDimensions(metadata)
+    ? metadata
+    : toPitchDimensions(frame) ? frame : fallbackPitch
+  if (frame.halfPitchWidth === source.halfPitchWidth &&
+      frame.halfPitchLength === source.halfPitchLength) return frame
+  return { ...frame, halfPitchWidth: source.halfPitchWidth!, halfPitchLength: source.halfPitchLength! }
 }
 
 function hydrateRealtimeRatingFrame(
