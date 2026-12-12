@@ -5,6 +5,10 @@ This file records the project's important changes. Version numbers follow [Seman
 
 ## [Unreleased]
 
+### Added
+
+- Publish a session-scoped live read index with independent frame, event, metadata and tactical revisions. Preserve validity of live positions and movement without changing archive or legacy JSON formats.
+
 ### Fixed
 
 - Deliver same-tick full-time replacements and new matches through the legacy WebSocket. Limit clip reads to their end tick and keep history syncing with approximate pitch dimensions until valid venue or frame dimensions arrive.
