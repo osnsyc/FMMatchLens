@@ -9,38 +9,16 @@ internal static class HistoryQueryService
         PageCursor? cursor, CancellationToken token)
     {
         var window = query.Stream == FrameStream.Window;
-        if (!Enum.IsDefined(query.Stream) || query.Limit is < 1 or > 256 ||
-            query.FromTick < 0 || query.ToTick < query.FromTick || query.Stride is < 1 or > 1000 ||
-            (!window && (query.FromTick != 0 || query.ToTick != int.MaxValue || query.Stride != 1)))
-            throw new ArgumentOutOfRangeException(nameof(query));
-
-        var key = FormattableString.Invariant($"frames:{query.Stream}:{query.FromTick}:{query.ToTick}:{query.Stride}:{(ulong)query.Modules}:{players.Key}");
-        var frames = lease.Session.Frames;
-        int end = lease.View.Head.Version.FrameRevision;
-        if (window) end = LowerBound(frames, end, (long)query.ToTick + 1);
-        int next = window && cursor == null
-            ? LowerBound(frames, end, query.FromTick)
-            : lease.Start(cursor, key, end, !window);
+        var selection = Select(lease, query, players, cursor, "sdk", token);
         var page = new List<FrameRecord>(query.Limit);
         TacticalSnapshot? previous = null;
         TacticsSnapshot? tactics = null;
         bool Include(LensCapabilities module) => (query.Modules & module) != 0;
 
-        while (next < end && page.Count < query.Limit)
+        foreach (var row in selection.Items)
         {
             token.ThrowIfCancellationRequested();
-            var change = frames[next++];
-            if (window)
-            {
-                // Collapse successive observations of one tick before applying stride.
-                while (next < end && frames[next].ReplaceTail) change = frames[next++];
-                for (int skipped = 1; skipped < query.Stride && next < end; ++skipped)
-                {
-                    token.ThrowIfCancellationRequested();
-                    ++next;
-                    while (next < end && frames[next].ReplaceTail) ++next;
-                }
-            }
+            var change = row.Change;
             var frame = change.Frame;
             var source = MatchView.Stamp(frame, MatchView.ToStatus(change.Version, LensAvailability.Ready));
             var selected = players.Unfiltered ? frame.Players : frame.Players.Where(players.Player).ToArray();
@@ -56,6 +34,45 @@ internal static class HistoryQueryService
                 Include(LensCapabilities.Statistics) ? MatchView.ProjectStatistics(frame, selected) : null,
                 Include(LensCapabilities.Ratings) ? MatchView.ProjectRatings(frame, selected) : null,
                 tactics, Include(LensCapabilities.Momentum) ? new(Points(frame.Momentum), Points(frame.RollingMomentum)) : null));
+        }
+        return new(page.AsReadOnly(), selection.Through, selection.NextCursor, selection.ResumeCursor);
+    }
+
+    internal readonly record struct Selected(FrameChange Change, int Next, string Key);
+
+    internal static ReadPage<Selected> Select(ReadLease lease, FrameQuery query, FrozenSelection players,
+        PageCursor? cursor, string profile, CancellationToken token)
+    {
+        var window = query.Stream == FrameStream.Window;
+        if (!Enum.IsDefined(query.Stream) || query.Limit is < 1 or > 256 ||
+            query.FromTick < 0 || query.ToTick < query.FromTick || query.Stride is < 1 or > 1000 ||
+            (!window && (query.FromTick != 0 || query.ToTick != int.MaxValue || query.Stride != 1)))
+            throw new ArgumentOutOfRangeException(nameof(query));
+
+        var key = FormattableString.Invariant($"frames:{query.Stream}:{query.FromTick}:{query.ToTick}:{query.Stride}:{(ulong)query.Modules}:{players.Key}:{profile}");
+        var frames = lease.Session.Frames;
+        int end = lease.View.Head.Version.FrameRevision;
+        if (window) end = LowerBound(frames, end, (long)query.ToTick + 1);
+        int next = window && cursor == null
+            ? LowerBound(frames, end, query.FromTick)
+            : lease.Start(cursor, key, end, !window);
+        var page = new List<Selected>(query.Limit);
+        while (next < end && page.Count < query.Limit)
+        {
+            token.ThrowIfCancellationRequested();
+            var change = frames[next++];
+            if (window)
+            {
+                // Collapse successive observations of one tick before applying stride.
+                while (next < end && frames[next].ReplaceTail) change = frames[next++];
+                for (int skipped = 1; skipped < query.Stride && next < end; ++skipped)
+                {
+                    token.ThrowIfCancellationRequested();
+                    ++next;
+                    while (next < end && frames[next].ReplaceTail) ++next;
+                }
+            }
+            page.Add(new(change, next, key));
         }
         return lease.Page(page, next, end, key, window ? null : key, end);
     }

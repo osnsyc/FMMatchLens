@@ -11,10 +11,11 @@ public sealed partial class V1Tests : IDisposable
     private readonly LiveFixture _f = new();
     private readonly LocalApiServer _server;
     private readonly HttpClient _http;
+    private long _now = 100;
 
     public V1Tests()
     {
-        _server = new LocalApiServer(_f.Timeline, _f.Store, _f.Graphics, v1: new ApiOptions(AllowLegacy: false));
+        _server = new LocalApiServer(_f.Timeline, _f.Store, _f.Graphics, v1: new ApiOptions(AllowLegacy: false, Clock: () => _now));
         _http = LegacyTests.Start(_server);
         _http.BaseAddress = new Uri(_http.BaseAddress!, "v1/");
     }
@@ -25,6 +26,8 @@ public sealed partial class V1Tests : IDisposable
         _server.Dispose();
         _f.Dispose();
     }
+
+    private async Task<JsonElement> Get(string path) => await _http.GetFromJsonAsync<JsonElement>(path);
 
     [Theory]
     [InlineData(null)]

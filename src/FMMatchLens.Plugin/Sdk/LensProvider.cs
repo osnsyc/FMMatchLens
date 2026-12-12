@@ -9,6 +9,7 @@ internal sealed partial class LensProvider : ILensMatchDataProvider, IDisposable
 {
     private readonly object _gate = new();
     private readonly MatchQueryService _queries;
+    private readonly bool _ownsQueries;
     private readonly Timer? _timer;
     private volatile IDispatch[] _subscriptions = Array.Empty<IDispatch>();
     private IDispatch[] _stopping = Array.Empty<IDispatch>();
@@ -17,11 +18,12 @@ internal sealed partial class LensProvider : ILensMatchDataProvider, IDisposable
     private int _cursor, _pumping, _preparing;
 
     public LensProvider(LiveReadStore source, bool automatic = true, LensCapabilities disabled = LensCapabilities.None,
-        Func<long>? clock = null)
+        Func<long>? clock = null, MatchQueryService? queries = null)
     {
         Capabilities = LensCapabilities.Summary | LensCapabilities.Motion |
             ((MatchView.Modules | LensCapabilities.Events | LensCapabilities.History | LensCapabilities.EventReplay) & ~disabled);
-        _queries = new(source, LensAvailability.Pending, clock);
+        _ownsQueries = queries == null;
+        _queries = queries ?? new(source, LensAvailability.Pending, clock);
         if (automatic) _timer = new Timer(_ => Prepare(), null, 16, 16);
     }
 
@@ -170,7 +172,7 @@ internal sealed partial class LensProvider : ILensMatchDataProvider, IDisposable
                 _shutdown.Dispose();
                 _stopping = _subscriptions;
                 _subscriptions = Array.Empty<IDispatch>();
-                _queries.Close();
+                if (_ownsQueries) _queries.Close();
             }
             items = _stopping;
         }
