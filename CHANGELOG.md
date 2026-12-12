@@ -7,6 +7,7 @@ This file records the project's important changes. Version numbers follow [Seman
 
 ### Added
 
+- Offer page-local analysis deltas with shared C# and TypeScript compatibility vectors.
 - Add a v1 WebSocket with per-connection delivery, version notifications, heartbeat and resynchronization.
 - Expose live status, filtered snapshots, metadata, frozen frame windows and resumable event pages through v1.
 - Add opt-in v1 health and capability discovery with unrestricted cross-origin access and no pairing requirement. Keep legacy routes available through AllowLegacy.

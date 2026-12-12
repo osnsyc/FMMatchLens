@@ -30,7 +30,7 @@ internal sealed partial class ApiServer : IDisposable
     private object Capabilities() => new
     {
         apiVersion = "v1", legacy = AllowLegacy,
-        gzip = _compression, maxRequests = 16, live = true, profiles = new[] { "full", "motion" },
+        gzip = _compression, maxRequests = 16, live = true, profiles = _options.Analysis ? new[] { "full", "motion", "analysis" } : new[] { "full", "motion" },
         modules = new[] { "summary", "motion", "statistics", "metadata", "ratings", "momentum", "tactics" },
         webSocket = _options.WebSockets, topics = _options.WebSockets ? Topics : Array.Empty<string>(),
         pageBytes = _options.PageBytes, maxFrames = 256, maxEvents = 1000
