@@ -71,6 +71,9 @@ jobs:
       - name: Build plugin
         run: dotnet build src/FMMatchLens.Plugin/FMMatchLens.Plugin.csproj --configuration Release
 
+      - name: Test public SDK contracts
+        run: dotnet test tests/FMMatchLens.Sdk.Tests -c Release
+
       - name: Test local API
         run: dotnet test tests/FMMatchLens.Api.Tests -c Release
 
