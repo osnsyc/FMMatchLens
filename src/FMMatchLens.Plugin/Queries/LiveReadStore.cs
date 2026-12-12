@@ -26,8 +26,8 @@ internal sealed class AppendIndex<T>
     public T this[int index] => Volatile.Read(ref _blocks)[index / Size][index % Size];
 }
 
-internal readonly record struct FrameChange(RealtimeTickFrame Frame, bool ReplaceTail, long Revision,
-    long MetadataRevision, long TacticsRevision, long EventSequence, long CapturedTimestamp);
+internal readonly record struct FrameChange(RealtimeTickFrame Frame, bool ReplaceTail, LiveVersion Version,
+    int MissingTicksBefore, long CapturedTimestamp);
 internal readonly record struct EventChange(MomentumEventUpdate Update, NativeMomentumEventData? Previous, int ObservedTick);
 internal sealed class SessionIndex
 {
@@ -86,8 +86,8 @@ internal sealed class LiveReadStore
             TacticsRevision = v.TacticsRevision + (ReferenceEquals(old.Frame?.Tactics, frame.Tactics) ? 0 : 1),
             EventSequence = session.Events.Count, MissingTicks = missing, PomSettled = pomSettled
         };
-        session.Frames.Add(new(frame, replacement, next.Revision, next.MetadataRevision,
-            next.TacticsRevision, next.EventSequence, capturedTimestamp));
+        var gap = replacement ? session.Frames[v.FrameRevision - 1].MissingTicksBefore : (int)(missing - v.MissingTicks);
+        session.Frames.Add(new(frame, replacement, next, gap, capturedTimestamp));
         Volatile.Write(ref _head, new(next, session, frame, metadata));
     }
 

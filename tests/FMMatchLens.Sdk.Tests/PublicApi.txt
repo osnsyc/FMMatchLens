@@ -64,6 +64,18 @@ EventNotificationKind : System.Enum IComparable,IConvertible,IFormattable,ISpanF
 EventNotificationKind FMMatchLens.Contracts.EventNotificationKind RemovedFromScope = 1
 EventNotificationKind FMMatchLens.Contracts.EventNotificationKind Upsert = 0
 EventNotificationKind Int32 value__
+EventQuery : System.Object
+EventQuery FMMatchLens.Contracts.EventFilter get_Filter()
+EventQuery FMMatchLens.Contracts.EventStream get_Stream()
+EventQuery Int32 get_Limit()
+EventQuery Void .ctor()
+EventQuery Void set_Filter(FMMatchLens.Contracts.EventFilter)
+EventQuery Void set_Limit(Int32)
+EventQuery Void set_Stream(FMMatchLens.Contracts.EventStream)
+EventStream : System.Enum IComparable,IConvertible,IFormattable,ISpanFormattable
+EventStream FMMatchLens.Contracts.EventStream Snapshot = 0
+EventStream FMMatchLens.Contracts.EventStream Updates = 1
+EventStream Int32 value__
 EventSubscriptionOptions : System.Object
 EventSubscriptionOptions FMMatchLens.Contracts.CallbackThread get_Thread()
 EventSubscriptionOptions FMMatchLens.Contracts.EventFilter get_Filter()
@@ -75,6 +87,65 @@ EventSubscriptionOptions Void set_Thread(FMMatchLens.Contracts.CallbackThread)
 EventTrajectorySnapshot : System.Object
 EventTrajectorySnapshot System.Collections.Generic.IReadOnlyList`1[FMMatchLens.Contracts.Position3] get_Points()
 EventTrajectorySnapshot Void .ctor(System.Collections.Generic.IEnumerable`1[FMMatchLens.Contracts.Position3])
+FrameOperation : System.Enum IComparable,IConvertible,IFormattable,ISpanFormattable
+FrameOperation FMMatchLens.Contracts.FrameOperation Append = 0
+FrameOperation FMMatchLens.Contracts.FrameOperation ReplaceTail = 1
+FrameOperation FMMatchLens.Contracts.FrameOperation Window = 2
+FrameOperation Int32 value__
+FrameQuery : System.Object
+FrameQuery FMMatchLens.Contracts.FrameStream get_Stream()
+FrameQuery FMMatchLens.Contracts.LensCapabilities get_Modules()
+FrameQuery FMMatchLens.Contracts.PlayerSelection get_Selection()
+FrameQuery Int32 get_FromTick()
+FrameQuery Int32 get_Limit()
+FrameQuery Int32 get_Stride()
+FrameQuery Int32 get_ToTick()
+FrameQuery Void .ctor()
+FrameQuery Void set_FromTick(Int32)
+FrameQuery Void set_Limit(Int32)
+FrameQuery Void set_Modules(FMMatchLens.Contracts.LensCapabilities)
+FrameQuery Void set_Selection(FMMatchLens.Contracts.PlayerSelection)
+FrameQuery Void set_Stream(FMMatchLens.Contracts.FrameStream)
+FrameQuery Void set_Stride(Int32)
+FrameQuery Void set_ToTick(Int32)
+FrameRecord : System.Object IEquatable`1
+FrameRecord Boolean Equals(FMMatchLens.Contracts.FrameRecord)
+FrameRecord Boolean Equals(System.Object)
+FrameRecord Boolean op_Equality(FMMatchLens.Contracts.FrameRecord, FMMatchLens.Contracts.FrameRecord)
+FrameRecord Boolean op_Inequality(FMMatchLens.Contracts.FrameRecord, FMMatchLens.Contracts.FrameRecord)
+FrameRecord FMMatchLens.Contracts.FrameOperation get_Operation()
+FrameRecord FMMatchLens.Contracts.FrameRecord <Clone>$()
+FrameRecord FMMatchLens.Contracts.MomentumSnapshot get_MomentumDelta()
+FrameRecord FMMatchLens.Contracts.MotionSnapshot get_Motion()
+FrameRecord FMMatchLens.Contracts.RatingsSnapshot get_Ratings()
+FrameRecord FMMatchLens.Contracts.SnapshotSource get_Source()
+FrameRecord FMMatchLens.Contracts.StatisticsSnapshot get_Statistics()
+FrameRecord FMMatchLens.Contracts.SummarySnapshot get_Summary()
+FrameRecord FMMatchLens.Contracts.TacticsSnapshot get_Tactics()
+FrameRecord Int32 GetHashCode()
+FrameRecord Int32 get_MissingTicksBefore()
+FrameRecord System.Nullable`1[System.Int64] get_ReplacesRevision()
+FrameRecord System.String ToString()
+FrameRecord Void .ctor(FMMatchLens.Contracts.SnapshotSource, FMMatchLens.Contracts.FrameOperation, System.Nullable`1[System.Int64], Int32, FMMatchLens.Contracts.SummarySnapshot, FMMatchLens.Contracts.MotionSnapshot, FMMatchLens.Contracts.StatisticsSnapshot, FMMatchLens.Contracts.RatingsSnapshot, FMMatchLens.Contracts.TacticsSnapshot, FMMatchLens.Contracts.MomentumSnapshot)
+FrameRecord Void Deconstruct(FMMatchLens.Contracts.SnapshotSource ByRef, FMMatchLens.Contracts.FrameOperation ByRef, System.Nullable`1[System.Int64] ByRef, Int32 ByRef, FMMatchLens.Contracts.SummarySnapshot ByRef, FMMatchLens.Contracts.MotionSnapshot ByRef, FMMatchLens.Contracts.StatisticsSnapshot ByRef, FMMatchLens.Contracts.RatingsSnapshot ByRef, FMMatchLens.Contracts.TacticsSnapshot ByRef, FMMatchLens.Contracts.MomentumSnapshot ByRef)
+FrameRecord Void set_MissingTicksBefore(Int32)
+FrameRecord Void set_MomentumDelta(FMMatchLens.Contracts.MomentumSnapshot)
+FrameRecord Void set_Motion(FMMatchLens.Contracts.MotionSnapshot)
+FrameRecord Void set_Operation(FMMatchLens.Contracts.FrameOperation)
+FrameRecord Void set_Ratings(FMMatchLens.Contracts.RatingsSnapshot)
+FrameRecord Void set_ReplacesRevision(System.Nullable`1[System.Int64])
+FrameRecord Void set_Source(FMMatchLens.Contracts.SnapshotSource)
+FrameRecord Void set_Statistics(FMMatchLens.Contracts.StatisticsSnapshot)
+FrameRecord Void set_Summary(FMMatchLens.Contracts.SummarySnapshot)
+FrameRecord Void set_Tactics(FMMatchLens.Contracts.TacticsSnapshot)
+FrameStream : System.Enum IComparable,IConvertible,IFormattable,ISpanFormattable
+FrameStream FMMatchLens.Contracts.FrameStream Changes = 0
+FrameStream FMMatchLens.Contracts.FrameStream Window = 1
+FrameStream Int32 value__
+IEventReader :  IReadViewSource
+IEventReader System.Threading.Tasks.Task`1[FMMatchLens.Contracts.ReadPage`1[FMMatchLens.Contracts.MatchEventNotification]] ReadEventsAsync(FMMatchLens.Contracts.ReadView, FMMatchLens.Contracts.EventQuery, FMMatchLens.Contracts.PageCursor, System.Threading.CancellationToken)
+IHistoryReader :  IReadViewSource
+IHistoryReader System.Threading.Tasks.Task`1[FMMatchLens.Contracts.ReadPage`1[FMMatchLens.Contracts.FrameRecord]] ReadFramesAsync(FMMatchLens.Contracts.ReadView, FMMatchLens.Contracts.FrameQuery, FMMatchLens.Contracts.PageCursor, System.Threading.CancellationToken)
 ILensMatchDataProvider :
 ILensMatchDataProvider Boolean TryGetLatestMotion(FMMatchLens.Contracts.MotionSnapshot ByRef)
 ILensMatchDataProvider Boolean TryGetLatestSummary(FMMatchLens.Contracts.SummarySnapshot ByRef)
@@ -88,6 +159,9 @@ ILensStateSnapshot :
 ILensStateSnapshot FMMatchLens.Contracts.SnapshotSource get_Source()
 ILensSubscription :  IDisposable
 ILensSubscription FMMatchLens.Contracts.SubscriptionDiagnostics GetDiagnostics()
+IReadViewSource :
+IReadViewSource FMMatchLens.Contracts.ReadView OpenReadView()
+IReadViewSource System.Threading.Tasks.Task`1[FMMatchLens.Contracts.LensSnapshot] ReadSnapshotAtAsync(FMMatchLens.Contracts.ReadView, FMMatchLens.Contracts.SnapshotRequest, System.Threading.CancellationToken)
 ISnapshotReader :
 ISnapshotReader FMMatchLens.Contracts.ILensSubscription SubscribeEvents(System.Action`1[FMMatchLens.Contracts.MatchEventNotification], FMMatchLens.Contracts.EventSubscriptionOptions)
 ISnapshotReader FMMatchLens.Contracts.ILensSubscription SubscribeSnapshot(FMMatchLens.Contracts.SnapshotRequest, System.Action`1[FMMatchLens.Contracts.LensSnapshot], FMMatchLens.Contracts.SnapshotSubscriptionOptions)
@@ -115,6 +189,9 @@ LensCapabilities FMMatchLens.Contracts.LensCapabilities Statistics = 4
 LensCapabilities FMMatchLens.Contracts.LensCapabilities Summary = 1
 LensCapabilities FMMatchLens.Contracts.LensCapabilities Tactics = 16
 LensCapabilities UInt64 value__
+LensReadException : System.InvalidOperationException ISerializable
+LensReadException FMMatchLens.Contracts.ReadFailure get_Failure()
+LensReadException Void .ctor(FMMatchLens.Contracts.ReadFailure)
 LensSnapshot : System.Object IEquatable`1
 LensSnapshot Boolean Equals(FMMatchLens.Contracts.LensSnapshot)
 LensSnapshot Boolean Equals(System.Object)
@@ -424,6 +501,7 @@ OppositionPosition Void .ctor(UInt32, UInt32)
 OppositionPosition Void Deconstruct(UInt32 ByRef, UInt32 ByRef)
 OppositionPosition Void set_PackedInstructions(UInt32)
 OppositionPosition Void set_PositionKey(UInt32)
+PageCursor : System.Object
 PersonalOverride : System.Object IEquatable`1
 PersonalOverride Boolean Equals(FMMatchLens.Contracts.PersonalOverride)
 PersonalOverride Boolean Equals(System.Object)
@@ -947,6 +1025,35 @@ RatingsSnapshot Void .ctor(FMMatchLens.Contracts.RatingModel, System.Collections
 RatingsSnapshot Void Deconstruct(FMMatchLens.Contracts.RatingModel ByRef, System.Collections.Generic.IReadOnlyList`1[FMMatchLens.Contracts.PlayerRating] ByRef)
 RatingsSnapshot Void set_Model(FMMatchLens.Contracts.RatingModel)
 RatingsSnapshot Void set_Players(System.Collections.Generic.IReadOnlyList`1[FMMatchLens.Contracts.PlayerRating])
+ReadFailure : System.Enum IComparable,IConvertible,IFormattable,ISpanFormattable
+ReadFailure FMMatchLens.Contracts.ReadFailure Busy = 5
+ReadFailure FMMatchLens.Contracts.ReadFailure CursorExpired = 3
+ReadFailure FMMatchLens.Contracts.ReadFailure InvalidCursor = 4
+ReadFailure FMMatchLens.Contracts.ReadFailure NoSession = 1
+ReadFailure FMMatchLens.Contracts.ReadFailure SessionChanged = 2
+ReadFailure FMMatchLens.Contracts.ReadFailure Unavailable = 0
+ReadFailure Int32 value__
+ReadPage`1 : System.Object IEquatable`1
+ReadPage`1 Boolean Equals(FMMatchLens.Contracts.ReadPage`1[T])
+ReadPage`1 Boolean Equals(System.Object)
+ReadPage`1 Boolean get_HasMore()
+ReadPage`1 Boolean op_Equality(FMMatchLens.Contracts.ReadPage`1[T], FMMatchLens.Contracts.ReadPage`1[T])
+ReadPage`1 Boolean op_Inequality(FMMatchLens.Contracts.ReadPage`1[T], FMMatchLens.Contracts.ReadPage`1[T])
+ReadPage`1 FMMatchLens.Contracts.LensStatus get_Through()
+ReadPage`1 FMMatchLens.Contracts.PageCursor get_NextCursor()
+ReadPage`1 FMMatchLens.Contracts.PageCursor get_ResumeCursor()
+ReadPage`1 FMMatchLens.Contracts.ReadPage`1[T] <Clone>$()
+ReadPage`1 Int32 GetHashCode()
+ReadPage`1 System.Collections.Generic.IReadOnlyList`1[T] get_Items()
+ReadPage`1 System.String ToString()
+ReadPage`1 Void .ctor(System.Collections.Generic.IReadOnlyList`1[T], FMMatchLens.Contracts.LensStatus, FMMatchLens.Contracts.PageCursor, FMMatchLens.Contracts.PageCursor)
+ReadPage`1 Void Deconstruct(System.Collections.Generic.IReadOnlyList`1[T] ByRef, FMMatchLens.Contracts.LensStatus ByRef, FMMatchLens.Contracts.PageCursor ByRef, FMMatchLens.Contracts.PageCursor ByRef)
+ReadPage`1 Void set_Items(System.Collections.Generic.IReadOnlyList`1[T])
+ReadPage`1 Void set_NextCursor(FMMatchLens.Contracts.PageCursor)
+ReadPage`1 Void set_ResumeCursor(FMMatchLens.Contracts.PageCursor)
+ReadPage`1 Void set_Through(FMMatchLens.Contracts.LensStatus)
+ReadView : System.Object
+ReadView FMMatchLens.Contracts.LensStatus get_Through()
 RoleInstructions : System.Object IEquatable`1
 RoleInstructions Boolean Equals(FMMatchLens.Contracts.RoleInstructions)
 RoleInstructions Boolean Equals(System.Object)
