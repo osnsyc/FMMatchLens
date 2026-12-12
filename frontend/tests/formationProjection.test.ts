@@ -25,6 +25,16 @@ describe("match pitch dimensions", () => {
     expect(toMatchSnapshot({ ...input, halfPitchLength: 0 }, undefined, metadata).pitchDimensions)
       .toEqual({ length: 100, width: 68 })
   })
+
+  it("uses approximate dimensions for invalid inputs and upgrades a previous fallback", () => {
+    const input = { ...frame(1), halfPitchLength: 0, halfPitchWidth: Number.NaN }
+    const metadata = { ...replayFixture().metadata, halfPitchLength: -1, halfPitchWidth: 0 }
+    const previous = toMatchSnapshot(input, undefined, metadata)
+    expect(previous.pitchDimensions).toEqual({ length: 100.65, width: 68.625 })
+    expect(toMatchSnapshot({ ...input, halfPitchLength: 54, halfPitchWidth: 36 },
+      undefined, metadata, [], undefined, [], [], [], [], undefined, previous).pitchDimensions)
+      .toEqual({ length: 108, width: 72 })
+  })
 })
 
 function config(): TacticalConfiguration {

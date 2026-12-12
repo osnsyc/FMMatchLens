@@ -165,6 +165,33 @@ public sealed class LegacyTests(ITestOutputHelper log)
         Assert.Equal(File.ReadAllBytes(f.Store.LastCompletedPath!), await file.Content.ReadAsByteArrayAsync());
     }
 
+    [Fact]
+    public async Task SameTickReplacementAndNewSessionArePublished()
+    {
+        using var f = new LiveFixture();
+        using var server = new LocalApiServer(f.Timeline, f.Store, f.Graphics);
+        using var http = Start(server);
+        using var ws = new ClientWebSocket();
+        ws.Options.Proxy = null;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(7));
+        await ws.ConnectAsync(new Uri($"ws://127.0.0.1:{http.BaseAddress!.Port}/ws"), timeout.Token);
+        await Receive(ws, timeout.Token);
+        f.Timeline.Begin(1);
+        var raw = LiveFixture.Raw(10);
+        f.Timeline.Append(raw);
+        var first = (await Receive(ws, timeout.Token)).GetProperty("payload");
+        raw.Sequence++;
+        raw.FinishedByFlags = true;
+        f.Timeline.Append(raw);
+        var final = (await Receive(ws, timeout.Token)).GetProperty("payload");
+        Assert.Equal(raw.Sequence, final.GetProperty("sequence").GetInt64());
+        f.Timeline.MarkEnded(1);
+        f.Timeline.Begin(1);
+        f.Timeline.Append(LiveFixture.Raw(10));
+        var next = (await Receive(ws, timeout.Token)).GetProperty("payload");
+        Assert.NotEqual(first.GetProperty("matchId").GetString(), next.GetProperty("matchId").GetString());
+    }
+
     private static async Task<JsonElement> Receive(ClientWebSocket socket, CancellationToken token)
     {
         using var message = new MemoryStream();

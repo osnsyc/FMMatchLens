@@ -31,7 +31,6 @@ internal sealed class LocalApiServer : IDisposable
     private HttpListener? _listener;
     private CancellationTokenSource? _cancellation;
     private Timer? _realtimePublishTimer;
-    private int _lastPublishedRealtimeTick = -1;
     private RealtimeTickFrame? _lastPublishedRealtimeFrame;
     private int _isPublishingRealtime;
 
@@ -64,7 +63,6 @@ internal sealed class LocalApiServer : IDisposable
         _listener.Prefixes.Add($"http://127.0.0.1:{port}/");
         _listener.Start();
         var token = _cancellation.Token;
-        _lastPublishedRealtimeTick = -1;
         _lastPublishedRealtimeFrame = null;
         _realtimePublishTimer = new Timer(
             _ => PublishLatestRealtimeFrame(),
@@ -481,13 +479,12 @@ internal sealed class LocalApiServer : IDisposable
         try
         {
             var frame = _timeline.GetCurrent();
-            if (frame is not null && frame.Tick != _lastPublishedRealtimeTick)
+            if (frame is not null && !ReferenceEquals(frame, _lastPublishedRealtimeFrame))
             {
                 if (_lastPublishedRealtimeFrame?.MatchId != frame.MatchId)
                 {
                     _lastPublishedRealtimeFrame = null;
                 }
-                _lastPublishedRealtimeTick = frame.Tick;
                 var wireFrame = RealtimeMatchTimeline.ToWireFrame(frame, _lastPublishedRealtimeFrame);
                 _lastPublishedRealtimeFrame = frame;
                 await _webSockets.BroadcastAsync("realtime_tick", wireFrame, CancellationToken.None).ConfigureAwait(false);
