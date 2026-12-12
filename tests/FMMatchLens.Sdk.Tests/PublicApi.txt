@@ -1,0 +1,227 @@
+CallbackThread : System.Enum IComparable,IConvertible,IFormattable,ISpanFormattable
+CallbackThread FMMatchLens.Contracts.CallbackThread Background = 1
+CallbackThread FMMatchLens.Contracts.CallbackThread UnityUpdate = 0
+CallbackThread Int32 value__
+ILensMatchDataProvider :
+ILensMatchDataProvider Boolean TryGetLatestMotion(FMMatchLens.Contracts.MotionSnapshot ByRef)
+ILensMatchDataProvider Boolean TryGetLatestSummary(FMMatchLens.Contracts.SummarySnapshot ByRef)
+ILensMatchDataProvider FMMatchLens.Contracts.ILensSubscription SubscribeLifecycle(System.Action`1[FMMatchLens.Contracts.LensStatus], FMMatchLens.Contracts.SubscriptionOptions)
+ILensMatchDataProvider FMMatchLens.Contracts.ILensSubscription SubscribeSummary(System.Action`1[FMMatchLens.Contracts.SummarySnapshot], FMMatchLens.Contracts.SummarySubscriptionOptions)
+ILensMatchDataProvider FMMatchLens.Contracts.LensCapabilities get_Capabilities()
+ILensMatchDataProvider FMMatchLens.Contracts.LensStatus get_Status()
+ILensMatchDataProvider Int32 get_ApiMajorVersion()
+ILensMatchDataProvider Int32 get_ApiMinorVersion()
+ILensStateSnapshot :
+ILensStateSnapshot FMMatchLens.Contracts.SnapshotSource get_Source()
+ILensSubscription :  IDisposable
+ILensSubscription FMMatchLens.Contracts.SubscriptionDiagnostics GetDiagnostics()
+LensApi : System.Object
+LensApi FMMatchLens.Contracts.ILensMatchDataProvider TryGetProvider()
+LensApi Int32 MajorVersion = 1
+LensApi Int32 MinorVersion = 0
+LensApi System.String PluginId = com.fmmatchlens.plugin
+LensAvailability : System.Enum IComparable,IConvertible,IFormattable,ISpanFormattable
+LensAvailability FMMatchLens.Contracts.LensAvailability Pending = 1
+LensAvailability FMMatchLens.Contracts.LensAvailability Ready = 2
+LensAvailability FMMatchLens.Contracts.LensAvailability Unavailable = 0
+LensAvailability Int32 value__
+LensCapabilities : System.Enum IComparable,IConvertible,IFormattable,ISpanFormattable
+LensCapabilities FMMatchLens.Contracts.LensCapabilities EventReplay = 512
+LensCapabilities FMMatchLens.Contracts.LensCapabilities Events = 128
+LensCapabilities FMMatchLens.Contracts.LensCapabilities History = 256
+LensCapabilities FMMatchLens.Contracts.LensCapabilities Metadata = 8
+LensCapabilities FMMatchLens.Contracts.LensCapabilities Momentum = 64
+LensCapabilities FMMatchLens.Contracts.LensCapabilities Motion = 2
+LensCapabilities FMMatchLens.Contracts.LensCapabilities None = 0
+LensCapabilities FMMatchLens.Contracts.LensCapabilities Ratings = 32
+LensCapabilities FMMatchLens.Contracts.LensCapabilities Statistics = 4
+LensCapabilities FMMatchLens.Contracts.LensCapabilities Summary = 1
+LensCapabilities FMMatchLens.Contracts.LensCapabilities Tactics = 16
+LensCapabilities UInt64 value__
+LensState : System.Enum IComparable,IConvertible,IFormattable,ISpanFormattable
+LensState FMMatchLens.Contracts.LensState Ended = 2
+LensState FMMatchLens.Contracts.LensState Interrupted = 3
+LensState FMMatchLens.Contracts.LensState Live = 1
+LensState FMMatchLens.Contracts.LensState Waiting = 0
+LensState Int32 value__
+LensStatus : System.Object IEquatable`1
+LensStatus Boolean Equals(FMMatchLens.Contracts.LensStatus)
+LensStatus Boolean Equals(System.Object)
+LensStatus Boolean get_PomSettled()
+LensStatus Boolean op_Equality(FMMatchLens.Contracts.LensStatus, FMMatchLens.Contracts.LensStatus)
+LensStatus Boolean op_Inequality(FMMatchLens.Contracts.LensStatus, FMMatchLens.Contracts.LensStatus)
+LensStatus FMMatchLens.Contracts.LensAvailability get_Availability()
+LensStatus FMMatchLens.Contracts.LensState get_State()
+LensStatus FMMatchLens.Contracts.LensStatus <Clone>$()
+LensStatus Int32 GetHashCode()
+LensStatus Int32 get_FrameCount()
+LensStatus Int64 get_EventSequence()
+LensStatus Int64 get_FrameRevision()
+LensStatus Int64 get_MetadataRevision()
+LensStatus Int64 get_MissingTicks()
+LensStatus Int64 get_Revision()
+LensStatus Int64 get_TacticsRevision()
+LensStatus System.String ToString()
+LensStatus System.String get_MatchId()
+LensStatus System.String get_SessionId()
+LensStatus Void .ctor(FMMatchLens.Contracts.LensAvailability, FMMatchLens.Contracts.LensState, System.String, System.String, Int64, Int64, Int64, Int64, Int64, Int32, Int64, Boolean)
+LensStatus Void Deconstruct(FMMatchLens.Contracts.LensAvailability ByRef, FMMatchLens.Contracts.LensState ByRef, System.String ByRef, System.String ByRef, Int64 ByRef, Int64 ByRef, Int64 ByRef, Int64 ByRef, Int64 ByRef, Int32 ByRef, Int64 ByRef, Boolean ByRef)
+LensStatus Void set_Availability(FMMatchLens.Contracts.LensAvailability)
+LensStatus Void set_EventSequence(Int64)
+LensStatus Void set_FrameCount(Int32)
+LensStatus Void set_FrameRevision(Int64)
+LensStatus Void set_MatchId(System.String)
+LensStatus Void set_MetadataRevision(Int64)
+LensStatus Void set_MissingTicks(Int64)
+LensStatus Void set_PomSettled(Boolean)
+LensStatus Void set_Revision(Int64)
+LensStatus Void set_SessionId(System.String)
+LensStatus Void set_State(FMMatchLens.Contracts.LensState)
+LensStatus Void set_TacticsRevision(Int64)
+MotionPlayerSnapshot : System.Object IEquatable`1
+MotionPlayerSnapshot Boolean Equals(FMMatchLens.Contracts.MotionPlayerSnapshot)
+MotionPlayerSnapshot Boolean Equals(System.Object)
+MotionPlayerSnapshot Boolean get_IsBallHolder()
+MotionPlayerSnapshot Boolean get_IsOnPitch()
+MotionPlayerSnapshot Boolean op_Equality(FMMatchLens.Contracts.MotionPlayerSnapshot, FMMatchLens.Contracts.MotionPlayerSnapshot)
+MotionPlayerSnapshot Boolean op_Inequality(FMMatchLens.Contracts.MotionPlayerSnapshot, FMMatchLens.Contracts.MotionPlayerSnapshot)
+MotionPlayerSnapshot FMMatchLens.Contracts.MotionPlayerSnapshot <Clone>$()
+MotionPlayerSnapshot FMMatchLens.Contracts.PlayerMovementSnapshot get_Movement()
+MotionPlayerSnapshot FMMatchLens.Contracts.TeamSide get_Team()
+MotionPlayerSnapshot Int32 GetHashCode()
+MotionPlayerSnapshot Int32 get_Slot()
+MotionPlayerSnapshot Int64 get_PlayerId()
+MotionPlayerSnapshot System.Nullable`1[FMMatchLens.Contracts.Position3] get_Position()
+MotionPlayerSnapshot System.Nullable`1[System.UInt32] get_Uid()
+MotionPlayerSnapshot System.String ToString()
+MotionPlayerSnapshot Void .ctor(Int32, Int64, System.Nullable`1[System.UInt32], FMMatchLens.Contracts.TeamSide, Boolean, Boolean, System.Nullable`1[FMMatchLens.Contracts.Position3], FMMatchLens.Contracts.PlayerMovementSnapshot)
+MotionPlayerSnapshot Void Deconstruct(Int32 ByRef, Int64 ByRef, System.Nullable`1[System.UInt32] ByRef, FMMatchLens.Contracts.TeamSide ByRef, Boolean ByRef, Boolean ByRef, System.Nullable`1[FMMatchLens.Contracts.Position3] ByRef, FMMatchLens.Contracts.PlayerMovementSnapshot ByRef)
+MotionPlayerSnapshot Void set_IsBallHolder(Boolean)
+MotionPlayerSnapshot Void set_IsOnPitch(Boolean)
+MotionPlayerSnapshot Void set_Movement(FMMatchLens.Contracts.PlayerMovementSnapshot)
+MotionPlayerSnapshot Void set_PlayerId(Int64)
+MotionPlayerSnapshot Void set_Position(System.Nullable`1[FMMatchLens.Contracts.Position3])
+MotionPlayerSnapshot Void set_Slot(Int32)
+MotionPlayerSnapshot Void set_Team(FMMatchLens.Contracts.TeamSide)
+MotionPlayerSnapshot Void set_Uid(System.Nullable`1[System.UInt32])
+MotionSnapshot : System.Object ILensStateSnapshot
+MotionSnapshot FMMatchLens.Contracts.SnapshotSource get_Source()
+MotionSnapshot System.Collections.Generic.IReadOnlyList`1[FMMatchLens.Contracts.MotionPlayerSnapshot] get_Players()
+MotionSnapshot System.Nullable`1[FMMatchLens.Contracts.Position3] get_BallPosition()
+MotionSnapshot System.Nullable`1[System.Int64] get_BallHolderPlayerId()
+MotionSnapshot System.Nullable`1[System.Single] get_HalfPitchLength()
+MotionSnapshot System.Nullable`1[System.Single] get_HalfPitchWidth()
+MotionSnapshot Void .ctor(FMMatchLens.Contracts.SnapshotSource, System.Nullable`1[System.Single], System.Nullable`1[System.Single], System.Nullable`1[FMMatchLens.Contracts.Position3], System.Nullable`1[System.Int64], System.Collections.Generic.IEnumerable`1[FMMatchLens.Contracts.MotionPlayerSnapshot])
+PlayerMovementSnapshot : System.Object IEquatable`1
+PlayerMovementSnapshot Boolean Equals(FMMatchLens.Contracts.PlayerMovementSnapshot)
+PlayerMovementSnapshot Boolean Equals(System.Object)
+PlayerMovementSnapshot Boolean op_Equality(FMMatchLens.Contracts.PlayerMovementSnapshot, FMMatchLens.Contracts.PlayerMovementSnapshot)
+PlayerMovementSnapshot Boolean op_Inequality(FMMatchLens.Contracts.PlayerMovementSnapshot, FMMatchLens.Contracts.PlayerMovementSnapshot)
+PlayerMovementSnapshot FMMatchLens.Contracts.PlayerMovementSnapshot <Clone>$()
+PlayerMovementSnapshot Int32 GetHashCode()
+PlayerMovementSnapshot Single get_SpeedMetersPerSecond()
+PlayerMovementSnapshot System.String ToString()
+PlayerMovementSnapshot UInt16 get_AngleDegrees()
+PlayerMovementSnapshot Void .ctor(Single, UInt16)
+PlayerMovementSnapshot Void Deconstruct(Single ByRef, UInt16 ByRef)
+PlayerMovementSnapshot Void set_AngleDegrees(UInt16)
+PlayerMovementSnapshot Void set_SpeedMetersPerSecond(Single)
+Position3 : System.ValueType IEquatable`1
+Position3 Boolean Equals(FMMatchLens.Contracts.Position3)
+Position3 Boolean Equals(System.Object)
+Position3 Boolean op_Equality(FMMatchLens.Contracts.Position3, FMMatchLens.Contracts.Position3)
+Position3 Boolean op_Inequality(FMMatchLens.Contracts.Position3, FMMatchLens.Contracts.Position3)
+Position3 Int32 GetHashCode()
+Position3 Single get_X()
+Position3 Single get_Y()
+Position3 Single get_Z()
+Position3 System.String ToString()
+Position3 Void .ctor(Single, Single, Single)
+Position3 Void Deconstruct(Single ByRef, Single ByRef, Single ByRef)
+Position3 Void set_X(Single)
+Position3 Void set_Y(Single)
+Position3 Void set_Z(Single)
+SnapshotSource : System.Object IEquatable`1
+SnapshotSource Boolean Equals(FMMatchLens.Contracts.SnapshotSource)
+SnapshotSource Boolean Equals(System.Object)
+SnapshotSource Boolean op_Equality(FMMatchLens.Contracts.SnapshotSource, FMMatchLens.Contracts.SnapshotSource)
+SnapshotSource Boolean op_Inequality(FMMatchLens.Contracts.SnapshotSource, FMMatchLens.Contracts.SnapshotSource)
+SnapshotSource FMMatchLens.Contracts.LensStatus get_Status()
+SnapshotSource FMMatchLens.Contracts.SnapshotSource <Clone>$()
+SnapshotSource Int32 GetHashCode()
+SnapshotSource Int32 get_DisplayTick()
+SnapshotSource Int32 get_Period()
+SnapshotSource Int32 get_Tick()
+SnapshotSource Int64 get_CaptureSequence()
+SnapshotSource System.DateTimeOffset get_AssembledAtUtc()
+SnapshotSource System.String ToString()
+SnapshotSource Void .ctor(FMMatchLens.Contracts.LensStatus, Int64, Int32, Int32, Int32, System.DateTimeOffset)
+SnapshotSource Void Deconstruct(FMMatchLens.Contracts.LensStatus ByRef, Int64 ByRef, Int32 ByRef, Int32 ByRef, Int32 ByRef, System.DateTimeOffset ByRef)
+SnapshotSource Void set_AssembledAtUtc(System.DateTimeOffset)
+SnapshotSource Void set_CaptureSequence(Int64)
+SnapshotSource Void set_DisplayTick(Int32)
+SnapshotSource Void set_Period(Int32)
+SnapshotSource Void set_Status(FMMatchLens.Contracts.LensStatus)
+SnapshotSource Void set_Tick(Int32)
+SubscriptionDiagnostics : System.Object IEquatable`1
+SubscriptionDiagnostics Boolean Equals(FMMatchLens.Contracts.SubscriptionDiagnostics)
+SubscriptionDiagnostics Boolean Equals(System.Object)
+SubscriptionDiagnostics Boolean get_RequiresResync()
+SubscriptionDiagnostics Boolean op_Equality(FMMatchLens.Contracts.SubscriptionDiagnostics, FMMatchLens.Contracts.SubscriptionDiagnostics)
+SubscriptionDiagnostics Boolean op_Inequality(FMMatchLens.Contracts.SubscriptionDiagnostics, FMMatchLens.Contracts.SubscriptionDiagnostics)
+SubscriptionDiagnostics FMMatchLens.Contracts.SubscriptionDiagnostics <Clone>$()
+SubscriptionDiagnostics Int32 GetHashCode()
+SubscriptionDiagnostics Int32 get_Pending()
+SubscriptionDiagnostics Int64 get_CallbackErrors()
+SubscriptionDiagnostics Int64 get_Coalesced()
+SubscriptionDiagnostics Int64 get_Dropped()
+SubscriptionDiagnostics Int64 get_LastSequence()
+SubscriptionDiagnostics System.String ToString()
+SubscriptionDiagnostics System.String get_DisabledReason()
+SubscriptionDiagnostics System.String get_LastSessionId()
+SubscriptionDiagnostics Void .ctor(Int32, Int64, Int64, Int64, Int64, System.String, Boolean, System.String)
+SubscriptionDiagnostics Void Deconstruct(Int32 ByRef, Int64 ByRef, Int64 ByRef, Int64 ByRef, Int64 ByRef, System.String ByRef, Boolean ByRef, System.String ByRef)
+SubscriptionDiagnostics Void set_CallbackErrors(Int64)
+SubscriptionDiagnostics Void set_Coalesced(Int64)
+SubscriptionDiagnostics Void set_DisabledReason(System.String)
+SubscriptionDiagnostics Void set_Dropped(Int64)
+SubscriptionDiagnostics Void set_LastSequence(Int64)
+SubscriptionDiagnostics Void set_LastSessionId(System.String)
+SubscriptionDiagnostics Void set_Pending(Int32)
+SubscriptionDiagnostics Void set_RequiresResync(Boolean)
+SubscriptionOptions : System.Object
+SubscriptionOptions Boolean get_EmitInitial()
+SubscriptionOptions FMMatchLens.Contracts.CallbackThread get_Thread()
+SubscriptionOptions Int32 get_Capacity()
+SubscriptionOptions Void .ctor()
+SubscriptionOptions Void set_Capacity(Int32)
+SubscriptionOptions Void set_EmitInitial(Boolean)
+SubscriptionOptions Void set_Thread(FMMatchLens.Contracts.CallbackThread)
+SummarySnapshot : System.Object IEquatable`1,ILensStateSnapshot
+SummarySnapshot Boolean Equals(FMMatchLens.Contracts.SummarySnapshot)
+SummarySnapshot Boolean Equals(System.Object)
+SummarySnapshot Boolean op_Equality(FMMatchLens.Contracts.SummarySnapshot, FMMatchLens.Contracts.SummarySnapshot)
+SummarySnapshot Boolean op_Inequality(FMMatchLens.Contracts.SummarySnapshot, FMMatchLens.Contracts.SummarySnapshot)
+SummarySnapshot FMMatchLens.Contracts.SnapshotSource get_Source()
+SummarySnapshot FMMatchLens.Contracts.SummarySnapshot <Clone>$()
+SummarySnapshot Int32 GetHashCode()
+SummarySnapshot Int32 get_AwayGoals()
+SummarySnapshot Int32 get_HomeGoals()
+SummarySnapshot System.Nullable`1[FMMatchLens.Contracts.TeamSide] get_PossessionTeam()
+SummarySnapshot System.Nullable`1[System.Int64] get_BallHolderPlayerId()
+SummarySnapshot System.String ToString()
+SummarySnapshot Void .ctor(FMMatchLens.Contracts.SnapshotSource, Int32, Int32, System.Nullable`1[FMMatchLens.Contracts.TeamSide], System.Nullable`1[System.Int64])
+SummarySnapshot Void Deconstruct(FMMatchLens.Contracts.SnapshotSource ByRef, Int32 ByRef, Int32 ByRef, System.Nullable`1[FMMatchLens.Contracts.TeamSide] ByRef, System.Nullable`1[System.Int64] ByRef)
+SummarySnapshot Void set_AwayGoals(Int32)
+SummarySnapshot Void set_BallHolderPlayerId(System.Nullable`1[System.Int64])
+SummarySnapshot Void set_HomeGoals(Int32)
+SummarySnapshot Void set_PossessionTeam(System.Nullable`1[FMMatchLens.Contracts.TeamSide])
+SummarySnapshot Void set_Source(FMMatchLens.Contracts.SnapshotSource)
+SummarySubscriptionOptions : FMMatchLens.Contracts.SubscriptionOptions
+SummarySubscriptionOptions Double get_MaxRateHz()
+SummarySubscriptionOptions Void .ctor()
+SummarySubscriptionOptions Void set_MaxRateHz(Double)
+TeamSide : System.Enum IComparable,IConvertible,IFormattable,ISpanFormattable
+TeamSide FMMatchLens.Contracts.TeamSide Away = 1
+TeamSide FMMatchLens.Contracts.TeamSide Home = 0
+TeamSide Int32 value__
