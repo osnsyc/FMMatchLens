@@ -39,3 +39,10 @@ CaptureNonLiveMatches = false
 ## Restart required. Archive native mode 1 matches simulated at full detail.
 ## Independent of both mode 0 switches; requires validated Windows x64 stage hooks.
 CaptureDetailedMatches = false
+
+[Sdk]
+# Experimental in-process provider for BepInEx mods. Restart after changing.
+Enabled = false
+
+[Http]
+Enabled = true
