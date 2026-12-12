@@ -35,9 +35,9 @@ internal sealed class EventQueryService
     private readonly Queue<(long Sequence, bool Included)> _order = new();
 
     public static ReadPage<MatchEventNotification> Read(ReadLease lease, EventQuery query, FrozenEventFilter filter,
-        PageCursor? cursor, CancellationToken token)
+        PageCursor? cursor, CancellationToken token, int maxLimit = 256, Func<MatchEventNotification, bool>? accept = null)
     {
-        if (!Enum.IsDefined(query.Stream) || query.Limit is < 1 or > 256)
+        if (!Enum.IsDefined(query.Stream) || query.Limit < 1 || query.Limit > maxLimit)
             throw new ArgumentOutOfRangeException(nameof(query));
         bool snapshot = query.Stream == EventStream.Snapshot;
         var ordinals = snapshot ? lease.LatestEventOrdinals(token) : null;
@@ -54,7 +54,11 @@ internal sealed class EventQueryService
         {
             token.ThrowIfCancellationRequested();
             var change = lease.Session.Events[ordinals?[next] ?? next];
-            if (lease.View.Events.Project(lease.Session.Id, change, filter, snapshot) is { } item) page.Add(item);
+            if (lease.View.Events.Project(lease.Session.Id, change, filter, snapshot) is { } item)
+            {
+                if (accept != null && !accept(item)) break;
+                page.Add(item);
+            }
             ++next;
         }
         return lease.Page(page, next, end, key, updatesKey, through);

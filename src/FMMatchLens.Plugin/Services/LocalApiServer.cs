@@ -4,6 +4,8 @@ using FMMatchLens.Plugin.Diagnostics;
 using FMMatchLens.Plugin.Domain;
 using System.Net;
 using FMMatchLens.Plugin.Api.V1;
+using FMMatchLens.Plugin.Queries;
+using FMMatchLens.Contracts;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -30,6 +32,7 @@ internal sealed class LocalApiServer : IDisposable
     private readonly SemaphoreSlim _requests = new(16, 16);
     private readonly bool _compression;
     private readonly ApiOptions? _options;
+    private readonly MatchQueryService? _queries;
     private ApiServer? _v1;
     private HttpListener? _listener;
     private CancellationTokenSource? _cancellation;
@@ -43,11 +46,12 @@ internal sealed class LocalApiServer : IDisposable
         GameGraphicsResolver graphicsAssets,
         Action<string>? info = null,
         Action<string>? warning = null,
-        bool compression = true, ApiOptions? v1 = null)
+        bool compression = true, ApiOptions? v1 = null, MatchQueryService? queries = null)
     {
         _timeline = timeline;
         _compression = compression;
         _options = v1;
+        _queries = queries;
         _archives = archives;
         _graphicsAssets = graphicsAssets;
         _info = info;
@@ -66,7 +70,8 @@ internal sealed class LocalApiServer : IDisposable
         _listener = new HttpListener();
         _listener.Prefixes.Add($"http://127.0.0.1:{port}/");
         _listener.Start();
-        if (_options != null) _v1 = new ApiServer(_options, _compression);
+        if (_options != null) _v1 = new ApiServer(_options, _compression,
+            _queries ?? new MatchQueryService(_timeline.Reads!, LensAvailability.Ready, _options.Clock));
         var token = _cancellation.Token;
         _lastPublishedRealtimeFrame = null;
         _realtimePublishTimer = new Timer(

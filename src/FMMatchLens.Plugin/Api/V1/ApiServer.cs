@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using FMMatchLens.Contracts;
 using FMMatchLens.Plugin.Services;
+using FMMatchLens.Plugin.Queries;
 
 namespace FMMatchLens.Plugin.Api.V1;
 
@@ -10,13 +11,15 @@ internal sealed partial class ApiServer : IDisposable
 {
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
-        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) }
+        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase), new Signed64(), new Unsigned64() }
     };
     private readonly ApiOptions _options;
     private readonly bool _compression;
+    private long Now => _options.Clock?.Invoke() ?? Environment.TickCount64;
 
-    public ApiServer(ApiOptions options, bool compression)
+    public ApiServer(ApiOptions options, bool compression, MatchQueryService queries)
     {
+        _queries = queries;
         _options = options;
         _compression = compression;
     }
@@ -27,12 +30,16 @@ internal sealed partial class ApiServer : IDisposable
     private object Capabilities() => new
     {
         apiVersion = "v1", legacy = AllowLegacy,
-        gzip = _compression, maxRequests = 16
+        gzip = _compression, maxRequests = 16, live = true, profiles = new[] { "full", "motion" },
+        modules = new[] { "summary", "motion", "statistics", "metadata", "ratings", "momentum", "tactics" },
+        pageBytes = _options.PageBytes, maxFrames = 256, maxEvents = 1000
     };
 
     private static string[] Methods(string[] route) => route switch
     {
         ["health"] or ["capabilities"] => new[] { "GET" },
+        ["live"] or ["live", _, "snapshot" or "metadata" or "frames" or "events"] or
+        ["live", _, "events", "updates"] or ["live", _, "parts", _] => new[] { "GET" },
         _ => throw new ApiFault(404, "not_found")
     };
 
@@ -79,7 +86,7 @@ internal sealed partial class ApiServer : IDisposable
                     await Send(c, Capabilities(), ct);
                     return;
             }
-            throw new ApiFault(404, "not_found");
+            await Live(c, route, ct);
         }
         catch (Exception failure)
         {
@@ -95,7 +102,7 @@ internal sealed partial class ApiServer : IDisposable
                 LensReadException { Failure: ReadFailure.CursorExpired } => new(410, "cursor_expired"),
                 LensReadException { Failure: ReadFailure.InvalidCursor } => new(400, "invalid_cursor"),
                 LensReadException or OperationCanceledException => new(503, "unavailable"),
-                JsonException or ArgumentException or FormatException => new(400, "invalid_request"),
+                JsonException or ArgumentException or FormatException or OverflowException => new(400, "invalid_request"),
                 _ => new ApiFault(500, "internal_error")
             };
             try

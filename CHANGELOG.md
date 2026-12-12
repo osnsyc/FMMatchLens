@@ -7,6 +7,7 @@ This file records the project's important changes. Version numbers follow [Seman
 
 ### Added
 
+- Expose live status, filtered snapshots, metadata, frozen frame windows and resumable event pages through v1.
 - Add opt-in v1 health and capability discovery with unrestricted cross-origin access and no pairing requirement. Keep legacy routes available through AllowLegacy.
 - Read frozen history, canonical windows, logical event snapshots and updates with session-bound cursors. See the [SDK guide](docs/api-v1/sdk.md).
 - Share filtered, read-only SDK snapshots for statistics, metadata, tactics, ratings and momentum. Subscribe to snapshot revisions and logical events with bounded queues and per-consumer diagnostics.
