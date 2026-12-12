@@ -30,10 +30,9 @@ internal sealed class WebSocketHub : IDisposable
         }
     }
 
-    public void Start()
-    {
-        PluginLogger.Debug("WebSocket hub started.");
-    }
+    private readonly Action<string>? _warning;
+
+    public WebSocketHub(Action<string>? warning) => _warning = warning;
 
     public async Task AddAsync(
         WebSocket socket,
@@ -93,7 +92,7 @@ internal sealed class WebSocketHub : IDisposable
                 }
                 catch (Exception ex)
                 {
-                    PluginLogger.Warning($"WebSocket send failed: {ex.Message}");
+                    _warning?.Invoke($"WebSocket send failed: {ex.Message}");
                     Remove(socket);
                 }
             }

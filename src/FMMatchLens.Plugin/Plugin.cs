@@ -56,7 +56,7 @@ public sealed class Plugin : BasePlugin
         };
         _graphicsPump = AddComponent<GraphicsPump>();
 
-        _apiServer = new LocalApiServer(realtimeTimeline, _archiveStore, _graphicsAssets);
+        _apiServer = new LocalApiServer(realtimeTimeline, _archiveStore, _graphicsAssets, PluginLogger.Info, PluginLogger.Warning);
 
         _apiServer.Start();
         _gameMatchTickHook = new GameMatchTickHook(realtimeTimeline, options.GetCaptureOptions());
