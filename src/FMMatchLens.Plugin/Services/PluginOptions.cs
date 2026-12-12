@@ -7,6 +7,10 @@ internal sealed class PluginOptions
 {
     public PluginOptions(ConfigFile config)
     {
+        EnableSdk = config.Bind("Sdk", "Enabled", false,
+            "Expose the experimental managed v1 read-only provider to installed mods. Restart required.");
+        EnableHttp = config.Bind("Http", "Enabled", true,
+            "Start the dashboard HTTP and WebSocket listener. Independent of the SDK. Restart required.");
         EnableSqliteDatabase = config.Bind("Archive", "EnableSqliteDatabase", false,
             "Restart required. Enable the shared SQLite archive database and server-side Match Library search. Initialization runs in the background after capture-hook installation; scans incrementally index new/changed .fmlens files across restarts.");
         CaptureNonFirstTeams = config.Bind("Capture", "CaptureNonFirstTeams", false,
@@ -46,6 +50,8 @@ internal sealed class PluginOptions
             "Bounded archive writer queue capacity. A sustained overflow stops the current archive explicitly.");
     }
 
+    public ConfigEntry<bool> EnableSdk { get; }
+    public ConfigEntry<bool> EnableHttp { get; }
     public ConfigEntry<string> LogMode { get; }
     public ConfigEntry<bool> EnableSqliteDatabase { get; }
     public ConfigEntry<bool> CaptureNonFirstTeams { get; }

@@ -16,6 +16,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../FMMatchLens.Contracts/FMMatchLens.Contracts.csproj" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.22" />
     <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="$(SQLitePCLRawVersion)" />
     <!-- Link the currently released Windows x64 native binary into both plugin and test outputs. -->
@@ -59,7 +60,7 @@
 
   <Target Name="StagePluginDistribution" AfterTargets="Build">
     <ItemGroup>
-      <_PluginManaged Include="$(TargetPath);$(TargetDir)Microsoft.Data.Sqlite.dll;$(TargetDir)SQLitePCLRaw.core.dll;$(TargetDir)SQLitePCLRaw.provider.e_sqlite3.dll;$(TargetDir)SQLitePCLRaw.batteries_v2.dll" />
+      <_PluginManaged Include="$(TargetPath);$(TargetDir)FMMatchLens.Contracts.dll;$(TargetDir)Microsoft.Data.Sqlite.dll;$(TargetDir)SQLitePCLRaw.core.dll;$(TargetDir)SQLitePCLRaw.provider.e_sqlite3.dll;$(TargetDir)SQLitePCLRaw.batteries_v2.dll" />
       <_PluginNative Include="@(Content)" Condition="$([System.String]::Copy('%(Content.Link)').StartsWith('native/'))" />
     </ItemGroup>
     <Copy SourceFiles="@(_PluginManaged)" DestinationFolder="$(TargetDir)plugins/FMMatchLens" SkipUnchangedFiles="true" />

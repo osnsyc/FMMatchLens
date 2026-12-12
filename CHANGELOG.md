@@ -7,6 +7,7 @@ This file records the project's important changes. Version numbers follow [Seman
 
 ### Added
 
+- Enable the in-process SDK with [Sdk] Enabled = true. Read summary and motion, subscribe to lifecycle changes and see the [BepInEx example](examples/MinimalConsumer). The host ships the single Contracts runtime. HTTP startup failure no longer prevents capture.
 - Add a separately versioned, managed-only Contracts v1 assembly with a stable public API.
 - Publish a session-scoped live read index with independent frame, event, metadata and tactical revisions. Preserve validity of live positions and movement without changing archive or legacy JSON formats.
 

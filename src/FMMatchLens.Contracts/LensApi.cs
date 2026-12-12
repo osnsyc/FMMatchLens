@@ -39,6 +39,10 @@ public interface ILensMatchDataProvider
     ILensSubscription SubscribeLifecycle(Action<LensStatus> callback, SubscriptionOptions? options = null);
 }
 
+/// <summary>
+/// Dispose cancels queued callbacks and, outside SDK callbacks, waits for an in-flight callback.
+/// When called from an SDK callback, existing callbacks may finish without waiting on each other.
+/// </summary>
 public interface ILensSubscription : IDisposable
 {
     SubscriptionDiagnostics GetDiagnostics();

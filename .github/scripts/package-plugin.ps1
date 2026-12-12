@@ -8,7 +8,7 @@ $repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot "../..")).Path
 $version = [string]$props.Project.PropertyGroup.ProjectVersion
 $source = (Resolve-Path -LiteralPath $DistributionDirectory).Path
 $expected = @(
-  "FMMatchLens.Plugin.dll", "Microsoft.Data.Sqlite.dll", "SQLitePCLRaw.core.dll",
+  "FMMatchLens.Plugin.dll", "FMMatchLens.Contracts.dll", "Microsoft.Data.Sqlite.dll", "SQLitePCLRaw.core.dll",
   "SQLitePCLRaw.provider.e_sqlite3.dll", "SQLitePCLRaw.batteries_v2.dll",
   "native/win-x64/e_sqlite3.dll"
 )
@@ -16,7 +16,7 @@ $actual = @(Get-ChildItem -LiteralPath $source -Recurse -File | ForEach-Object {
   $_.FullName.Substring($source.Length + 1).Replace('\', '/')
 })
 if (Compare-Object ($expected | Sort-Object) ($actual | Sort-Object)) {
-  throw "Plugin distribution must contain exactly the five managed assemblies and the Windows x64 native library. Clean/rebuild if stale files exist."
+  throw "Plugin distribution must contain exactly the six managed assemblies and the Windows x64 native library. Clean/rebuild if stale files exist."
 }
 New-Item -ItemType Directory -Force -Path $OutputDirectory | Out-Null
 $output = (Resolve-Path -LiteralPath $OutputDirectory).Path

@@ -5,6 +5,9 @@ using BepInEx.Unity.IL2CPP;
 using FMMatchLens.Plugin.Diagnostics;
 using FMMatchLens.Plugin.Memory;
 using FMMatchLens.Plugin.Services;
+using FMMatchLens.Plugin.Sdk;
+using FMMatchLens.Contracts;
+using System.Runtime.Loader;
 using System.Threading;
 
 namespace FMMatchLens.Plugin;
@@ -12,6 +15,9 @@ namespace FMMatchLens.Plugin;
 [BepInPlugin(ProjectMetadata.PluginId, ProjectMetadata.Name, ProjectMetadata.Version)]
 public sealed class Plugin : BasePlugin
 {
+    private LensProvider? _provider;
+    private SdkUpdatePump? _sdkPump;
+    private readonly object _hookGate = new();
     private LocalApiServer? _apiServer;
     private GameMatchTickHook? _gameMatchTickHook;
     private MatchArchiveStore? _archiveStore;
@@ -45,7 +51,7 @@ public sealed class Plugin : BasePlugin
         _archiveStore = new MatchArchiveStore(Path.Combine(dataPath, "matches"), archiveOptions, options.EnableSqliteDatabase.Value);
         PluginLogger.Info($"Archive writer compression: {archiveOptions.Compression}, chunk ticks: {archiveOptions.ChunkTicks}.");
         _graphicsAssets = new GameGraphicsResolver(GameGraphicsLookup.Resolve);
-        var realtimeTimeline = new RealtimeMatchTimeline(_archiveStore, _graphicsAssets);
+        var realtimeTimeline = new RealtimeMatchTimeline(_archiveStore, _graphicsAssets, publishReads: options.EnableSdk.Value);
         long nextGraphicsRefresh = 0;
         GraphicsPump.Step = () =>
         {
@@ -56,17 +62,49 @@ public sealed class Plugin : BasePlugin
         };
         _graphicsPump = AddComponent<GraphicsPump>();
 
-        _apiServer = new LocalApiServer(realtimeTimeline, _archiveStore, _graphicsAssets, PluginLogger.Info, PluginLogger.Warning);
-
-        _apiServer.Start();
+        if (realtimeTimeline.Reads is { } reads)
+        {
+            try
+            {
+                var contracts = typeof(LensApi).Assembly;
+                foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies()
+                             .Where(a => a != contracts && a.GetName().Name == contracts.GetName().Name))
+                    PluginLogger.Warning($"Duplicate SDK Contracts {assembly.GetName().Version} in {AssemblyLoadContext.GetLoadContext(assembly)}.");
+                if (contracts.GetName().Version?.Major != LensApi.MajorVersion)
+                    throw new InvalidOperationException("Incompatible Contracts major version.");
+                _provider = new LensProvider(reads);
+                _sdkPump = AddComponent<SdkUpdatePump>();
+                SdkUpdatePump.Step = _provider.Pump;
+                _provider.Register();
+            }
+            catch (Exception ex)
+            {
+                StopSdk();
+                PluginLogger.Warning($"SDK disabled: {ex.Message}");
+            }
+        }
+        if (options.EnableHttp.Value)
+        {
+            _apiServer = new LocalApiServer(realtimeTimeline, _archiveStore, _graphicsAssets,
+                PluginLogger.Info, PluginLogger.Warning);
+            try { _apiServer.Start(); }
+            catch (Exception ex)
+            {
+                _apiServer.Dispose();
+                _apiServer = null;
+                PluginLogger.Warning($"Dashboard listener unavailable. Capture will continue: {ex.Message}");
+            }
+        }
         _gameMatchTickHook = new GameMatchTickHook(realtimeTimeline, options.GetCaptureOptions());
         PluginLogger.Info($"Match capture options: {options.GetCaptureOptions()}; realtime dashboard uses live paired instances.");
         if (_gameMatchTickHook.Start())
         {
+            _provider?.SetAvailability(LensAvailability.Ready);
             _archiveStore.StartDatabase();
         }
         else
         {
+            if (!_gameMatchTickHook.ShouldRetry) _provider?.SetAvailability(LensAvailability.Unavailable);
             if (_gameMatchTickHook.ShouldRetry)
             {
                 PluginLogger.Info("GAME_MATCH tick hook will retry while game_plugin.dll build detection is pending.");
@@ -85,18 +123,37 @@ public sealed class Plugin : BasePlugin
         _memoryUsageMonitor = null;
         _hookRetryTimer?.Dispose();
         _hookRetryTimer = null;
-        _gameMatchTickHook?.Stop();
+        lock (_hookGate)
+        {
+            StopSdk();
+            _apiServer?.Stop();
+            _gameMatchTickHook?.Stop();
+            _gameMatchTickHook = null;
+        }
         GraphicsPump.Step = null;
         if (_graphicsPump is not null) unity::UnityEngine.Object.Destroy(_graphicsPump);
         _graphicsPump = null;
         _graphicsAssets?.Dispose();
-        _apiServer?.Stop();
         _archiveStore?.Dispose();
         PluginLogger.Info($"{ProjectMetadata.Name} stopped.");
         return true;
     }
 
+    private void StopSdk()
+    {
+        _provider?.Dispose();
+        _provider = null;
+        SdkUpdatePump.Step = null;
+        if (_sdkPump is not null) unity::UnityEngine.Object.Destroy(_sdkPump);
+        _sdkPump = null;
+    }
+
     private void TryInstallGameMatchTickHook()
+    {
+        lock (_hookGate) RetryHook();
+    }
+
+    private void RetryHook()
     {
         if (_gameMatchTickHook is null || _gameMatchTickHook.IsStarted)
         {
@@ -115,12 +172,14 @@ public sealed class Plugin : BasePlugin
         {
             if (_gameMatchTickHook.Start(false))
             {
+                _provider?.SetAvailability(LensAvailability.Ready);
                 _archiveStore?.StartDatabase();
                 _hookRetryTimer?.Dispose();
                 _hookRetryTimer = null;
             }
             else if (!_gameMatchTickHook.ShouldRetry)
             {
+                _provider?.SetAvailability(LensAvailability.Unavailable);
                 _hookRetryTimer?.Dispose();
                 _hookRetryTimer = null;
             }
