@@ -6,6 +6,7 @@ using FMMatchLens.Plugin.Diagnostics;
 using FMMatchLens.Plugin.Memory;
 using FMMatchLens.Plugin.Services;
 using FMMatchLens.Plugin.Sdk;
+using FMMatchLens.Plugin.Api.V1;
 using FMMatchLens.Contracts;
 using System.Runtime.Loader;
 using System.Threading;
@@ -86,7 +87,8 @@ public sealed class Plugin : BasePlugin
         if (options.EnableHttp.Value)
         {
             _apiServer = new LocalApiServer(realtimeTimeline, _archiveStore, _graphicsAssets,
-                PluginLogger.Info, PluginLogger.Warning);
+                PluginLogger.Info, PluginLogger.Warning,
+                v1: options.EnableV1.Value ? new ApiOptions(options.AllowLegacy.Value) : null);
             try { _apiServer.Start(); }
             catch (Exception ex)
             {
