@@ -1,3 +1,12 @@
+export interface SocketState {
+  type: string
+  sequence: string
+  changed: string[]
+  live: Live
+  events: Event[]
+  motion: Record<string, unknown> | null
+  statistics: Record<string, unknown> | null
+}
 export interface Head {
   frameRevision: string
   metadataRevision: string
@@ -109,4 +118,6 @@ export interface Capabilities {
   pageBytes: number
   maxFrames: number
   maxEvents: number
+  webSocket: boolean
+  topics: string[]
 }

@@ -192,7 +192,7 @@ public sealed class LegacyTests(ITestOutputHelper log)
         Assert.NotEqual(first.GetProperty("matchId").GetString(), next.GetProperty("matchId").GetString());
     }
 
-    private static async Task<JsonElement> Receive(ClientWebSocket socket, CancellationToken token)
+    internal static async Task<JsonElement> Receive(ClientWebSocket socket, CancellationToken token)
     {
         using var message = new MemoryStream();
         var buffer = new byte[4096];
