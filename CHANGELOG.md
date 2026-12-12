@@ -5,6 +5,10 @@ This file records the project's important changes. Version numbers follow [Seman
 
 ## [Unreleased]
 
+### Performance
+
+- Locate live frame windows by binary search and event updates by sequence. Encode legacy wire frames after releasing the timeline lock.
+
 ### Development
 
 - Exercise the legacy HTTP and WebSocket contracts, dashboard polling and both frontend build modes in CI. See [the v1 proposal](docs/api-v1/README.md) for the rollout plan and offline traffic probe.

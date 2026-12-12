@@ -92,10 +92,10 @@ internal sealed class MomentumEventReconciler
     {
         limit = Math.Clamp(limit, 1, 10_000);
         if (updateSequence >= LatestUpdateSequence) return Array.Empty<MomentumEventUpdate>();
-        return _updates
-            .Where(update => update.UpdateSequence > updateSequence)
-            .Take(limit)
-            .ToArray();
+        // Update numbers start at one, increment exactly once per append and
+        // reset with the list. The exclusive cursor is the next zero-based index.
+        var first = (int)Math.Max(0, updateSequence);
+        return _updates.GetRange(first, Math.Min(limit, _updates.Count - first));
     }
 
     public void Reset()

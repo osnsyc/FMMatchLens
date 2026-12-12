@@ -381,13 +381,7 @@ internal sealed class RealtimeMatchTimeline
         }
     }
 
-    public RealtimeTickFrame? GetCurrentWireFrame()
-    {
-        lock (_gate)
-        {
-            return _current is null ? null : ToWireFrame(_current, null);
-        }
-    }
+    public RealtimeTickFrame? GetCurrentWireFrame() => GetCurrent()?.ToWireFrame();
 
     internal static RealtimeTickFrame ToWireFrame(
         RealtimeTickFrame frame,
@@ -429,33 +423,37 @@ internal sealed class RealtimeMatchTimeline
         stride = Math.Clamp(stride, 1, 1_000);
         limit = Math.Clamp(limit, 1, 10_000);
 
+        RealtimeFrameSlice slice;
+        RealtimeTickFrame[] frames;
         lock (_gate)
         {
-            var result = new List<RealtimeTickFrame>(Math.Min(limit, _frameCount));
-            var accepted = 0;
-            for (var frameIndex = 0; frameIndex < _frameCount && result.Count < limit; frameIndex++)
-            {
-                var frame = GetFrameLocked(frameIndex);
-                if (frame.Tick < fromTick || (toTick.HasValue && frame.Tick > toTick.Value))
-                {
-                    continue;
-                }
-
-                if (accepted++ % stride == 0)
-                {
-                    result.Add(frame);
-                }
-            }
-
-            RealtimeTickFrame? previousWireSource = null;
-            var wireFrames = result.Select(frame =>
-            {
-                var wire = ToWireFrame(frame, previousWireSource);
-                previousWireSource = frame;
-                return wire;
-            }).ToArray();
-            return new RealtimeFrameSlice(_matchId, _status, _frameCount, wireFrames);
+            // Accepted ticks are strictly increasing, including after tail replacement.
+            var first = LowerBoundLocked(fromTick);
+            var end = toTick is { } last ? LowerBoundLocked((long)last + 1) : _frameCount;
+            var count = first >= end ? 0 : Math.Min(limit, 1 + (end - 1 - first) / stride);
+            frames = new RealtimeTickFrame[count];
+            for (var i = 0; i < count; i++)
+                frames[i] = GetFrameLocked(first + i * stride);
+            slice = new RealtimeFrameSlice(_matchId, _status, _frameCount, frames);
         }
+
+        // The captured references are owned snapshots. Walk backwards so each
+        // delta still sees the original preceding frame, including across gaps.
+        for (var i = frames.Length - 1; i >= 0; i--)
+            frames[i] = ToWireFrame(frames[i], i == 0 ? null : frames[i - 1]);
+        return slice;
+    }
+
+    private int LowerBoundLocked(long tick)
+    {
+        int lo = 0, hi = _frameCount;
+        while (lo < hi)
+        {
+            var mid = lo + (hi - lo) / 2;
+            if (GetFrameLocked(mid).Tick < tick) lo = mid + 1;
+            else hi = mid;
+        }
+        return lo;
     }
 
     private RealtimeTickFrame GetFrameLocked(int frameIndex)
