@@ -71,17 +71,24 @@ jobs:
       - name: Build plugin
         run: dotnet build src/FMMatchLens.Plugin/FMMatchLens.Plugin.csproj --configuration Release
 
+      - name: Test local API
+        run: dotnet test tests/FMMatchLens.Api.Tests -c Release
+
       - name: Install frontend dependencies
         working-directory: frontend
         run: npm ci
 
-      - name: Test Match Library repository
+      - name: Test frontend
         working-directory: frontend
-        run: npm test -- tests/matchLibrary.test.ts
+        run: npm test
 
       - name: Lint frontend
         working-directory: frontend
         run: npm run lint
+
+      - name: Build Pages frontend
+        working-directory: frontend
+        run: npm run build:pages
 
       - name: Build frontend
         working-directory: frontend

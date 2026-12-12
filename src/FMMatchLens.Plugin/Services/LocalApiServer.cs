@@ -23,7 +23,9 @@ internal sealed class LocalApiServer : IDisposable
     private readonly RealtimeMatchTimeline _timeline;
     private readonly MatchArchiveStore _archives;
     private readonly GameGraphicsResolver _graphicsAssets;
-    private readonly WebSocketHub _webSockets = new();
+    private readonly WebSocketHub _webSockets;
+    private readonly Action<string>? _info;
+    private readonly Action<string>? _warning;
     private HttpListener? _listener;
     private CancellationTokenSource? _cancellation;
     private Timer? _realtimePublishTimer;
@@ -34,14 +36,19 @@ internal sealed class LocalApiServer : IDisposable
     public LocalApiServer(
         RealtimeMatchTimeline timeline,
         MatchArchiveStore archives,
-        GameGraphicsResolver graphicsAssets)
+        GameGraphicsResolver graphicsAssets,
+        Action<string>? info = null,
+        Action<string>? warning = null)
     {
         _timeline = timeline;
         _archives = archives;
         _graphicsAssets = graphicsAssets;
+        _info = info;
+        _warning = warning;
+        _webSockets = new WebSocketHub(warning);
     }
 
-    public void Start()
+    public void Start(int port = DefaultPort)
     {
         if (_listener is not null)
         {
@@ -50,9 +57,9 @@ internal sealed class LocalApiServer : IDisposable
 
         _cancellation = new CancellationTokenSource();
         _listener = new HttpListener();
-        _listener.Prefixes.Add($"http://127.0.0.1:{DefaultPort}/");
+        _listener.Prefixes.Add($"http://127.0.0.1:{port}/");
         _listener.Start();
-        _webSockets.Start();
+        var token = _cancellation.Token;
         _lastPublishedRealtimeTick = -1;
         _lastPublishedRealtimeFrame = null;
         _realtimePublishTimer = new Timer(
@@ -61,8 +68,8 @@ internal sealed class LocalApiServer : IDisposable
             TimeSpan.FromMilliseconds(250),
             TimeSpan.FromMilliseconds(250));
 
-        _ = Task.Run(() => ListenAsync(_cancellation.Token), _cancellation.Token);
-        PluginLogger.Info($"Local API listening on http://127.0.0.1:{DefaultPort}/.");
+        _ = Task.Run(() => ListenAsync(token), token);
+        _info?.Invoke($"Local API listening on http://127.0.0.1:{port}/.");
     }
 
     public void Stop()
@@ -85,7 +92,7 @@ internal sealed class LocalApiServer : IDisposable
         _webSockets.Dispose();
         _cancellation?.Dispose();
         _cancellation = null;
-        PluginLogger.Info("Local API stopped.");
+        _info?.Invoke("Local API stopped.");
     }
 
     public void Dispose()
@@ -108,7 +115,7 @@ internal sealed class LocalApiServer : IDisposable
             }
             catch (Exception ex)
             {
-                PluginLogger.Warning($"HTTP listener error: {ex.Message}");
+                _warning?.Invoke($"HTTP listener error: {ex.Message}");
                 continue;
             }
 
@@ -231,7 +238,7 @@ internal sealed class LocalApiServer : IDisposable
         }
         catch (Exception ex)
         {
-            PluginLogger.Warning($"HTTP request failed: {ex.Message}");
+            _warning?.Invoke($"HTTP request failed: {ex.Message}");
             if (context.Response.OutputStream.CanWrite)
             {
                 context.Response.StatusCode = 500;
