@@ -7,6 +7,8 @@ This file records the project's important changes. Version numbers follow [Seman
 
 ### Performance
 
+- Stream large JSON responses with a 16-request limit and negotiated gzip above 4 KiB. Honor explicit identity exclusions with gzip for small responses or an empty 406 response when no supported encoding is acceptable.
+
 - Locate live frame windows by binary search and event updates by sequence. Encode legacy wire frames after releasing the timeline lock.
 
 ### Development

@@ -26,6 +26,8 @@ internal sealed class LocalApiServer : IDisposable
     private readonly WebSocketHub _webSockets;
     private readonly Action<string>? _info;
     private readonly Action<string>? _warning;
+    private readonly SemaphoreSlim _requests = new(16, 16);
+    private readonly bool _compression;
     private HttpListener? _listener;
     private CancellationTokenSource? _cancellation;
     private Timer? _realtimePublishTimer;
@@ -38,9 +40,11 @@ internal sealed class LocalApiServer : IDisposable
         MatchArchiveStore archives,
         GameGraphicsResolver graphicsAssets,
         Action<string>? info = null,
-        Action<string>? warning = null)
+        Action<string>? warning = null,
+        bool compression = true)
     {
         _timeline = timeline;
+        _compression = compression;
         _archives = archives;
         _graphicsAssets = graphicsAssets;
         _info = info;
@@ -119,7 +123,20 @@ internal sealed class LocalApiServer : IDisposable
                 continue;
             }
 
-            _ = Task.Run(() => HandleAsync(context, cancellationToken), cancellationToken);
+            if (!_requests.Wait(0))
+            {
+                try
+                {
+                    AddCorsHeaders(context.Response);
+                    context.Response.StatusCode = 503;
+                    context.Response.Headers["Retry-After"] = "1";
+                    context.Response.ContentLength64 = 0;
+                    context.Response.Close();
+                }
+                catch (Exception ex) when (ex is IOException or HttpListenerException or ObjectDisposedException) { }
+                continue;
+            }
+            _ = Task.Run(() => HandleAsync(context, cancellationToken));
         }
     }
 
@@ -170,7 +187,7 @@ internal sealed class LocalApiServer : IDisposable
             {
                 case "/api/health":
                     var health = _timeline.GetStatus();
-                    await WriteJsonAsync(context.Response, new
+                    await WriteJsonAsync(context, new
                     {
                         status = health.Status,
                         name = ProjectMetadata.Name,
@@ -187,17 +204,17 @@ internal sealed class LocalApiServer : IDisposable
                     }, cancellationToken).ConfigureAwait(false);
                     break;
                 case "/api/match/current":
-                    await WriteJsonAsync(context.Response, _timeline.GetCurrentWireFrame(), cancellationToken).ConfigureAwait(false);
+                    await WriteJsonAsync(context, _timeline.GetCurrentWireFrame(), cancellationToken).ConfigureAwait(false);
                     break;
                 case "/api/match/meta":
-                    await WriteJsonAsync(context.Response, _timeline.GetMetadata(), cancellationToken).ConfigureAwait(false);
+                    await WriteJsonAsync(context, _timeline.GetMetadata(), cancellationToken).ConfigureAwait(false);
                     break;
                 case "/api/match/status":
-                    await WriteJsonAsync(context.Response, _timeline.GetStatus(), cancellationToken).ConfigureAwait(false);
+                    await WriteJsonAsync(context, _timeline.GetStatus(), cancellationToken).ConfigureAwait(false);
                     break;
                 case "/api/match/momentum/events":
                     await WriteJsonAsync(
-                        context.Response,
+                        context,
                         _timeline.GetMomentumEventSnapshot(),
                         cancellationToken).ConfigureAwait(false);
                     break;
@@ -206,7 +223,7 @@ internal sealed class LocalApiServer : IDisposable
                     var afterUpdateSequence = TryParseQueryLong(momentumQuery["after"]) ?? 0;
                     var momentumLimit = ParseQueryInt(momentumQuery["limit"], 2_400);
                     await WriteJsonAsync(
-                        context.Response,
+                        context,
                         _timeline.GetMomentumEventUpdates(afterUpdateSequence, momentumLimit),
                         cancellationToken).ConfigureAwait(false);
                     break;
@@ -217,14 +234,14 @@ internal sealed class LocalApiServer : IDisposable
                     var stride = ParseQueryInt(query["stride"], 1);
                     var limit = ParseQueryInt(query["limit"], 2_400);
                     await WriteJsonAsync(
-                        context.Response,
+                        context,
                         _timeline.GetFrames(fromTick, toTick, stride, limit),
                         cancellationToken).ConfigureAwait(false);
                     break;
                 case "/api/archives":
                     var archiveQuery = context.Request.QueryString;
                     await WriteJsonAsync(
-                        context.Response,
+                        context,
                         _archives.List(
                             ParseQueryInt(archiveQuery["page"], 0),
                             ParseQueryInt(archiveQuery["pageSize"], 5)),
@@ -238,12 +255,20 @@ internal sealed class LocalApiServer : IDisposable
         }
         catch (Exception ex)
         {
-            _warning?.Invoke($"HTTP request failed: {ex.Message}");
-            if (context.Response.OutputStream.CanWrite)
+            if (!cancellationToken.IsCancellationRequested) _warning?.Invoke($"HTTP request failed: {ex.Message}");
+            try
             {
                 context.Response.StatusCode = 500;
                 await WriteTextAsync(context.Response, "Internal server error", cancellationToken).ConfigureAwait(false);
             }
+            catch (Exception failure) when (failure is IOException or HttpListenerException or InvalidOperationException or OperationCanceledException)
+            {
+                context.Response.Abort();
+            }
+        }
+        finally
+        {
+            _requests.Release();
         }
     }
 
@@ -306,13 +331,13 @@ internal sealed class LocalApiServer : IDisposable
         var database = _archives.Database;
         if (path == "/api/library/status" && context.Request.HttpMethod == "GET")
         {
-            await WriteJsonAsync(context.Response, _archives.DatabaseStatus, cancellationToken).ConfigureAwait(false);
+            await WriteJsonAsync(context, _archives.DatabaseStatus, cancellationToken).ConfigureAwait(false);
             return;
         }
         if (database is null)
         {
             context.Response.StatusCode = 503;
-            await WriteJsonAsync(context.Response, new { error = "database_disabled" }, cancellationToken).ConfigureAwait(false);
+            await WriteJsonAsync(context, new { error = "database_disabled" }, cancellationToken).ConfigureAwait(false);
             return;
         }
         var request = context.Request;
@@ -323,13 +348,13 @@ internal sealed class LocalApiServer : IDisposable
             var query = new LibraryQuery(q["season"] ?? "all", q["saveId"] ?? "all", q["scope"] ?? "all", uid,
                 (q["search"] ?? "")[..Math.Min(q["search"]?.Length ?? 0, 512)], q["from"] ?? "", q["to"] ?? "",
                 q["sort"] ?? "matchDate", q["desc"] != "false", ParseQueryInt(q["page"], 0), ParseQueryInt(q["pageSize"], 50));
-            await WriteJsonAsync(context.Response, database.Query(query), cancellationToken).ConfigureAwait(false);
+            await WriteJsonAsync(context, database.Query(query), cancellationToken).ConfigureAwait(false);
             return;
         }
         if (path == "/api/library/refresh" && request.HttpMethod == "POST")
         {
             var scanId = database.RequestScan();
-            await WriteJsonAsync(context.Response, new { scanId }, cancellationToken).ConfigureAwait(false);
+            await WriteJsonAsync(context, new { scanId }, cancellationToken).ConfigureAwait(false);
             return;
         }
         if (path == "/api/library/preferences" && request.HttpMethod == "POST")
@@ -343,7 +368,7 @@ internal sealed class LocalApiServer : IDisposable
                 if (buffer.Length + read > 4 * 1024 * 1024)
                 {
                     context.Response.StatusCode = 413;
-                    await WriteJsonAsync(context.Response, new { error = "preferences_too_large" }, cancellationToken).ConfigureAwait(false);
+                    await WriteJsonAsync(context, new { error = "preferences_too_large" }, cancellationToken).ConfigureAwait(false);
                     return;
                 }
                 buffer.Write(chunk, 0, read);
@@ -357,10 +382,10 @@ internal sealed class LocalApiServer : IDisposable
             catch (JsonException)
             {
                 context.Response.StatusCode = 400;
-                await WriteJsonAsync(context.Response, new { error = "invalid_preferences" }, cancellationToken).ConfigureAwait(false);
+                await WriteJsonAsync(context, new { error = "invalid_preferences" }, cancellationToken).ConfigureAwait(false);
                 return;
             }
-            await WriteJsonAsync(context.Response, new { ok = true }, cancellationToken).ConfigureAwait(false);
+            await WriteJsonAsync(context, new { ok = true }, cancellationToken).ConfigureAwait(false);
             return;
         }
         var segments = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
@@ -368,11 +393,11 @@ internal sealed class LocalApiServer : IDisposable
         {
             var preview = database.Preview(Uri.UnescapeDataString(segments[3]));
             if (preview is null) context.Response.StatusCode = 404;
-            await WriteJsonAsync(context.Response, preview, cancellationToken).ConfigureAwait(false);
+            await WriteJsonAsync(context, preview, cancellationToken).ConfigureAwait(false);
             return;
         }
         context.Response.StatusCode = 404;
-        await WriteJsonAsync(context.Response, new { error = "not_found" }, cancellationToken).ConfigureAwait(false);
+        await WriteJsonAsync(context, new { error = "not_found" }, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task HandleArchiveRequestAsync(HttpListenerContext context, string path, CancellationToken cancellationToken)
@@ -425,7 +450,7 @@ internal sealed class LocalApiServer : IDisposable
             await WriteTextAsync(context.Response, "Archive not found", cancellationToken).ConfigureAwait(false);
             return;
         }
-        await WriteJsonAsync(context.Response, preview, cancellationToken).ConfigureAwait(false);
+        await WriteJsonAsync(context, preview, cancellationToken).ConfigureAwait(false);
     }
 
     internal static async Task CopyArchiveBytesAsync(Stream archive, Stream output, long length, CancellationToken cancellationToken)
@@ -494,10 +519,26 @@ internal sealed class LocalApiServer : IDisposable
         response.Headers["Access-Control-Allow-Headers"] = "Content-Type";
     }
 
-    private static Task WriteJsonAsync(HttpListenerResponse response, object? value, CancellationToken cancellationToken)
+    private async Task WriteJsonAsync(HttpListenerContext context, object? value, CancellationToken token)
     {
-        response.ContentType = "application/json; charset=utf-8";
-        return WriteTextAsync(response, JsonSerializer.Serialize(value, JsonOptions), cancellationToken);
+        using var output = new JsonResponseStream(context, _compression);
+        try
+        {
+            if (!output.IsAcceptable)
+            {
+                await output.CompleteAsync(token).ConfigureAwait(false);
+                return;
+            }
+            await JsonSerializer.SerializeAsync(output, value, value?.GetType() ?? typeof(object), JsonOptions, token)
+                .ConfigureAwait(false);
+            await output.CompleteAsync(token).ConfigureAwait(false);
+        }
+        catch
+        {
+            // Never append an error document to a partial response.
+            context.Response.Abort();
+            throw;
+        }
     }
 
     private static async Task WriteTextAsync(HttpListenerResponse response, string text, CancellationToken cancellationToken)

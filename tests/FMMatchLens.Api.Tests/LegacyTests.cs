@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO.Compression;
 using System.Net;
 using System.Net.Http.Json;
 using System.Net.Sockets;
@@ -29,6 +30,80 @@ public sealed class LegacyTests(ITestOutputHelper log)
         var bytes = await client.GetByteArrayAsync(path);
         log.WriteLine($"{path} {bytes.Length} B {watch.Elapsed.TotalMilliseconds:F1} ms");
         return JsonSerializer.Deserialize<JsonElement>(bytes);
+    }
+
+    [Theory]
+    [InlineData("br, gzip", true, true)]
+    [InlineData("*;q=1, gzip;q=0", true, false)]
+    [InlineData("gzip;q=0.1, identity;q=1", true, false)]
+    [InlineData("*", true, true)]
+    [InlineData("gzip", false, false)]
+    public async Task LargeResponsesRoundTrip(string header, bool enabled, bool expected)
+    {
+        using var f = new LiveFixture();
+        using var server = new LocalApiServer(f.Timeline, f.Store, f.Graphics, compression: enabled);
+        f.Timeline.Begin(1);
+        for (int i = 1; i <= 20; ++i) f.Timeline.Append(LiveFixture.Raw(i, 22));
+        using var http = Start(server);
+        var bytes = await http.GetByteArrayAsync("match/frames");
+        http.DefaultRequestHeaders.Add("Accept-Encoding", header);
+        using var small = await http.GetAsync("health");
+        Assert.Empty(small.Content.Headers.ContentEncoding);
+        Assert.Equal((await small.Content.ReadAsByteArrayAsync()).LongLength, small.Content.Headers.ContentLength);
+        using var response = await http.GetAsync("match/frames", HttpCompletionOption.ResponseHeadersRead);
+        Assert.Contains("Accept-Encoding", response.Headers.Vary);
+        Assert.True(response.Headers.TransferEncodingChunked);
+        Assert.Null(response.Content.Headers.ContentLength);
+        Assert.Equal(expected, response.Content.Headers.ContentEncoding.Contains("gzip"));
+        var body = await response.Content.ReadAsByteArrayAsync();
+        if (expected)
+        {
+            Assert.True(body.Length < bytes.Length);
+            using var gzip = new GZipStream(new MemoryStream(body), CompressionMode.Decompress);
+            using var output = new MemoryStream();
+            await gzip.CopyToAsync(output);
+            log.WriteLine($"{bytes.Length} B -> {body.Length} B");
+            body = output.ToArray();
+        }
+        Assert.Equal(bytes, body);
+    }
+
+    [Theory]
+    [InlineData("health", "gzip, identity;q=0", true, 200, true)]
+    [InlineData("match/frames", "gzip, identity;q=0", true, 200, true)]
+    [InlineData("health", "gzip;q=0, identity;q=0, *;q=0", true, 406, false)]
+    [InlineData("match/frames", "gzip;q=0, identity;q=0, *;q=0", true, 406, false)]
+    [InlineData("health", "*;q=0", true, 406, false)]
+    [InlineData("health", "*;q=0, identity;q=1", true, 200, false)]
+    [InlineData("health", "*;q=0, gzip;q=1", true, 200, true)]
+    [InlineData("health", "gzip, identity;q=0", false, 406, false)]
+    public async Task ExplicitEncodingExclusionsAreRespected(
+        string path, string header, bool compression, int status, bool compressed)
+    {
+        using var f = new LiveFixture();
+        using var server = new LocalApiServer(f.Timeline, f.Store, f.Graphics, compression: compression);
+        f.Timeline.Begin(1);
+        for (int i = 1; i <= 20; ++i) f.Timeline.Append(LiveFixture.Raw(i, 22));
+        using var http = Start(server);
+        var expected = await http.GetByteArrayAsync(path);
+        http.DefaultRequestHeaders.Add("Accept-Encoding", header);
+        using var response = await http.GetAsync(path);
+        Assert.Equal(status, (int)response.StatusCode);
+        Assert.Equal(compressed, response.Content.Headers.ContentEncoding.Contains("gzip"));
+        var body = await response.Content.ReadAsByteArrayAsync();
+        if (status == 406)
+        {
+            Assert.Empty(body);
+            return;
+        }
+        if (compressed)
+        {
+            using var gzip = new GZipStream(new MemoryStream(body), CompressionMode.Decompress);
+            using var decoded = new MemoryStream();
+            await gzip.CopyToAsync(decoded);
+            body = decoded.ToArray();
+        }
+        Assert.Equal(expected, body);
     }
 
     [Fact]
