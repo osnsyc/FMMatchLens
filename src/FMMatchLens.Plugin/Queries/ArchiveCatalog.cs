@@ -174,9 +174,9 @@ internal sealed partial class ArchiveCatalog : IDisposable
         var all = snapshot.Rows.Values;
         var scope = all.Where(x => (q.Season == "all" || q.Season == x.Season) && (q.Scope switch
         {
-            "mine" => x.Item.HomeManagerIsHumanControlled == true || x.Item.AwayManagerIsHumanControlled == true,
-            "recent" => x.Item.LastViewedAt != null || ids?.Contains(x.Item.Id) == true || ids?.Contains(x.Item.LegacyRef) == true,
-            "favorites" => x.Item.Favorite || ids?.Contains(x.Item.Id) == true || ids?.Contains(x.Item.LegacyRef) == true,
+            "mine" => x.Item.HomeManagerIsHumanControlled == true || x.Item.AwayManagerIsHumanControlled == true || x.Item.PlayerResult != null,
+            "recent" => x.Item.LastViewedAt != null || ids?.Contains(x.Item.Id) == true || ids?.Contains(x.Item.LegacyRef) == true || (x.Item.DatabaseRef != null && ids?.Contains(x.Item.DatabaseRef) == true),
+            "favorites" => x.Item.Favorite || ids?.Contains(x.Item.Id) == true || ids?.Contains(x.Item.LegacyRef) == true || (x.Item.DatabaseRef != null && ids?.Contains(x.Item.DatabaseRef) == true),
             _ => true
         })).ToArray();
         var terms = DatabaseSearchText.Normalize(q.Search).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);

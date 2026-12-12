@@ -1,3 +1,4 @@
+import { V1Error } from "@/api/v1Client"
 import { useTranslation } from "react-i18next"
 const formatSize = (n: number) =>
   n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${(n / 1e6).toFixed(1)} MB`
@@ -165,31 +166,7 @@ function Nav({
     </button>
   )
 }
-function MatchScoreboard({
-  match,
-  repository,
-}: {
-  match: MatchArchive
-  repository: LibraryRepository
-}) {
-  const [badges, setBadges] = useState<MatchArchive>()
-  useEffect(() => {
-    if ((match.homeLogo && match.awayLogo) || !repository.preview) return
-    const controller = new AbortController()
-    repository
-      .preview(match, controller.signal)
-      .then(setBadges)
-      .catch(() => {})
-    return () => controller.abort()
-  }, [match, repository])
-  const m =
-    badges?.matchId === match.matchId
-      ? {
-          ...match,
-          homeLogo: match.homeLogo ?? badges.homeLogo,
-          awayLogo: match.awayLogo ?? badges.awayLogo,
-        }
-      : match
+function MatchScoreboard({ match: m }: { match: MatchArchive }) {
   const team = (home: boolean) => {
     const name = home ? m.homeName : m.awayName
     const win = home ? m.homeGoals > m.awayGoals : m.awayGoals > m.homeGoals
@@ -230,7 +207,6 @@ export interface MatchLibraryDialogProps {
   onOpenChange: (v: boolean) => void
   repository: LibraryRepository
   onCompact: () => void
-  onRefresh: () => void
   localArchiveName?: string
   onSelectLocalArchive: () => void
   selectedId?: string
@@ -245,7 +221,6 @@ export function MatchLibraryDialog({
   onOpenChange,
   repository,
   onCompact,
-  onRefresh,
   localArchiveName,
   onSelectLocalArchive,
   selectedId,
@@ -265,6 +240,11 @@ export function MatchLibraryDialog({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
   const [revision, setRevision] = useState(0)
+  const [requestedPreview, setRequestedPreview] = useState("")
+  const select = (id: string) => {
+    setActiveId(id)
+    setRequestedPreview(id)
+  }
   const [activeId, setActiveId] = useState(selectedId ?? "")
   const [checked, setChecked] = useState<Set<string>>(new Set())
   const [mutating, setMutating] = useState(false)
@@ -288,7 +268,7 @@ export function MatchLibraryDialog({
     }
   }, [query, preview])
   useEffect(() => {
-    if (open) repository.invalidate?.()
+    if (!open) setRequestedPreview("")
   }, [open, repository])
   useEffect(() => {
     if (!open) return
@@ -325,16 +305,33 @@ export function MatchLibraryDialog({
   const allChecked =
     pageRows.length > 0 && pageRows.every((m) => checked.has(m.matchId))
   const someChecked = pageRows.some((m) => checked.has(m.matchId))
-  const refresh = () => {
+  const refreshController = useRef<AbortController | null>(null)
+  useEffect(() => () => refreshController.current?.abort(), [repository, open])
+  const refresh = async () => {
+    refreshController.current?.abort()
+    const controller = new AbortController()
+    refreshController.current = controller
+    if (repository.refresh) {
+      setBusy(true)
+      try {
+        await repository.refresh(controller.signal)
+        if (controller.signal.aborted) return
+      } catch (e) {
+        if (!controller.signal.aborted) {
+          setError(String(e))
+          setBusy(false)
+        }
+        return
+      }
+    }
     repository.invalidate?.()
     setChecked(new Set())
     setRevision((r) => r + 1)
-    onRefresh()
   }
   useEffect(() => {
     setPreviewMatch(undefined)
     setPreviewError("")
-    if (!open || !preview || !active || !repository.preview) return
+    if (!open || !preview || !active || requestedPreview !== active.matchId || !repository.preview) return
     const controller = new AbortController()
     repository
       .preview(active, controller.signal)
@@ -345,7 +342,7 @@ export function MatchLibraryDialog({
         if (!controller.signal.aborted) setPreviewError(String(e))
       })
     return () => controller.abort()
-  }, [open, preview, active, repository])
+  }, [open, preview, active, repository, requestedPreview])
   const action = async (fn: () => Promise<void>) => {
     setMutating(true)
     setError("")
@@ -353,6 +350,10 @@ export function MatchLibraryDialog({
       await fn()
       setResult(await repository.list(query))
     } catch (e) {
+      if (e instanceof V1Error && e.status === 412) {
+        setResult(undefined)
+        setChecked(new Set())
+      }
       setError(String(e))
     } finally {
       setMutating(false)
@@ -461,7 +462,7 @@ export function MatchLibraryDialog({
         </div>
       ),
       cell: ({ row }) => (
-        <MatchScoreboard match={row.original} repository={repository} />
+        <MatchScoreboard match={row.original} />
       ),
     },
     {
@@ -857,7 +858,7 @@ export function MatchLibraryDialog({
                   <Button
                     size="lg"
                     variant={preview ? "secondary" : "outline"}
-                    onClick={() => setPreview((v) => !v)}
+                    onClick={() => { setRequestedPreview(activeId); setPreview((v) => !v) }}
                     aria-pressed={preview}
                   >
                     <HugeiconsIcon icon={ViewIcon} />{" "}
@@ -981,11 +982,11 @@ export function MatchLibraryDialog({
                       }
                       aria-selected={r.id === activeId}
                       tabIndex={0}
-                      onClick={() => setActiveId(r.id)}
+                      onClick={() => select(r.id)}
                       onKeyDown={(e) => {
                         if (e.target !== e.currentTarget) return
                         if (e.key === "Enter" || e.key === " ") {
-                          setActiveId(r.id)
+                          select(r.id)
                           e.preventDefault()
                         }
                         if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -996,7 +997,7 @@ export function MatchLibraryDialog({
                               : e.currentTarget.previousElementSibling
                           if (next instanceof HTMLElement) {
                             next.focus()
-                            setActiveId(next.dataset.id ?? r.id)
+                            select(next.dataset.id ?? r.id)
                           }
                         }
                       }}

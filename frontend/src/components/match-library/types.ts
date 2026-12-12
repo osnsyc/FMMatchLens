@@ -93,6 +93,7 @@ export interface LibraryResult {
 }
 export interface LibraryRepository {
   invalidate?(): void
+  refresh?(signal: AbortSignal): Promise<void>
   preview?(match: MatchArchive, signal?: AbortSignal): Promise<MatchArchive>
   list(query: LibraryQuery, signal?: AbortSignal): Promise<LibraryResult>
   setFavorite(ids: string[], value: boolean): Promise<void>

@@ -7,6 +7,7 @@ This file records the project's important changes. Version numbers follow [Seman
 
 ### Added
 
+- Use the shared v1 catalog in both archive selectors. Defer previews to selection, deduplicate reads, preserve local favorites and refresh only on request.
 - Offer opt-in v1 in the dashboard, with WS welcome, HTTP catch-up, replaceable history tails, bounded tactical windows and cached images.
 - Add scoped index refresh, progress, change notifications, versioned preference patches and browser preference reconciliation.
 - Share a sealed-file archive catalog, named previews and paged events between the SDK and v1. Authorize original downloads separately and cache private graphics.

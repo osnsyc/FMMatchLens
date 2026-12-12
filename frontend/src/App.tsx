@@ -1163,7 +1163,7 @@ export function App() {
                 <MatchTimeline
                   match={match}
                   initialLocalArchive={startupArchive}
-                  localConnectionEnabled={liveConnectionEnabled && (allowLegacy || !!v1?.caps.legacy)}
+                  localConnectionEnabled={liveConnectionEnabled && (allowLegacy || !!v1?.caps.archives || !!v1?.caps.legacy)}
                   backendUrl={backendUrl}
                   onReplayFrame={showReplayFrame}
                   onReplayFramesChange={setTacticalReplayFrames}
