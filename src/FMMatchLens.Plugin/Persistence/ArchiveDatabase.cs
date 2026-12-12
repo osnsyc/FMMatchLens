@@ -35,6 +35,19 @@ internal sealed class ArchiveDatabase : IDisposable
     internal List<Domain.NativeMomentumEventData>? EventPage(string reference, long size, long modified, int offset, int count) =>
         _queries.EventPage(reference, size, modified, offset, count);
     public LibraryPage Query(LibraryQuery query) => _queries.Query(query);
-    public void SavePreferences(LibraryPreferences preferences) => _preferences.SavePreferences(preferences);
+    internal ArchiveIndexCoordinator Index => _indexing;
+    private readonly object _writeGate = new();
+    private volatile string _preferenceRevision = Guid.NewGuid().ToString("N");
+    internal string PreferenceRevision => _preferenceRevision;
+    public void SavePreferences(LibraryPreferences preferences) => TrySavePreferences(preferences, null);
+    internal string? TrySavePreferences(LibraryPreferences preferences, string? expected)
+    {
+        lock (_writeGate)
+        {
+            if (expected != null && expected != _preferenceRevision) return null;
+            _preferences.SavePreferences(preferences);
+            return _preferenceRevision = Guid.NewGuid().ToString("N");
+        }
+    }
     public void Dispose() => _indexing.Dispose();
 }

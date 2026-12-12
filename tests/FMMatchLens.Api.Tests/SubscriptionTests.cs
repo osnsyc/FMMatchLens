@@ -11,7 +11,7 @@ public sealed partial class V1Tests
         await socket.ConnectAsync(new Uri($"ws://127.0.0.1:{_http.BaseAddress!.Port}/api/v1/ws"), stop);
         var hello = JsonSerializer.SerializeToUtf8Bytes(new
         {
-            type = "subscribe", topics = new[] { "lifecycle", "summary", "motion", "metadataChanged", "events" },
+            type = "subscribe", topics = new[] { "lifecycle", "summary", "motion", "metadataChanged", "events", "libraryChanged" },
             maxRateHz = 10
         });
         await socket.SendAsync(hello.AsMemory(), WebSocketMessageType.Text, true, stop);
