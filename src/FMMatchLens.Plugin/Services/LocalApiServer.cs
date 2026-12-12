@@ -71,7 +71,7 @@ internal sealed class LocalApiServer : IDisposable
         _listener.Prefixes.Add($"http://127.0.0.1:{port}/");
         _listener.Start();
         if (_options != null) _v1 = new ApiServer(_options, _compression,
-            _queries ?? new MatchQueryService(_timeline.Reads!, LensAvailability.Ready, _options.Clock));
+            _queries ?? new MatchQueryService(_timeline.Reads!, LensAvailability.Ready, _options.Clock), _archives, _graphicsAssets);
         var token = _cancellation.Token;
         _lastPublishedRealtimeFrame = null;
         _realtimePublishTimer = new Timer(
@@ -327,7 +327,7 @@ internal sealed class LocalApiServer : IDisposable
         await WriteAssetAsync(context.Response, assetPath, cancellationToken).ConfigureAwait(false);
     }
 
-    private static async Task WriteAssetAsync(
+    internal static async Task WriteAssetAsync(
         HttpListenerResponse response,
         string assetPath,
         CancellationToken cancellationToken)
@@ -342,7 +342,7 @@ internal sealed class LocalApiServer : IDisposable
             ".bmp" => "image/bmp",
             _ => "application/octet-stream"
         };
-        response.Headers["Cache-Control"] = "no-cache";
+        response.Headers["Cache-Control"] = response.Headers["ETag"] == null ? "no-cache" : "private, max-age=60";
         response.ContentLength64 = stream.Length;
         await stream.CopyToAsync(response.OutputStream, cancellationToken).ConfigureAwait(false);
         response.Close();

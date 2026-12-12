@@ -1,6 +1,6 @@
 namespace FMMatchLens.Contracts;
 
-public enum ReadFailure { Unavailable, NoSession, SessionChanged, CursorExpired, InvalidCursor, Busy }
+public enum ReadFailure { Unavailable, NoSession, SessionChanged, CursorExpired, InvalidCursor, Busy, ArchiveNotFound, AmbiguousArchive }
 
 public sealed class LensReadException : InvalidOperationException
 {

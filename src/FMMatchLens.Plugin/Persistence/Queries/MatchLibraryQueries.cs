@@ -6,7 +6,7 @@ using static FMMatchLens.Plugin.Persistence.SqliteCommands;
 
 namespace FMMatchLens.Plugin.Persistence.Queries;
 
-internal sealed class MatchLibraryQueries
+internal sealed partial class MatchLibraryQueries
 {
     private readonly SqliteConnectionFactory _connections;
     private SqliteConnection Open() => _connections.Open();
@@ -71,6 +71,20 @@ internal sealed class MatchLibraryQueries
             DuplicateGroupId = r.IsDBNull(r.GetOrdinal("duplicate_group_id")) ? null : Number("duplicate_group_id"),
             LastViewedAt = r.IsDBNull(r.GetOrdinal("last_viewed_at")) ? null : Number("last_viewed_at")
         };
+    }
+
+    internal Dictionary<string, (MatchArchiveSummary Summary, long Modified, string Search)> Catalog()
+    {
+        using var db = Open();
+        using var command = Command(db, "SELECT * FROM archive_matches WHERE ended=1");
+        using var reader = command.ExecuteReader();
+        var rows = new Dictionary<string, (MatchArchiveSummary, long, string)>();
+        while (reader.Read())
+        {
+            var summary = ReadSummary(reader);
+            rows[summary.RelativePath!] = (summary, (long)reader["modified_ticks"], reader["search_text"].ToString()!);
+        }
+        return rows;
     }
 
     public LibraryPage Query(LibraryQuery query)

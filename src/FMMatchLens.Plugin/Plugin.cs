@@ -77,7 +77,8 @@ public sealed class Plugin : BasePlugin
                     PluginLogger.Warning($"Duplicate SDK Contracts {assembly.GetName().Version} in {AssemblyLoadContext.GetLoadContext(assembly)}.");
                 if (contracts.GetName().Version?.Major != LensApi.MajorVersion)
                     throw new InvalidOperationException("Incompatible Contracts major version.");
-                _provider = new LensProvider(reads, disabled: options.DisabledModules.Value, queries: _queries);
+                _provider = new LensProvider(reads, disabled: options.DisabledModules.Value, queries: _queries,
+                    catalog: _archiveStore.Catalog);
                 _sdkPump = AddComponent<SdkUpdatePump>();
                 SdkUpdatePump.Step = _provider.Pump;
                 _provider.Register();
@@ -92,7 +93,7 @@ public sealed class Plugin : BasePlugin
         {
             _apiServer = new LocalApiServer(realtimeTimeline, _archiveStore, _graphicsAssets,
                 PluginLogger.Info, PluginLogger.Warning,
-                v1: options.EnableV1.Value ? new ApiOptions(options.AllowLegacy.Value, WebSockets: options.EnableV1WebSockets.Value, Analysis: options.EnableV1Analysis.Value) : null, queries: _queries);
+                v1: options.EnableV1.Value ? new ApiOptions(options.AllowLegacy.Value, WebSockets: options.EnableV1WebSockets.Value, Analysis: options.EnableV1Analysis.Value, Catalog: options.EnableCatalog.Value) : null, queries: _queries);
             try { _apiServer.Start(); }
             catch (Exception ex)
             {
