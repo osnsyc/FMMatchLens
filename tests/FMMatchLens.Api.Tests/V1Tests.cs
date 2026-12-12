@@ -58,6 +58,28 @@ public sealed partial class V1Tests : IDisposable
     }
 
     [Fact]
+    public async Task CompatibilityAndIndividualFallbackFlagsMatchDiscovery()
+    {
+        using var server = new LocalApiServer(_f.Timeline, _f.Store, _f.Graphics,
+            v1: new ApiOptions(AllowLegacy: true, WebSockets: false, Analysis: false, Catalog: false));
+        using var http = LegacyTests.Start(server);
+        Assert.True((await http.GetAsync("match/status")).IsSuccessStatusCode);
+        var caps = await http.GetFromJsonAsync<JsonElement>("v1/capabilities");
+        Assert.True(caps.GetProperty("legacy").GetBoolean());
+        Assert.False(caps.GetProperty("webSocket").GetBoolean());
+        Assert.False(caps.GetProperty("archives").GetBoolean());
+        Assert.Empty(caps.GetProperty("topics").EnumerateArray());
+        Assert.DoesNotContain("analysis", caps.GetProperty("profiles").EnumerateArray().Select(x => x.GetString()));
+        Assert.Equal(HttpStatusCode.NotFound, (await http.GetAsync("v1/archives")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await http.GetAsync("v1/ws")).StatusCode);
+        _f.Timeline.Begin(1);
+        _f.Timeline.Append(LiveFixture.Raw(1));
+        var path = $"v1/live/{_f.Timeline.Reads!.Current.Version.SessionId}/frames";
+        Assert.Equal(HttpStatusCode.BadRequest, (await http.GetAsync(path + "?profile=analysis")).StatusCode);
+        Assert.True((await http.GetAsync(path + "?profile=full")).IsSuccessStatusCode);
+    }
+
+    [Fact]
     public async Task ProtocolValidationIsIndependentOfAuthorization()
     {
         _http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", "unused");

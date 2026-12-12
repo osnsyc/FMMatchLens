@@ -29,6 +29,8 @@ internal sealed partial class ApiServer
             Only(c, "page", "pageSize", "scope", "competitionUid", "from", "to", "search", "season", "sort", "desc", "include", "localIds");
             var include = ListOf(q["include"], 2) ?? Array.Empty<string>();
             if (include.Any(i => i is not ("facets" or "counts"))) throw new ApiFault(400, "invalid_include");
+            if (q["from"] != null && q["to"] != null && string.CompareOrdinal(q["from"], q["to"]) > 0)
+                throw new ApiFault(400, "invalid_date_range");
             foreach (var key in new[] { "from", "to" })
                 if (q[key] is string date && !DateTime.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
                     throw new ApiFault(400, "invalid_date");

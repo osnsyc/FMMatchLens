@@ -7,6 +7,27 @@ using Xunit.Abstractions;
 public class ProviderTests(ITestOutputHelper log)
 {
     [Fact]
+    public async Task ArchiveExtensionWorksWithoutHttpAndCanBeDisabled()
+    {
+        using var f = new LiveFixture();
+        f.Timeline.Begin(1);
+        f.Timeline.Append(LiveFixture.Raw(1));
+        f.Timeline.MarkEnded(1);
+        using var api = new LensProvider(f.Timeline.Reads!, false, catalog: f.Store.Catalog);
+        api.Register();
+        Assert.Equal(1, api.ApiMinorVersion);
+        var archives = await api.ListArchivesAsync(new ArchiveFilter(Sort: "startedAt", PageSize: 1));
+        var archive = Assert.Single(archives.Items);
+        var preview = await api.ReadArchivePreviewAsync(archive.Id);
+        Assert.NotNull(preview);
+        Assert.StartsWith("a-", preview.Id);
+        using var disabled = new LensProvider(f.Timeline.Reads!, false, LensCapabilities.Archives, catalog: f.Store.Catalog);
+        Assert.False(disabled.Capabilities.HasFlag(LensCapabilities.Archives));
+        Assert.Equal(ReadFailure.Unavailable, (await Assert.ThrowsAsync<LensReadException>(
+            () => disabled.ListArchivesAsync(new()))).Failure);
+    }
+
+    [Fact]
     public void WithoutHttpCanDiscoverSubscribeReadAndReload()
     {
         using var f = new LiveFixture();

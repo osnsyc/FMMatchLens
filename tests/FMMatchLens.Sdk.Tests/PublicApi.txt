@@ -429,7 +429,7 @@ ISnapshotReader System.Threading.Tasks.Task`1[FMMatchLens.Contracts.LensSnapshot
 LensApi : System.Object
 LensApi FMMatchLens.Contracts.ILensMatchDataProvider TryGetProvider()
 LensApi Int32 MajorVersion = 1
-LensApi Int32 MinorVersion = 0
+LensApi Int32 MinorVersion = 1
 LensApi System.String PluginId = com.fmmatchlens.plugin
 LensAvailability : System.Enum IComparable,IConvertible,IFormattable,ISpanFormattable
 LensAvailability FMMatchLens.Contracts.LensAvailability Pending = 1

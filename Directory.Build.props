@@ -4,7 +4,7 @@
     <ProductName>FMMatchLens</ProductName>
     <ProjectVersion>0.9.1</ProjectVersion>
     <SdkApiMajor>1</SdkApiMajor>
-    <SdkApiMinor>0</SdkApiMinor>
+    <SdkApiMinor>1</SdkApiMinor>
     <PluginId>com.fmmatchlens.plugin</PluginId>
     <GameName>Football Manager</GameName>
     <GameVersion>27.2</GameVersion>

@@ -29,7 +29,7 @@ internal sealed partial class ArchiveCatalog : IDisposable
     public ArchiveCatalog(MatchArchiveStore store)
     {
         _store = store;
-        _root = Path.GetFullPath(store.DirectoryPath);
+        _root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(store.DirectoryPath));
         _timer = new Timer(async _ =>
         {
             if (Revision == 0 || _closed || _scan.CurrentCount == 0) return;

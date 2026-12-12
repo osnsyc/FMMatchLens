@@ -1,18 +1,23 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <PackagedSdk Condition="Exists('../../ref/net6.0/FMMatchLens.Contracts.dll')">true</PackagedSdk>
     <TargetFramework>net6.0</TargetFramework>
     <LangVersion>latest</LangVersion>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <PackageId>FMMatchLens.Examples.MinimalConsumer</PackageId>
-    <Lib>../../src/FMMatchLens.Plugin/lib</Lib>
+    <Lib Condition="'$(PackagedSdk)' != 'true'">../../src/FMMatchLens.Plugin/lib</Lib>
+    <Lib Condition="'$(PackagedSdk)' == 'true'">$(BepInExDir)/core</Lib>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../src/FMMatchLens.Contracts/FMMatchLens.Contracts.csproj" Private="false" />
+    <Reference Condition="'$(PackagedSdk)' == 'true'" Include="../../ref/net6.0/FMMatchLens.Contracts.dll" Private="false" />
+    <ProjectReference Condition="'$(PackagedSdk)' != 'true'" Include="../../src/FMMatchLens.Contracts/FMMatchLens.Contracts.csproj" Private="false" />
     <Reference Include="$(Lib)/BepInEx.Core.dll" Private="false" />
     <Reference Include="$(Lib)/BepInEx.Unity.IL2CPP.dll" Private="false" />
     <Reference Include="$(Lib)/Il2CppInterop.Runtime.dll" Private="false" />
-    <ProjectReference Include="../../.github/references/UnityEngine.CoreModule/UnityEngine.CoreModule.csproj" Private="false" Aliases="unity" />
+    <Reference Condition="'$(PackagedSdk)' == 'true'" Include="$(BepInExDir)/interop/UnityEngine.CoreModule.dll" Private="false" Aliases="unity" />
+    <Reference Condition="'$(PackagedSdk)' == 'true' And Exists('$(BepInExDir)/interop/Il2Cppmscorlib.dll')" Include="$(BepInExDir)/interop/Il2Cppmscorlib.dll" Private="false" />
+    <ProjectReference Condition="'$(PackagedSdk)' != 'true'" Include="../../.github/references/UnityEngine.CoreModule/UnityEngine.CoreModule.csproj" Private="false" Aliases="unity" />
   </ItemGroup>
   <Target Name="CheckConsumer" AfterTargets="Build">
     <Error Condition="Exists('$(TargetDir)FMMatchLens.Contracts.dll')" Text="Install Contracts only with the host." />

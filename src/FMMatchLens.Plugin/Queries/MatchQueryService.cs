@@ -4,7 +4,7 @@ using Side = FMMatchLens.Contracts.TeamSide;
 
 namespace FMMatchLens.Plugin.Queries;
 
-// Shared by in-process consumers and future transport adapters. No game reads,
+// Shared by in-process consumers and v1 transport adapters. No game reads,
 // timers, serialization or consumer callbacks belong in this layer.
 internal sealed partial class MatchQueryService
 {
