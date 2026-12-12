@@ -46,7 +46,8 @@ internal sealed partial class ApiServer
     {
         var window = q["fromTick"] != null || q["toTick"] != null || q["stride"] != null;
         var profile = q["profile"] ?? "full";
-        if (profile is not ("full" or "motion")) throw new ApiFault(400, "invalid_profile");
+        var encoder = profile == "analysis" && _options.Analysis ? new AnalysisEncoder() : null;
+        if (encoder == null && profile is not ("full" or "motion")) throw new ApiFault(400, "invalid_profile");
         var query = new FrameQuery
         {
             Stream = window ? FrameStream.Window : FrameStream.Changes,
@@ -67,6 +68,7 @@ internal sealed partial class ApiServer
             object payload = profile == "motion"
                 ? MatchView.ProjectMotion(frame, MatchView.Stamp(frame, status), frame.Players)
                 : frame.ToWireFrame();
+            if (encoder != null) payload = encoder.Encode(payload, status.FrameRevision);
             var row = new { operation, status.FrameRevision, status.EventSequence, status.MetadataRevision,
                 status.TacticsRevision, replacesRevision = !window && change.ReplaceTail ? status.FrameRevision - 1 : (long?)null,
                 change.MissingTicksBefore, frame = payload };

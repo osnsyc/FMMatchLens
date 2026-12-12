@@ -1,0 +1,5 @@
+{
+  "before":{"tick":1,"tactics":{"role":"DM"},"players":[{"slot":3,"ratingInputs":{"events":["A"]}}],"event":{"revision":0},"legacyFormation":true},
+  "after":{"tick":2,"tactics":null,"players":[{"slot":3,"ratingInputs":{"events":["A","B"]}}],"event":{"revision":1},"sub":false},
+  "delta":{"baseRevision":"1","patch":[[["tick"],2],[["tactics"],null],[["players",0,"ratingInputs","events"],["A","B"]],[["event","revision"],1],[["sub"],false],[["legacyFormation"]]]}
+}
