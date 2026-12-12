@@ -28,7 +28,7 @@ internal sealed class AppendIndex<T>
 
 internal readonly record struct FrameChange(RealtimeTickFrame Frame, bool ReplaceTail, long Revision,
     long MetadataRevision, long TacticsRevision, long EventSequence, long CapturedTimestamp);
-internal readonly record struct EventChange(MomentumEventUpdate Update, NativeMomentumEventData? Previous);
+internal readonly record struct EventChange(MomentumEventUpdate Update, NativeMomentumEventData? Previous, int ObservedTick);
 internal sealed class SessionIndex
 {
     private readonly Dictionary<int, NativeMomentumEventData> _previous = new();
@@ -36,10 +36,10 @@ internal sealed class SessionIndex
     public AppendIndex<FrameChange> Frames { get; } = new();
     public AppendIndex<EventChange> Events { get; } = new();
 
-    public void AddEvent(MomentumEventUpdate update)
+    public void AddEvent(MomentumEventUpdate update, int tick)
     {
         var id = update.Event.SequenceIndex;
-        Events.Add(new(update, _previous.TryGetValue(id, out var prior) ? prior : null));
+        Events.Add(new(update, _previous.TryGetValue(id, out var prior) ? prior : null, tick));
         _previous[id] = update.Event;
     }
 }
@@ -77,7 +77,7 @@ internal sealed class LiveReadStore
     {
         var old = Current;
         var session = old.Session!;
-        foreach (var update in updates) session.AddEvent(update);
+        foreach (var update in updates) session.AddEvent(update, frame.Tick);
         var v = old.Version;
         var next = v with
         {

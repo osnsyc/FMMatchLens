@@ -30,7 +30,7 @@ internal sealed partial class MatchQueryService
             {
                 var head = _store?.Current ?? ReadHead.Waiting;
                 if (!ReferenceEquals(head, _latest.Head) || _latest.Status.Availability != _availability)
-                    _latest = new MatchView(head, _availability);
+                    _latest = new MatchView(head, _availability, _latest);
                 return _latest;
             }
         }
@@ -63,11 +63,22 @@ internal sealed partial class MatchView
     public SummarySnapshot? Summary { get; }
     public MotionSnapshot? Motion => _motion?.Value;
 
-    public MatchView(ReadHead head, LensAvailability availability)
+    public MatchView(ReadHead head, LensAvailability availability, MatchView? previous = null)
     {
         Head = head;
         Status = ToStatus(head.Version, availability);
-        if (availability != LensAvailability.Ready || head.Frame is not { } frame) return;
+        _series = previous != null && ReferenceEquals(head.Session, previous.Head.Session)
+            ? previous._series : new MomentumSeries();
+        if (availability != LensAvailability.Ready) return;
+        if (head.Metadata is { } metadata)
+            _metadata = ReferenceEquals(metadata, previous?.Head.Metadata) && previous._metadata != null
+                ? previous._metadata : new(() => ProjectMetadata(metadata));
+        if (head.Frame is not { } frame) return;
+        if (frame.Tactics is { } tactics)
+            _tactics = ReferenceEquals(tactics, previous?.Head.Frame?.Tactics) && previous._tactics != null
+                ? previous._tactics : new(() => ProjectTactics(tactics));
+        _statistics = new(() => ProjectStatistics(frame, frame.Players));
+        _ratings = new(() => ProjectRatings(frame, frame.Players));
         var stamp = Stamp(frame, Status);
         Summary = ProjectSummary(frame, stamp);
         _motion = new(() => ProjectMotion(frame, stamp, frame.Players));

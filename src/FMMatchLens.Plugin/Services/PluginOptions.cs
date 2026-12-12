@@ -1,4 +1,5 @@
 using BepInEx.Configuration;
+using FMMatchLens.Contracts;
 using FMMatchLens.Plugin.Memory;
 
 namespace FMMatchLens.Plugin.Services;
@@ -7,6 +8,8 @@ internal sealed class PluginOptions
 {
     public PluginOptions(ConfigFile config)
     {
+        DisabledModules = config.Bind("Sdk", "DisabledModules", LensCapabilities.None,
+            "Optional modules to disable, comma separated. Summary and Motion form the core and remain enabled.");
         EnableSdk = config.Bind("Sdk", "Enabled", false,
             "Expose the experimental managed v1 read-only provider to installed mods. Restart required.");
         EnableHttp = config.Bind("Http", "Enabled", true,
@@ -50,6 +53,7 @@ internal sealed class PluginOptions
             "Bounded archive writer queue capacity. A sustained overflow stops the current archive explicitly.");
     }
 
+    public ConfigEntry<LensCapabilities> DisabledModules { get; }
     public ConfigEntry<bool> EnableSdk { get; }
     public ConfigEntry<bool> EnableHttp { get; }
     public ConfigEntry<string> LogMode { get; }

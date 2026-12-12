@@ -16,8 +16,10 @@ internal sealed partial class LensProvider : ILensMatchDataProvider, IDisposable
     private volatile bool _closed;
     private int _cursor, _pumping, _preparing;
 
-    public LensProvider(LiveReadStore source, bool automatic = true)
+    public LensProvider(LiveReadStore source, bool automatic = true, LensCapabilities disabled = LensCapabilities.None)
     {
+        Capabilities = LensCapabilities.Summary | LensCapabilities.Motion |
+            ((MatchView.Modules | LensCapabilities.Events) & ~disabled);
         _queries = new(source, LensAvailability.Pending);
         if (automatic) _timer = new Timer(_ => Prepare(), null, 16, 16);
     }
@@ -33,7 +35,7 @@ internal sealed partial class LensProvider : ILensMatchDataProvider, IDisposable
 
     public int ApiMajorVersion => LensApi.MajorVersion;
     public int ApiMinorVersion => LensApi.MinorVersion;
-    public LensCapabilities Capabilities => LensCapabilities.Summary | LensCapabilities.Motion;
+    public LensCapabilities Capabilities { get; }
     public LensStatus Status => _queries.Current.Status;
     public void SetAvailability(LensAvailability value) => _queries.SetAvailability(value);
 
@@ -46,7 +48,7 @@ internal sealed partial class LensProvider : ILensMatchDataProvider, IDisposable
         SubscribeState(callback, options ?? new(), options?.MaxRateHz ?? 4, view => view.Summary);
 
     private ILensSubscription SubscribeState<T>(Action<T> callback, SubscriptionOptions options, double rate,
-        Func<MatchView, T?> project) where T : class
+        Func<MatchView, T?> project, bool deferInitial = false) where T : class
     {
         string? session = null;
         long revision = -1;
@@ -60,6 +62,10 @@ internal sealed partial class LensProvider : ILensMatchDataProvider, IDisposable
                 queue.NewSession();
             }
             if (status.Availability != LensAvailability.Ready || status.Revision == revision) return;
+            // Cold modules are prepared on the worker, including an initial
+            // observation. Superseded display updates need no projection.
+            if (initial && deferInitial && options.EmitInitial) return;
+            if (!initial && status.State == LensState.Live && queue.RateLimited) return;
             revision = status.Revision;
             if ((!initial || options.EmitInitial) && project(view) is { } value)
                 queue.Push(value, session, revision, status.State != LensState.Live);
