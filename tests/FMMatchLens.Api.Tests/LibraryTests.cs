@@ -39,7 +39,11 @@ public sealed partial class V1Tests
     {
         using var f = new LiveFixture(true);
         f.Timeline.Begin(1);
-        f.Timeline.Append(LiveFixture.Raw(1));
+        var raw = LiveFixture.Raw(1, 2);
+        raw.MomentumEvents[0] = new(0, 1, 1, 1, [new(2, 3)], FMMatchLens.Plugin.Domain.TeamSide.Home,
+            0, -10011, 1, -10012, 1, 0, 1, 1);
+        raw.MomentumEventCount = 1;
+        Assert.True(f.Timeline.Append(raw));
         f.Timeline.MarkEnded(1);
         using var server = new LocalApiServer(f.Timeline, f.Store, f.Graphics, v1: new());
         using var http = LegacyTests.Start(server);
@@ -57,7 +61,10 @@ public sealed partial class V1Tests
         var item = page.GetProperty("items")[0];
         Assert.Equal(original, item.GetProperty("id").GetString());
         Assert.NotNull(item.GetProperty("databaseRef").GetString());
-        Assert.True((await http.GetAsync($"archives/{original}/events")).IsSuccessStatusCode);
+        var events = (await http.GetFromJsonAsync<JsonElement>($"archives/{original}/events")).GetProperty("items");
+        var firstEvent = events[0].GetProperty("event");
+        Assert.Equal("-10011", firstEvent.GetProperty("playerId").GetString());
+        Assert.Equal("-10012", firstEvent.GetProperty("receiverPlayerId").GetString());
         Assert.True((await http.GetAsync($"archives/{original}/preview")).IsSuccessStatusCode);
         Task<HttpResponseMessage> Write(string key, bool favorite)
         {

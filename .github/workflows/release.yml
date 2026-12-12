@@ -68,6 +68,12 @@ jobs:
       - name: Build plugin
         run: dotnet build src/FMMatchLens.Plugin/FMMatchLens.Plugin.csproj --configuration Release
 
+      - name: Validate SDK and binary contract
+        run: dotnet test tests/FMMatchLens.Sdk.Tests -c Release
+
+      - name: Validate HTTP and WebSocket
+        run: dotnet test tests/FMMatchLens.Api.Tests -c Release
+
       - name: Validate plugin persistence
         run: dotnet run --project tests/FMMatchLens.Database.Tests --configuration Release
 
@@ -78,9 +84,17 @@ jobs:
         working-directory: frontend
         run: npm ci
 
+      - name: Test frontend
+        working-directory: frontend
+        run: npm test
+
       - name: Validate frontend
         working-directory: frontend
         run: npm run lint
+
+      - name: Build Pages frontend
+        working-directory: frontend
+        run: npm run build:pages
 
       - name: Build frontend
         working-directory: frontend
@@ -92,6 +106,7 @@ jobs:
           VERSION: ${{ steps.metadata.outputs.version }}
         run: |
           ./.github/scripts/package-plugin.ps1
+          ./.github/scripts/package-sdk.ps1
           $dashboardStage = Join-Path $env:RUNNER_TEMP "fmmatchlens-dashboard"
           New-Item -ItemType Directory -Force -Path $dashboardStage | Out-Null
           Copy-Item -Path frontend/dist/* -Destination $dashboardStage -Recurse
@@ -123,6 +138,7 @@ jobs:
             "release", "create", $env:RELEASE_TAG,
             "artifacts/FMMatchLens-plugin-v$env:VERSION.zip",
             "artifacts/FMMatchLens-dashboard-v$env:VERSION.zip",
+            "artifacts/FMMatchLens-sdk-v$env:VERSION.zip",
             "artifacts/SHA256SUMS.txt",
             "--verify-tag",
             "--generate-notes",

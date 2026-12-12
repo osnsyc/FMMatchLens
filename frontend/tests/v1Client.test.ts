@@ -226,3 +226,83 @@ it("keeps the requested tick bounds over all pages of a tactical window", async 
   expect(calls[1].searchParams.get("toTick")).toBe("2")
   expect(calls[1].searchParams.get("cursor")).toBe("next")
 })
+
+it("cancels in-flight history on hide and rechecks the session on visibility", async () => {
+  vi.useFakeTimers()
+  vi.stubGlobal("window", globalThis)
+  const doc = Object.assign(new EventTarget(), { hidden: false })
+  vi.stubGlobal("document", doc)
+  const sockets: {
+    onmessage: (e: { data: string }) => void
+    close: () => void
+  }[] = []
+  vi.stubGlobal(
+    "WebSocket",
+    class {
+      onmessage = vi.fn()
+      close = vi.fn()
+      constructor() {
+        sockets.push(this)
+      }
+    }
+  )
+  let pending: AbortSignal | undefined
+  vi.stubGlobal("fetch", async (_input: string, init: RequestInit) => {
+    if (!pending) {
+      pending = init.signal!
+      return new Promise<Response>((_, reject) =>
+        pending!.addEventListener("abort", () => reject(pending!.reason))
+      )
+    }
+    return Response.json({
+      through: { sessionId: "s2", metadataRevision: "1" },
+      metadata: null,
+    })
+  })
+  const sink = handlers()
+  close = connectV1(client(), sink)
+  const welcome = (live: Live) =>
+    sockets.at(-1)!.onmessage({
+      data: JSON.stringify({
+        type: "welcome",
+        sequence: "1",
+        live,
+        changed: [],
+      }),
+    })
+  welcome(head(1))
+  await vi.advanceTimersByTimeAsync(5)
+  doc.hidden = true
+  doc.dispatchEvent(new Event("visibilitychange"))
+  expect(pending?.aborted).toBe(true)
+  doc.hidden = false
+  doc.dispatchEvent(new Event("visibilitychange"))
+  expect(sockets).toHaveLength(2)
+  welcome({
+    ...head(1),
+    sessionId: "s2",
+    matchId: "new",
+    head: { ...head(1).head, frameRevision: "0" },
+  })
+  await vi.advanceTimersByTimeAsync(10)
+  expect(sink.reset).toHaveBeenLastCalledWith("new")
+  expect(sink.metadata).toHaveBeenCalledOnce()
+  expect(sink.page).not.toHaveBeenCalled()
+})
+
+it("retries transient v1 failures without calling a legacy URL", async () => {
+  vi.useFakeTimers()
+  vi.stubGlobal("window", globalThis)
+  const api = client(false)
+  const request = vi.fn(async (url: string) => {
+    expect(url).toBe(base + "/api/v1/live")
+    return new Response(null, { status: 503 })
+  })
+  vi.stubGlobal("fetch", request)
+  close = connectV1(api, handlers())
+  await vi.advanceTimersByTimeAsync(60000)
+  expect(request.mock.calls.length).toBeGreaterThan(1)
+  expect(
+    request.mock.calls.every(([url]) => url === base + "/api/v1/live")
+  ).toBe(true)
+})

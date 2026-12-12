@@ -9,7 +9,7 @@ namespace FMMatchLens.Plugin.Api.V1;
 internal sealed partial class ApiServer
 {
     private string[] Topics => _catalog == null ? LiveTopics : LiveTopics.Append("libraryChanged").ToArray();
-    private static readonly string[] LiveTopics = { "lifecycle", "summary", "motion", "statistics", "metadataChanged", "historyAvailable", "events", "initialFrame" };
+    private static readonly string[] LiveTopics = { "lifecycle", "summary", "motion", "statistics", "metadataChanged", "tacticsChanged", "historyAvailable", "events", "initialFrame" };
     private readonly SemaphoreSlim _connections = new(16, 16);
 
     private async Task Upgrade(HttpListenerContext c, CancellationToken stop)
@@ -80,6 +80,7 @@ internal sealed partial class ApiServer
                 var changed = new List<string>();
                 if (welcome || status.State != versions?.State || status.Availability != versions?.Availability) changed.Add("lifecycle");
                 if (welcome || status.MetadataRevision != versions?.MetadataRevision) changed.Add("metadataChanged");
+                if (welcome || status.TacticsRevision != versions?.TacticsRevision) changed.Add("tacticsChanged");
                 if (welcome || status.FrameRevision != versions?.FrameRevision)
                     changed.AddRange(new[] { "historyAvailable", "summary", "motion", "statistics" });
                 if (welcome || status.EventSequence != versions?.EventSequence) changed.Add("events");

@@ -23,13 +23,16 @@ internal sealed partial class MatchLibraryQueries
         var rows = new List<NativeMomentumEventData>();
         while (r.Read())
         {
+            // v4 indexes keep only positive UIDs, valid receiver slots and positive completion ticks.
+            // A NULL cannot distinguish absent values from local identities or other sentinels.
+            if (r.IsDBNull(8) || r.IsDBNull(9) || r.IsDBNull(10) || r.IsDBNull(13)) return null;
             var points = JsonSerializer.Deserialize<float[][]>(r.GetString(5))!;
             rows.Add(new(r.GetInt32(1), r.GetInt32(2), r.GetFloat(3), r.GetFloat(4),
                 points.Select(p => new NativeMomentumTrajectoryPoint(p[0], p[1])).ToArray(),
-                (TeamSide)r.GetInt32(6), r.GetInt32(7), r.IsDBNull(8) ? 0 : r.GetInt64(8),
-                r.IsDBNull(9) ? 255 : r.GetInt32(9), r.IsDBNull(10) ? 0 : r.GetInt64(10),
+                (TeamSide)r.GetInt32(6), r.GetInt32(7), r.GetInt64(8),
+                r.GetInt32(9), r.GetInt64(10),
                 r.GetInt32(11), r.GetInt32(12), r.GetInt32(0),
-                r.IsDBNull(13) ? 0 : r.GetInt32(13)));
+                r.GetInt32(13)));
         }
         return rows;
     }

@@ -118,6 +118,8 @@ If these files do not appear after starting the game, BepInEx has not loaded suc
    <game root>/BepInEx/config/com.fmmatchlens.plugin.cfg
    ```
 
+To try the HTTP and WebSocket v1 preview, set `Enabled = true` under `[V1]`, restart the game and select **Try v1** in the dashboard. No pairing is required. Set `AllowLegacy = false` once all clients use v1. The plugin defaults to the legacy API.
+
 ### 4. Download and open the dashboard
 
 1. Download `FMMatchLens-dashboard-v<version>.zip` from the same release.

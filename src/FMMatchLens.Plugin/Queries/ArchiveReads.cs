@@ -85,19 +85,44 @@ internal sealed partial class ArchiveCatalog
                 ? new((uint)p[0].GetDouble(), name, p[1].GetDouble() == 1 ? TeamSide.Home : TeamSide.Away, p[2].GetDouble()) : null);
     }, ct);
 
+    // Reading one page may require replaying a file with unindexed identities. Retain at most
+    // one bounded, fingerprinted event array so subsequent pages do not repeat that scan.
+    private sealed record FileEvents(string Id, long Length, long Modified, Domain.NativeMomentumEventData[] Items);
+    private readonly object _eventsGate = new();
+    private FileEvents? _fileEvents;
+
+    private List<Domain.NativeMomentumEventData>? FilePage(Entry row, int offset, int count, bool load, CancellationToken ct)
+    {
+        lock (_eventsGate)
+        {
+            ct.ThrowIfCancellationRequested();
+            var cached = _fileEvents;
+            if (cached == null || cached.Id != row.Item.Id || cached.Length != row.Item.FileSizeBytes || cached.Modified != row.Modified)
+            {
+                if (!load) return null;
+                var items = ArchiveReader.ReadEvents(row.Path).OrderBy(x => x.SequenceIndex).Select(x => x.Event).ToArray();
+                Check(row);
+                ct.ThrowIfCancellationRequested();
+                cached = new(row.Item.Id, row.Item.FileSizeBytes, row.Modified, items);
+                if (items.Length <= 16384 && items.Sum(e => (long)e.TrajectoryPoints.Count) <= 262144)
+                    _fileEvents = cached;
+            }
+            return cached.Items.Skip(offset).Take(count).ToList();
+        }
+    }
+
     public Task<ArchiveEvents> Events(string id, int offset, int limit, CancellationToken ct)
     {
         if (offset < 0 || limit is < 1 or > 1000) throw new ArgumentOutOfRangeException();
         return Read(id, (row, db) =>
         {
-            List<Domain.NativeMomentumEventData>? data = null;
-            if (row.Item.DatabaseRef is { } reference)
+            var data = FilePage(row, offset, limit + 1, false, ct);
+            if (data == null && row.Item.DatabaseRef is { } reference)
             {
                 try { data = db?.EventPage(reference, row.Item.FileSizeBytes, row.Modified, offset, limit + 1); }
                 catch (Microsoft.Data.Sqlite.SqliteException) { Invalidate(); }
             }
-            data ??= ArchiveReader.ReadEvents(row.Path).OrderBy(x => x.SequenceIndex)
-                .Skip(offset).Take(limit + 1).Select(x => x.Event).ToList();
+            data ??= FilePage(row, offset, limit + 1, true, ct)!;
             return new ArchiveEvents(row.Item.Id, Array.AsReadOnly(data.Take(limit).Select(e =>
                 new ArchiveEvent(e.SequenceIndex, e.EventIndex, EventQueryService.Project(e))).ToArray()),
                 data.Count > limit ? offset + limit : null);

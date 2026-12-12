@@ -104,6 +104,10 @@ jobs:
         shell: pwsh
         run: ./.github/scripts/package-plugin.ps1
 
+      - name: Package SDK and compile extracted samples
+        shell: pwsh
+        run: ./.github/scripts/package-sdk.ps1
+
       - name: Upload build outputs
         uses: actions/upload-artifact@v7
         with:

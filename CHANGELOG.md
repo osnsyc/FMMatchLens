@@ -7,6 +7,7 @@ This file records the project's important changes. Version numbers follow [Seman
 
 ### Added
 
+- Package the v1.1.0 mod developer kit, verify the standalone MinimalConsumer example, check v1 contracts in CI and release, and provide a reproducible cross-language archive probe.
 - Use the shared v1 catalog in both archive selectors. Defer previews to selection, deduplicate reads, preserve local favorites and refresh only on request.
 - Offer opt-in v1 in the dashboard, with WS welcome, HTTP catch-up, replaceable history tails, bounded tactical windows and cached images.
 - Add scoped index refresh, progress, change notifications, versioned preference patches and browser preference reconciliation.

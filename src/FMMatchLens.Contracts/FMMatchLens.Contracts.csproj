@@ -6,6 +6,7 @@
     <LangVersion>latest</LangVersion>
     <AssemblyName>FMMatchLens.Contracts</AssemblyName>
     <PackageId>FMMatchLens.Contracts</PackageId>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
     <Version>$(SdkApiMajor).$(SdkApiMinor).0</Version>
     <VersionPrefix>$(Version)</VersionPrefix>
     <InformationalVersion>$(Version)</InformationalVersion>
@@ -15,6 +16,7 @@
     <NoWarn>$(NoWarn);1591</NoWarn>
   </PropertyGroup>
   <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="/" />
     <InternalsVisibleTo Include="FMMatchLens.Plugin" />
     <InternalsVisibleTo Include="FMMatchLens.Sdk.Tests" />
     <AssemblyMetadata Include="LensApiMajor" Value="$(SdkApiMajor)" />
