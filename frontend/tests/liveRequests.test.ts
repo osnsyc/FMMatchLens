@@ -66,11 +66,11 @@ it("keeps syncing with fallback dimensions and replaces them when venue metadata
   await vi.advanceTimersByTimeAsync(10_000)
   expect(requests.filter((p) => p.endsWith("/frames"))).toHaveLength(11)
   expect(fromTicks.slice(1)).toEqual(Array(10).fill("1"))
-  expect(setMatch.mock.lastCall?.[0].pitchDimensions).toEqual({ width: 68.625, length: 100.65 })
+  expect(setMatch.mock.lastCall?.[0].value.pitchDimensions).toEqual({ width: 68.625, length: 100.65 })
   ready = true
   await vi.advanceTimersByTimeAsync(1_000)
   expect(requests.filter((p) => p.endsWith("/frames"))).toHaveLength(12)
-  expect(setMatch.mock.lastCall?.[0].pitchDimensions).toEqual({ width: 68, length: 105 })
+  expect(setMatch.mock.lastCall?.[0].value.pitchDimensions).toEqual({ width: 68, length: 105 })
 })
 
 it("recovers when only legacy frames gain valid dimensions", async () => {
@@ -84,9 +84,9 @@ it("recovers when only legacy frames gain valid dimensions", async () => {
     return null
   })
   await vi.advanceTimersByTimeAsync(1000)
-  expect(setMatch.mock.lastCall?.[0].pitchDimensions).toEqual({ width: 68.625, length: 100.65 })
+  expect(setMatch.mock.lastCall?.[0].value.pitchDimensions).toEqual({ width: 68.625, length: 100.65 })
   ready = true
   await vi.advanceTimersByTimeAsync(1000)
   expect(requests.filter((p) => p.endsWith("/frames"))).toHaveLength(3)
-  expect(setMatch.mock.lastCall?.[0].pitchDimensions).toEqual({ width: 72, length: 108 })
+  expect(setMatch.mock.lastCall?.[0].value.pitchDimensions).toEqual({ width: 72, length: 108 })
 })

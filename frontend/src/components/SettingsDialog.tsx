@@ -1,3 +1,4 @@
+import { ApiConnection } from "@/components/ApiConnection"
 import { Fragment, useEffect, useRef, useState } from "react"
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
 import { Dialog } from "@base-ui/react/dialog"
@@ -194,6 +195,7 @@ export function SettingsDialog() {
           </Dialog.Description>
           <div className="grid min-h-0 gap-4 overflow-y-auto px-6 pb-5 lg:grid-cols-[280px_minmax(0,1fr)]">
             <div className="grid content-start gap-4">
+              <ApiConnection />
               <section className="space-y-4 rounded-2xl border border-border/60 bg-background/45 p-4">
                 <h2 className="font-heading text-sm font-semibold text-foreground">
                   {t("settings.general")}

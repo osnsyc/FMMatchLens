@@ -1,3 +1,4 @@
+import { AssetImage } from "@/components/AssetImage"
 import {
   useEffect,
   useMemo,
@@ -533,7 +534,7 @@ function ArchiveButton({
     <>
       <span aria-hidden="true">{item.competitionName?.charAt(0) ?? ""}</span>
       {competitionLogoUrl ? (
-        <img
+        <AssetImage
           src={competitionLogoUrl}
           alt=""
           className="absolute inset-0 size-full object-contain"

@@ -1,3 +1,6 @@
+import { apiImage } from "@/api/assets"
+import { ConnectionContext } from "@/api/useConnection"
+import { useContext } from "react"
 import { useEffect, useState, type ReactNode } from "react"
 
 export function ReportImage({
@@ -11,6 +14,7 @@ export function ReportImage({
   className: string
   children: ReactNode
 }) {
+  const connection = useContext(ConnectionContext)
   const [image, setImage] = useState<{
     source?: string
     url?: string
@@ -27,10 +31,13 @@ export function ReportImage({
       try {
         let url = src
         if (!src.startsWith("data:")) {
-          const response = await fetch(src, { signal: controller.signal })
-          if (disposed) return
-          if (!response.ok) throw new Error("Image unavailable")
-          const blob = await response.blob()
+          const pending = apiImage(connection?.client, src)
+          if (!pending && connection && !connection.legacy && src.startsWith(connection.connection.base + "/api/assets/"))
+            throw new Error("API connection unavailable")
+          const blob = await (pending ?? fetch(src, { signal: controller.signal }).then(response => {
+            if (!response.ok) throw new Error("Image unavailable")
+            return response.blob()
+          }))
           if (disposed) return
           url = await new Promise<string>((resolve, reject) => {
             const activeReader = new FileReader()
@@ -60,7 +67,7 @@ export function ReportImage({
       reader?.abort()
       decoded?.removeAttribute("src")
     }
-  }, [src])
+  }, [src, connection])
   const ready = !src || (image.source === src && image.ready)
   return (
     <span

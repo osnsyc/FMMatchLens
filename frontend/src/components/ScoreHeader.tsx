@@ -1,3 +1,4 @@
+import { AssetImage } from "@/components/AssetImage"
 import { useTranslation } from "react-i18next"
 import {
   Tooltip,
@@ -103,7 +104,7 @@ export function ScoreHeader({
               </span>
             </ReportImage>
           ) : match.home.logoUrl ? (
-            <img
+            <AssetImage
               src={match.home.logoUrl}
               alt={match.home.name}
               className="size-12 shrink-0 object-contain"
@@ -137,7 +138,7 @@ export function ScoreHeader({
               </span>
             </ReportImage>
           ) : match.away.logoUrl ? (
-            <img
+            <AssetImage
               src={match.away.logoUrl}
               alt={match.away.name}
               className="size-12 shrink-0 object-contain"

@@ -1,3 +1,4 @@
+import { AssetImage } from "@/components/AssetImage"
 import { useState } from "react"
 import type { MatchArchive, Competition } from "./types"
 export function Logo({
@@ -32,7 +33,7 @@ export function Logo({
               .join("")
               .slice(0, 3))}
       {src && failedSrc !== src && (
-        <img
+        <AssetImage
           src={src}
           alt=""
           className="absolute inset-0 size-full object-contain"

@@ -20,6 +20,7 @@ vi.mock("react", async (original) => ({
         ? hooks.host
         : value,
   }),
+  useContext: () => null,
   useEffect: (effect: () => void | (() => void)) => hooks.effects.push(effect),
   useState: (value: unknown) => [value, hooks.setState],
 }))
