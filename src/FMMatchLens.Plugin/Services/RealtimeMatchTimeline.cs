@@ -1,6 +1,7 @@
 using FMMatchLens.Plugin.Domain;
 using FMMatchLens.Plugin.Diagnostics;
 using FMMatchLens.Plugin.Memory;
+using FMMatchLens.Plugin.Queries;
 using System.Diagnostics;
 
 namespace FMMatchLens.Plugin.Services;
@@ -39,11 +40,15 @@ internal sealed class RealtimeMatchTimeline
     private bool _pomRecorded;
     private long _lastMetadataRefreshTimestamp;
 
-    public RealtimeMatchTimeline(MatchArchiveStore archives, GameGraphicsResolver graphicsAssets, bool retainFrames = true)
+    internal LiveReadStore? Reads { get; }
+
+    public RealtimeMatchTimeline(MatchArchiveStore archives, GameGraphicsResolver graphicsAssets,
+        bool retainFrames = true, bool publishReads = true)
     {
         _archives = archives;
         _graphicsAssets = graphicsAssets;
         _retainFrames = retainFrames;
+        if (retainFrames && publishReads) Reads = new LiveReadStore();
     }
 
     internal RealtimeMatchTimeline CreateBackgroundMatchTimeline() => new(_archives.CreateBackgroundMatchStore(), _graphicsAssets, false);
@@ -100,6 +105,7 @@ internal sealed class RealtimeMatchTimeline
             _matchId = _retainFrames ? $"match-{_startedUnixMilliseconds}" : $"pending-background-{Guid.NewGuid():N}";
             _status = "live";
             _archives.Begin(_matchId, _startedUnixMilliseconds);
+            Reads?.Begin(_matchId);
         }
     }
 
@@ -186,6 +192,7 @@ internal sealed class RealtimeMatchTimeline
                 Players: players,
                 MomentumEventUpdates: momentumEventUpdates)
             {
+                BallPositionValid = raw.BallPositionValid,
                 RatingResearch = raw.RatingResearch,
                 Tactics = raw.Tactics,
                 LegacyFormation = raw.LegacyFormation,
@@ -271,6 +278,8 @@ internal sealed class RealtimeMatchTimeline
             }
 
             AppendArchiveFrame(frame);
+            Reads?.Commit(frame, _metadata, replaceFinalTick, momentumEventUpdates, raw.CapturedTimestamp,
+                _frameCount, _missingTickCount, _pomRecorded);
 
             return true;
         }
@@ -316,6 +325,7 @@ internal sealed class RealtimeMatchTimeline
 
             _metadata = candidate;
             _hasCompleteMetadata = IsMetadataComplete(candidate);
+            Reads?.Metadata(candidate);
             _archives.WriteMetadata(_metadata);
         }
     }
@@ -329,6 +339,7 @@ internal sealed class RealtimeMatchTimeline
                 // Include any completed lookups before sealing the archive.
                 RefreshAssetPaths();
                 _status = "ended";
+                Reads?.Finish(_status);
                 if (_matchId is not null)
                 {
                     _archives.Complete(_matchId);
@@ -347,6 +358,7 @@ internal sealed class RealtimeMatchTimeline
             if (_matchId is not null) _archives.CloseIncomplete(_matchId);
             _sourceMatchAddress = default;
             _status = "interrupted";
+            Reads?.Finish(_status);
         }
     }
 
@@ -625,6 +637,7 @@ internal sealed class RealtimeMatchTimeline
             var candidate = AddAssetPaths(_metadata);
             if (MetadataContentEquals(_metadata, candidate)) return;
             _metadata = candidate;
+            Reads?.Metadata(candidate);
             _archives.WriteMetadata(candidate);
         }
     }

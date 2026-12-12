@@ -772,6 +772,7 @@ internal sealed partial class GameMatchTickHook : IDisposable
     private void CaptureBallPosition(nint match, RawRealtimeTickFrame frame)
     {
         var ball = BallPositionSnapshot.Read(_memoryReader, match);
+        frame.BallPositionValid = ball.IsValid;
         frame.BallXCentimeters = ball.X;
         frame.BallYCentimeters = ball.Y;
         frame.BallZCentimeters = ball.Z;
@@ -1147,11 +1148,15 @@ internal sealed partial class GameMatchTickHook : IDisposable
         var start = Math.Min(Offsets.MatchPlayer.PositionX, Offsets.MatchPlayer.PositionY);
         var end = Math.Max(Offsets.MatchPlayer.PositionX, Offsets.MatchPlayer.PositionY) + sizeof(float);
         if (!VirtualMemory.IsReadable(matchPlayer + start, end - start)) return false;
-        ReadPlayerMovement(matchPlayer, out var speed, out var angle);
+        var x = BitConverter.Int32BitsToSingle(Marshal.ReadInt32(matchPlayer + Offsets.MatchPlayer.PositionX));
+        var y = BitConverter.Int32BitsToSingle(Marshal.ReadInt32(matchPlayer + Offsets.MatchPlayer.PositionY));
+        var movementValid = ReadPlayerMovement(matchPlayer, out var speed, out var angle);
         player = previous with
         {
-            X = ReadFloatDirect(matchPlayer + Offsets.MatchPlayer.PositionX),
-            Y = ReadFloatDirect(matchPlayer + Offsets.MatchPlayer.PositionY),
+            PositionValid = float.IsFinite(x) && float.IsFinite(y),
+            MovementValid = movementValid,
+            X = float.IsFinite(x) ? x : 0,
+            Y = float.IsFinite(y) ? y : 0,
             SpeedCentimetersPerSecond = speed,
             AngleDegrees = angle,
             IsBallHolder = matchPlayer == ballHolder
@@ -1186,7 +1191,9 @@ internal sealed partial class GameMatchTickHook : IDisposable
         var starterFlag = ReadByteDirect(stats + Offsets.PlayerStats.StarterSubstituteFlag);
         var subbedOn = ReadByteDirect(stats + Offsets.PlayerStats.SubbedOnMinute);
         var subbedOff = ReadByteDirect(stats + Offsets.PlayerStats.SubbedOffMinute);
-        ReadPlayerMovement(matchPlayer, out var speedCentimetersPerSecond, out var angleDegrees);
+        var x = BitConverter.Int32BitsToSingle(Marshal.ReadInt32(matchPlayer + Offsets.MatchPlayer.PositionX));
+        var y = BitConverter.Int32BitsToSingle(Marshal.ReadInt32(matchPlayer + Offsets.MatchPlayer.PositionY));
+        var movementValid = ReadPlayerMovement(matchPlayer, out var speedCentimetersPerSecond, out var angleDegrees);
 
         // Read the same signed inputs and integer conversions as the match UI.
         // PlayerStats +0x89/+0x8A can differ at icon boundaries and are not sampled.
@@ -1202,8 +1209,8 @@ internal sealed partial class GameMatchTickHook : IDisposable
             PlayerId: playerId,
             Team: team,
             IsBallHolder: matchPlayer == ballHolder,
-            X: ReadFloatDirect(matchPlayer + Offsets.MatchPlayer.PositionX),
-            Y: ReadFloatDirect(matchPlayer + Offsets.MatchPlayer.PositionY),
+            X: float.IsFinite(x) ? x : 0,
+            Y: float.IsFinite(y) ? y : 0,
             SpeedCentimetersPerSecond: speedCentimetersPerSecond,
             AngleDegrees: angleDegrees,
             Rating: Marshal.ReadInt16(stats + Offsets.PlayerStats.RatingTimes100) / 100f,
@@ -1273,7 +1280,11 @@ internal sealed partial class GameMatchTickHook : IDisposable
             DirectFreeKickGoals: ReadByteDirect(stats + Offsets.PlayerStats.DirectFreeKickGoals),
             FlaggedClearances: ReadByteDirect(stats + Offsets.PlayerStats.FlaggedClearances),
             GoalsOutsideBox: ReadByteDirect(stats + Offsets.PlayerStats.GoalsOutsideBox),
-            FreeKickShots: ReadByteDirect(stats + Offsets.PlayerStats.FreeKickShots));
+            FreeKickShots: ReadByteDirect(stats + Offsets.PlayerStats.FreeKickShots))
+        {
+            PositionValid = float.IsFinite(x) && float.IsFinite(y),
+            MovementValid = movementValid
+        };
         return true;
     }
 
@@ -1625,7 +1636,8 @@ internal sealed partial class GameMatchTickHook : IDisposable
             return false;
         }
 
-        var speedMetersPerSecond = ReadFloatDirect(positionHistory + Offsets.PositionHistory.Speed);
+        var rawSpeed = BitConverter.Int32BitsToSingle(Marshal.ReadInt32(positionHistory + Offsets.PositionHistory.Speed));
+        var speedMetersPerSecond = float.IsFinite(rawSpeed) ? rawSpeed : 0f;
         var angle = unchecked((ushort)Marshal.ReadInt16(
             positionHistory + Offsets.PositionHistory.Angle));
         if (!float.IsFinite(speedMetersPerSecond) || speedMetersPerSecond < 0 ||
@@ -1638,7 +1650,7 @@ internal sealed partial class GameMatchTickHook : IDisposable
             speedMetersPerSecond * 100f,
             MidpointRounding.AwayFromZero));
         angleDegrees = angle;
-        return true;
+        return float.IsFinite(rawSpeed);
     }
 
     private TeamTickData ReadTeamFrame(in TeamTickSnapshot snapshot)

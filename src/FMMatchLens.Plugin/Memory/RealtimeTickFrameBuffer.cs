@@ -149,6 +149,7 @@ internal sealed class RawRealtimeTickFrame
     public int BallXCentimeters;
     public int BallYCentimeters;
     public int BallZCentimeters;
+    public bool BallPositionValid;
     public float HalfPitchWidth;
     public float HalfPitchLength;
     public byte MomentumEventCount;
@@ -180,6 +181,7 @@ internal sealed class RawRealtimeTickFrame
         destination.PlayerCount = PlayerCount;
         destination.PossessionTeam = PossessionTeam;
         destination.BallHolderPlayerId = BallHolderPlayerId;
+        destination.BallPositionValid = BallPositionValid;
         destination.BallXCentimeters = BallXCentimeters;
         destination.BallYCentimeters = BallYCentimeters;
         destination.BallZCentimeters = BallZCentimeters;
