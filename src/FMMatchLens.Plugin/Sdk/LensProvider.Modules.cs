@@ -5,21 +5,24 @@ namespace FMMatchLens.Plugin.Sdk;
 
 internal sealed partial class LensProvider : ISnapshotReader
 {
+    private readonly CancellationTokenSource _shutdown = new();
     private readonly SemaphoreSlim _readers = new(4, 4);
     private readonly SemaphoreSlim _requests = new(20, 20);
 
-    private async Task<T> ReadAsync<T>(Func<T> read, CancellationToken token)
+    private async Task<T> ReadAsync<T>(Func<CancellationToken, T> read, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         if (_closed) throw new ObjectDisposedException(nameof(LensProvider));
-        if (!_requests.Wait(0)) throw new InvalidOperationException("Too many concurrent SDK reads.");
+        if (!_requests.Wait(0)) throw new LensReadException(ReadFailure.Busy);
         try
         {
-            await _readers.WaitAsync(token).ConfigureAwait(false);
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, _shutdown.Token);
+            var lifetime = linked.Token;
+            await _readers.WaitAsync(lifetime).ConfigureAwait(false);
             try
             {
-                var result = await Task.Run(read, token).ConfigureAwait(false);
-                token.ThrowIfCancellationRequested();
+                var result = await Task.Run(() => read(lifetime), lifetime).ConfigureAwait(false);
+                lifetime.ThrowIfCancellationRequested();
                 if (_closed) throw new ObjectDisposedException(nameof(LensProvider));
                 return result;
             }
@@ -40,7 +43,7 @@ internal sealed partial class LensProvider : ISnapshotReader
     {
         var players = Validate(request);
         var view = _queries.Current;
-        return ReadAsync(() => view.Project(request.Modules, players), cancellationToken);
+        return ReadAsync(_ => view.Project(request.Modules, players), cancellationToken);
     }
 
     public ILensSubscription SubscribeSnapshot(SnapshotRequest request, Action<LensSnapshot> callback,
@@ -75,7 +78,7 @@ internal sealed partial class LensProvider : ISnapshotReader
             while (next < through)
             {
                 var change = head.Session!.Events[next++];
-                if (EventQueryService.Project(session, change, filter) is { } item)
+                if (view.Events.Project(session, change, filter) is { } item)
                     queue.Push(item, session, item.Sequence);
             }
         });

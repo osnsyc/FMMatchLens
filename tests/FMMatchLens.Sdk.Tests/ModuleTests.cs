@@ -80,6 +80,8 @@ public class ModuleTests
         var types = new List<int> { 1 };
         using var events = api.SubscribeEvents(received.Add, new() { Filter = new() { EventTypes = types } });
         types.Clear();
+        var mirrored = new List<MatchEventNotification>();
+        using var mirror = api.SubscribeEvents(mirrored.Add);
         using var overflow = api.SubscribeEvents(_ => { }, new() { Capacity = 1 });
         Event(f, 1, 100);
         Event(f, 2, 100, 2);
@@ -87,6 +89,7 @@ public class ModuleTests
         Assert.True(overflow.GetDiagnostics().RequiresResync);
         Assert.Equal(1, overflow.GetDiagnostics().Dropped);
         for (int i = 0; i < 4; ++i) api.Pump();
+        Assert.Same(mirrored[0], received[0]);
         Assert.Equal(EventNotificationKind.Upsert, received[0].Kind);
         Assert.Equal(EventNotificationKind.RemovedFromScope, received[1].Kind);
         Assert.Null(received[1].Event);

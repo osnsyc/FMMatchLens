@@ -13,8 +13,9 @@ internal sealed partial class MatchQueryService
     private volatile LensAvailability _availability;
     private volatile MatchView _latest = new(ReadHead.Waiting, LensAvailability.Unavailable);
 
-    public MatchQueryService(LiveReadStore store, LensAvailability availability)
+    public MatchQueryService(LiveReadStore store, LensAvailability availability, Func<long>? clock = null)
     {
+        _clock = clock ?? (() => Environment.TickCount64);
         _store = store;
         _availability = availability;
     }
@@ -30,7 +31,10 @@ internal sealed partial class MatchQueryService
             {
                 var head = _store?.Current ?? ReadHead.Waiting;
                 if (!ReferenceEquals(head, _latest.Head) || _latest.Status.Availability != _availability)
+                {
+                    if (!ReferenceEquals(head.Session, _latest.Head.Session)) _leases.Clear();
                     _latest = new MatchView(head, _availability, _latest);
+                }
                 return _latest;
             }
         }
@@ -48,6 +52,7 @@ internal sealed partial class MatchQueryService
     {
         lock (_gate)
         {
+            _leases.Clear();
             Volatile.Write(ref _store, null);
             _availability = LensAvailability.Unavailable;
             _latest = new(ReadHead.Waiting, _availability);
