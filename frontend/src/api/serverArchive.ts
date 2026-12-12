@@ -1,17 +1,23 @@
 import { parseLocalArchive } from "@/api/localArchive"
+import type { V1Client } from "./v1Client"
 import type { ArchiveSummary } from "@/api/archiveTypes"
 
 export async function fetchServerArchive(
   apiBase: string,
   reference: string,
-  signal: AbortSignal
+  signal: AbortSignal,
+  api?: V1Client
 ) {
-  const response = await fetch(
-    `${apiBase}/api/archives/${encodeURIComponent(reference)}/file`,
-    {
-      signal,
-    }
-  )
+  const response = api
+    ? await api.request(`archives/${encodeURIComponent(reference)}/file`, {
+        signal,
+      })
+    : await fetch(
+        `${apiBase}/api/archives/${encodeURIComponent(reference)}/file`,
+        {
+          signal,
+        }
+      )
   if (!response.ok)
     throw new Error(`Archive download failed: HTTP ${response.status}`)
   const buffer = await response.arrayBuffer()

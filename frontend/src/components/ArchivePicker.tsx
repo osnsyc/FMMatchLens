@@ -1,3 +1,6 @@
+import { useContext } from "react"
+import { ConnectionContext } from "@/api/useConnection"
+import { catalogFor } from "./match-library/v1Repository"
 import { AssetImage } from "@/components/AssetImage"
 import {
   useEffect,
@@ -117,13 +120,14 @@ export function ArchivePicker({
   })
   const [libraryOpen, setLibraryOpen] = useState(false)
   const triggerRef = useRef<HTMLButtonElement>(null)
+  const api = useContext(ConnectionContext)?.client
+  const catalog = api?.caps.archives ? catalogFor(api) : undefined
   const repository = useMemo(
-    () => createLibraryRepository(apiBase, localConnectionEnabled),
-    [apiBase, localConnectionEnabled]
+    () => catalog ?? createLibraryRepository(apiBase, localConnectionEnabled),
+    [apiBase, localConnectionEnabled, catalog]
   )
   const switchView = (details: boolean) => {
-    if (!details && selectedId && !selectedId.startsWith("local:"))
-      onPageChange(selectedArchivePage)
+    if (!details) onPageChange(selectedId && !selectedId.startsWith("local:") ? selectedArchivePage : page)
     setDetailed(details)
     try {
       localStorage.setItem(
@@ -212,9 +216,7 @@ export function ArchivePicker({
       setLibraryOpen(true)
       return
     }
-    if (nextOpen && selectedId && !selectedId.startsWith("local:")) {
-      changePage(selectedArchivePage)
-    }
+    if (nextOpen) onPageChange(selectedId && !selectedId.startsWith("local:") ? selectedArchivePage : page)
     setOpen(nextOpen)
   }
 
@@ -233,7 +235,6 @@ export function ArchivePicker({
         onSelectLocalArchive={onSelectLocalArchive}
         localArchiveName={localArchive?.summary.fileName}
         onCompact={() => switchView(false)}
-        onRefresh={onRefresh}
       />
       <Popover open={open} onOpenChange={handleOpenChange}>
         <PopoverTrigger

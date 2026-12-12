@@ -1,3 +1,6 @@
+import { useContext } from "react"
+import { ConnectionContext } from "@/api/useConnection"
+import { catalogFor } from "./match-library/v1Repository"
 import {
   buildTimelineEvents,
   type TimelineEvent,
@@ -20,7 +23,7 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import type { ArchivePage, ArchiveSummary } from "@/api/archiveTypes"
-import type { RealtimeFrame, RealtimeMatchMetadata } from "@/api/realtimeMatch"
+import type { RealtimeFrame } from "@/api/realtimeMatch"
 import { parseLocalArchive } from "@/api/localArchive"
 import type { ReplayArchive } from "@/api/replay/replayTypes"
 import type { ReplayMotionSource } from "@/api/replay/replayMotionSource"
@@ -107,6 +110,9 @@ export function MatchTimeline({
   const [draftSliderPercent, setDraftSliderPercent] = useState<number>()
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const archivePageRequestRef = useRef(0)
+  const archiveRequest = useRef<AbortController | null>(null)
+  const api = useContext(ConnectionContext)?.client
+  const catalog = api?.caps.archives ? catalogFor(api) : undefined
   const localArchiveRequestRef = useRef(0)
   const sliderRafRef = useRef(0)
   const pendingSliderRef = useRef<number | undefined>(undefined)
@@ -120,13 +126,26 @@ export function MatchTimeline({
   } = useReplaySession(onReplayFrame, localConnectionEnabled)
 
   const refresh = useCallback(
-    async (requestedPage = 0) => {
+    async (requestedPage = 0, explicit = false) => {
       if (!localConnectionEnabled) return
       const requestId = ++archivePageRequestRef.current
+      archiveRequest.current?.abort()
+      const controller = new AbortController()
+      archiveRequest.current = controller
+      const signal = controller.signal
       setRefreshing(true)
       try {
+        if (explicit && catalog) await catalog.refresh(signal)
+        if (catalog) {
+          const result = await catalog.compact(requestedPage, signal)
+          if (requestId !== archivePageRequestRef.current) return
+          const { page, pageSize, totalCount, pageCount } = result
+          setArchivePage({ page, pageSize, totalCount, pageCount })
+          setArchives(result.items)
+          return
+        }
         const response = await fetch(
-          `${apiBase}/api/archives?page=${requestedPage}&pageSize=5`
+          `${apiBase}/api/archives?page=${requestedPage}&pageSize=5`, { signal }
         )
         if (!response.ok) throw new Error("archive list failed")
         const result = (await response.json()) as ArchivePage
@@ -140,46 +159,19 @@ export function MatchTimeline({
         })
         setArchives(summaries)
 
-        void Promise.all([
-          fetch(`${apiBase}/api/match/status`),
-          fetch(`${apiBase}/api/match/meta`),
-        ])
-          .then(async ([statusResponse, metadataResponse]) => {
-            if (!statusResponse.ok || !metadataResponse.ok) return
-            const status = (await statusResponse.json()) as { matchId?: string }
-            const activeMetadata =
-              (await metadataResponse.json()) as RealtimeMatchMetadata | null
-            if (requestId !== archivePageRequestRef.current) return
-            setArchives(
-              summaries.map((archive) =>
-                archive.matchId === status.matchId && activeMetadata
-                  ? {
-                      ...archive,
-                      homeName: activeMetadata.home.name,
-                      awayName: activeMetadata.away.name,
-                      matchDate: activeMetadata.matchDate,
-                    }
-                  : archive
-              )
-            )
-          })
-          .catch(() => {
-            // Archive summaries remain usable without active-match enrichment.
-          })
       } catch {
         // Keep the last successful list and the active replay available.
       } finally {
         if (requestId === archivePageRequestRef.current) setRefreshing(false)
       }
     },
-    [apiBase, localConnectionEnabled]
+    [apiBase, localConnectionEnabled, catalog]
   )
 
-  useEffect(() => {
-    if (!localConnectionEnabled) return
-    const timer = window.setTimeout(() => void refresh(0), 0)
-    return () => window.clearTimeout(timer)
-  }, [apiBase, localConnectionEnabled, refresh])
+  useEffect(() => () => {
+    archivePageRequestRef.current++
+    archiveRequest.current?.abort()
+  }, [refresh])
 
   useEffect(() => {
     if (!initialLocalArchive) return
@@ -209,7 +201,7 @@ export function MatchTimeline({
     const load = async () => {
       try {
         const { parsed, summary } = await fetchServerArchive(
-          apiBase, targetId, controller.signal
+          apiBase, targetId, controller.signal, catalog ? api : undefined
         )
         if (cancelled) return
         const prepared = await prepareReplay({
@@ -246,6 +238,8 @@ export function MatchTimeline({
   }, [
     activateReplay,
     apiBase,
+    api,
+    catalog,
     localConnectionEnabled,
     pendingSourceId,
     prepareReplay,
@@ -479,7 +473,7 @@ export function MatchTimeline({
             }}
             onOpenLocalFile={() => fileInputRef.current?.click()}
             onDropLocalFile={(file) => void openLocalArchive(file)}
-            onRefresh={() => void refresh(archivePage.page)}
+            onRefresh={() => void refresh(archivePage.page, true)}
             onPageChange={(page) => void refresh(page)}
           />
 
