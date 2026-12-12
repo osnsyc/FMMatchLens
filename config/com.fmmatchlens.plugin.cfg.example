@@ -41,6 +41,8 @@ CaptureNonLiveMatches = false
 CaptureDetailedMatches = false
 
 [Sdk]
+# Optional flags, e.g. Tactics, Ratings, Momentum, Events
+DisabledModules = None
 # Experimental in-process provider for BepInEx mods. Restart after changing.
 Enabled = false
 

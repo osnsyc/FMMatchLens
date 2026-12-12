@@ -72,7 +72,7 @@ public sealed class Plugin : BasePlugin
                     PluginLogger.Warning($"Duplicate SDK Contracts {assembly.GetName().Version} in {AssemblyLoadContext.GetLoadContext(assembly)}.");
                 if (contracts.GetName().Version?.Major != LensApi.MajorVersion)
                     throw new InvalidOperationException("Incompatible Contracts major version.");
-                _provider = new LensProvider(reads);
+                _provider = new LensProvider(reads, disabled: options.DisabledModules.Value);
                 _sdkPump = AddComponent<SdkUpdatePump>();
                 SdkUpdatePump.Step = _provider.Pump;
                 _provider.Register();

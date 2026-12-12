@@ -57,6 +57,11 @@ internal sealed class Subscription<T> : IDispatch where T : class
             ThreadPool.QueueUserWorkItem(static s => s.DispatchBackground(), this, preferLocal: false);
     }
 
+    public bool RateLimited
+    {
+        get { lock (_pending) return Stopwatch.GetTimestamp() < _due; }
+    }
+
     public void NewSession()
     {
         lock (_pending)
