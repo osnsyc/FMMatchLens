@@ -22,6 +22,12 @@ internal sealed class ArchiveIndexCoordinator : IDisposable
     private int _queuedSnapshots;
     private sealed record IndexWork(string? Path, long ScanId = 0, ArchiveEventSnapshot? Events = null);
     private readonly object _scanGate = new();
+    private long _revision;
+    internal long Revision => Interlocked.Read(ref _revision);
+    internal (bool Ready, bool Indexing, long Requested, long Completed, long Failed, bool Error) Progress
+    {
+        get { lock (_scanGate) return (_ready, _indexing, _requestedScanId, _completedScanId, _failedScanId, _lastError != null); }
+    }
     private long _requestedScanId, _queuedScanId, _completedScanId, _failedScanId;
     private string? _scanError;
     private volatile bool _indexing = true;
@@ -101,10 +107,15 @@ internal sealed class ArchiveIndexCoordinator : IDisposable
                             _startupCleanupComplete = true;
                         }
                         _diagnostics.Reconciled(started, allocatedBefore);
+                        Interlocked.Increment(ref _revision);
                         _ready = true;
                         lock (_scanGate) { _completedScanId = work.ScanId; _indexing = _queuedScanId != 0; }
                     }
-                    else _writer.Index(db, work.Path, work.Events);
+                    else
+                    {
+                        _writer.Index(db, work.Path, work.Events);
+                        Interlocked.Increment(ref _revision);
+                    }
                     _lastError = null;
                 }
                 catch (OperationCanceledException) when (_stop.IsCancellationRequested) { throw; }

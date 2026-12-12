@@ -17,9 +17,13 @@ internal sealed partial class ArchiveCatalog : IDisposable
     private readonly Timer _timer;
     private volatile bool _closed;
     private int _dirty = 1;
-    private volatile Snapshot _current = new(0, null, new());
+    private volatile Snapshot _current = new(0, null, new(), 0, null);
+    internal ArchiveDatabase? Database => _store.Database;
+    internal object DatabaseStatus => _store.DatabaseStatus;
+    internal (long Catalog, long Index, string? Preferences) Notification =>
+        (Revision, Database?.Index.Revision ?? 0, Database?.PreferenceRevision);
     internal sealed record Entry(ArchiveItem Item, string Path, long Modified, string Season, string Search);
-    internal sealed record Snapshot(long Revision, ArchiveDatabase? Database, Dictionary<string, Entry> Rows);
+    internal sealed record Snapshot(long Revision, ArchiveDatabase? Database, Dictionary<string, Entry> Rows, long IndexRevision, string? Preferences);
     public long Revision => _current.Revision;
 
     public ArchiveCatalog(MatchArchiveStore store)
@@ -44,16 +48,41 @@ internal sealed partial class ArchiveCatalog : IDisposable
         try
         {
             if (_closed) throw new LensReadException(ReadFailure.Unavailable);
-            if (Interlocked.Exchange(ref _dirty, 0) == 0 && _current.Database == _store.Database) return _current;
+            if (Interlocked.Exchange(ref _dirty, 0) == 0 && _current.Database == Database
+                && _current.IndexRevision == (Database?.Index.Revision ?? 0)
+                && _current.Preferences == Database?.PreferenceRevision) return _current;
             return _current = await Task.Run(() => Build(ct), ct).ConfigureAwait(false);
         }
         catch { Invalidate(); throw; }
         finally { _scan.Release(); }
     }
 
+    // A successful PATCH changes only known rows. Avoid directory I/O on the next list query.
+    internal async Task ApplyPreferences(Snapshot source, Persistence.Queries.LibraryPreferences changes, string revision)
+    {
+        await _scan.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            if (_current != source) return;
+            var rows = new Dictionary<string, Entry>(source.Rows);
+            foreach (var (id, entry) in source.Rows)
+            {
+                var item = entry.Item;
+                if (item.DatabaseRef is not { } key) continue;
+                if (changes.Favorites.TryGetValue(key, out var favorite)) item = item with { Favorite = favorite };
+                if (changes.Viewed.TryGetValue(key, out var time)) item = item with { LastViewedAt = Math.Max(time, item.LastViewedAt ?? 0) };
+                if (item != entry.Item) rows[id] = entry with { Item = item };
+            }
+            _current = source with { Rows = rows, Revision = source.Revision + 1, Preferences = revision };
+        }
+        finally { _scan.Release(); }
+    }
+
     private Snapshot Build(CancellationToken ct)
     {
         var db = _store.Database;
+        var indexRevision = db?.Index.Revision ?? 0;
+        var preferences = db?.PreferenceRevision;
         Dictionary<string, (MatchArchiveSummary Summary, long Modified, string Search)>? index = null;
         try { index = db?.Catalog(); }
         catch (Exception e) when (e is Microsoft.Data.Sqlite.SqliteException or IOException or InvalidOperationException)
@@ -99,7 +128,7 @@ internal sealed partial class ArchiveCatalog : IDisposable
                 var id = "a-" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
                     relative + "\n" + s.StartedUnixMilliseconds.ToString(CultureInfo.InvariantCulture))))[..32].ToLowerInvariant();
                 var item = Project(id, legacy, s);
-                var season = "â€”";
+                var season = "¡ª";
                 if (DateTime.TryParseExact(s.MatchDate?.Split('T')[0], "yyyy-MM-dd", CultureInfo.InvariantCulture,
                     DateTimeStyles.None, out var date))
                 {
@@ -113,8 +142,8 @@ internal sealed partial class ArchiveCatalog : IDisposable
             { /* One damaged file must not hide other matches. */ }
         }
         if (db == _current.Database && Revision > 0 && rows.Count == known.Count
-            && rows.Values.All(r => known.TryGetValue(r.Path, out var old) && old == r)) return _current;
-        return new(Revision + 1, db, rows);
+            && rows.Values.All(r => known.TryGetValue(r.Path, out var old) && old == r)) return _current with { IndexRevision = indexRevision, Preferences = preferences };
+        return new(Revision + 1, db, rows, indexRevision, preferences);
     }
 
     private static ArchiveItem Project(string id, string legacy, MatchArchiveSummary s)
@@ -130,13 +159,13 @@ internal sealed partial class ArchiveCatalog : IDisposable
             Logo("club", home), Logo("club", away), Logo("comp", s.CompetitionUid));
     }
 
-    public async Task<ArchiveList> List(ArchiveFilter filter, CancellationToken ct, HashSet<string>? localIds = null)
+    public async Task<ArchiveList> List(ArchiveFilter filter, CancellationToken ct, HashSet<string>? localIds = null, Snapshot? source = null)
     {
         if (filter.Page < 0 || filter.PageSize is < 1 or > 200 || filter.Search.Length > 256
             || filter.Scope is not ("all" or "mine" or "recent" or "favorites")
             || filter.Sort is not ("startedAt" or "matchDate" or "competitionName" or "homeName" or "awayName" or "goals" or "fileSizeBytes"))
             throw new ArgumentException(nameof(filter));
-        var snapshot = await Get(ct).ConfigureAwait(false);
+        var snapshot = source ?? await Get(ct).ConfigureAwait(false);
         return await Task.Run(() => Filter(snapshot, filter, localIds), ct).ConfigureAwait(false);
     }
 
@@ -167,7 +196,7 @@ internal sealed partial class ArchiveCatalog : IDisposable
             .ThenByDescending(a => a.StartedUnixMilliseconds).ThenBy(a => a.Id, StringComparer.Ordinal)
             .Skip(page * q.PageSize).Take(q.PageSize).ToArray();
         var competitions = scope.GroupBy(x => x.Item.CompetitionUid ?? 0)
-            .Select(g => new ArchiveCompetition(g.Key, g.First().Item.CompetitionName ?? "â€”", g.Count())).OrderBy(x => x.Name);
+            .Select(g => new ArchiveCompetition(g.Key, g.First().Item.CompetitionName ?? "¡ª", g.Count())).OrderBy(x => x.Name);
         return new(snapshot.Revision, snapshot.Database != null, Array.AsReadOnly(items), page, q.PageSize, count,
             matches.Length, all.Count, scope.Length, all.Sum(x => x.Item.FileSizeBytes), Array.AsReadOnly(competitions.ToArray()),
             Array.AsReadOnly(all.Select(x => x.Season).Distinct().OrderByDescending(x => x).ToArray()));

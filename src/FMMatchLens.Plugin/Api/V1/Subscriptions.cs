@@ -8,7 +8,8 @@ namespace FMMatchLens.Plugin.Api.V1;
 
 internal sealed partial class ApiServer
 {
-    private static readonly string[] Topics = { "lifecycle", "summary", "motion", "statistics", "metadataChanged", "historyAvailable", "events" };
+    private string[] Topics => _catalog == null ? LiveTopics : LiveTopics.Append("libraryChanged").ToArray();
+    private static readonly string[] LiveTopics = { "lifecycle", "summary", "motion", "statistics", "metadataChanged", "historyAvailable", "events" };
     private readonly SemaphoreSlim _connections = new(16, 16);
 
     private async Task Upgrade(HttpListenerContext c, CancellationToken stop)
@@ -56,6 +57,7 @@ internal sealed partial class ApiServer
             MatchView? prior = null;
             long sequence = 0;
             int eventOffset = 0;
+            var library = _catalog?.Notification;
             var filter = new FrozenEventFilter(null);
             // State topics have one implicit slot: the newest immutable head.
             // The session event log supplies a bounded reader instead of a per-client copy of the timeline.
@@ -70,7 +72,8 @@ internal sealed partial class ApiServer
                 }
                 var view = _queries.Current;
                 bool welcome = prior == null || prior.Status.SessionId != view.Status.SessionId;
-                if (!welcome && ReferenceEquals(view, prior)) continue;
+                var nextLibrary = topics.Contains("libraryChanged") ? _catalog?.Notification : library;
+                if (!welcome && ReferenceEquals(view, prior) && nextLibrary == library) continue;
                 var readToken = welcome ? Freeze(ref view) : null;
                 var status = view.Status;
                 var versions = prior?.Status;
@@ -80,6 +83,8 @@ internal sealed partial class ApiServer
                 if (welcome || status.FrameRevision != versions?.FrameRevision)
                     changed.AddRange(new[] { "historyAvailable", "summary", "motion", "statistics" });
                 if (welcome || status.EventSequence != versions?.EventSequence) changed.Add("events");
+                if (welcome || nextLibrary != library) changed.Add("libraryChanged");
+                library = nextLibrary;
                 changed.RemoveAll(topic => !topics.Contains(topic));
                 prior = view;
                 if (!welcome && changed.Count == 0) continue;

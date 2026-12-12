@@ -37,11 +37,12 @@ internal sealed partial class ApiServer
                 q["search"] ?? "", q["from"] ?? "", q["to"] ?? "", q["sort"] ?? "matchDate",
                 q["desc"] switch { null or "true" => true, "false" => false, _ => throw new ApiFault(400, "invalid_desc") },
                 Number(q, "page", 0, 0, int.MaxValue), Number(q, "pageSize", 50, 1, 200));
-            var page = await catalog.List(query, ct, ListOf(q["localIds"], 256)?.ToHashSet());
-            if (Cached(c, $"{page.Revision}:{c.Request.RawUrl}")) return;
+            var snapshot = await catalog.Get(ct);
+            var page = await catalog.List(query, ct, ListOf(q["localIds"], 256)?.ToHashSet(), snapshot);
+            if (Cached(c, $"{snapshot.Preferences}:{page.Revision}:{c.Request.RawUrl}")) return;
             await Send(c, new
             {
-                page.Revision, page.Indexed, page.Items, page.Page, page.PageSize, page.PageCount, page.TotalCount,
+                page.Revision, page.Indexed, preferenceRevision = snapshot.Preferences, page.Items, page.Page, page.PageSize, page.PageCount, page.TotalCount,
                 counts = include.Contains("counts") ? new { page.TotalLibrary, page.ScopeCount, page.StorageBytes } : null,
                 facets = include.Contains("facets") ? new { page.Competitions, page.Seasons } : null
             }, ct);

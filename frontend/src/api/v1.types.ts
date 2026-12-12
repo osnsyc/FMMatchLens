@@ -1,3 +1,31 @@
+export interface LibraryStatus {
+  indexed: boolean
+  initializing: boolean
+  ready: boolean
+  indexing: boolean
+  requestedScanId: string
+  completedScanId: string
+  failedScanId: string
+  error: boolean
+  catalogRevision: string
+  indexRevision: string
+  preferenceRevision: string | null
+}
+export interface Refresh {
+  indexed: boolean
+  scanId: string
+}
+export interface PreferenceChange {
+  id: string
+  favorite?: boolean
+  viewed?: string
+}
+export interface Preferences {
+  changes: PreferenceChange[]
+}
+export interface PreferenceVersion {
+  preferenceRevision: string
+}
 export interface ArchiveItem {
   id: string
   legacyRef: string
@@ -47,6 +75,7 @@ export interface Counts {
 }
 export interface Catalog {
   items: ArchiveItem[]
+  preferenceRevision: string | null
   revision: string
   indexed: boolean
   page: number

@@ -43,6 +43,9 @@ internal sealed partial class ApiServer : IDisposable
     private static string[] Methods(string[] route) => route switch
     {
         ["health"] or ["capabilities"] or ["ws"] => new[] { "GET" },
+        ["library", "status"] => new[] { "GET" },
+        ["library", "refresh"] => new[] { "POST" },
+        ["library", "preferences"] => new[] { "PATCH" },
         ["archives"] or ["archives", _, "preview" or "events" or "file"] or
         ["assets", _, _, _] => new[] { "GET" },
         ["live"] or ["live", _, "snapshot" or "metadata" or "frames" or "events"] or
@@ -99,6 +102,11 @@ internal sealed partial class ApiServer : IDisposable
                 if (!_options.WebSockets) throw new ApiFault(404, "not_found");
                 if (!request.IsWebSocketRequest) throw new ApiFault(400, "upgrade_required");
                 await Upgrade(c, stop);
+                return;
+            }
+            if (route[0] == "library")
+            {
+                await Library(c, route[1], ct);
                 return;
             }
             if (route[0] == "assets") await Asset(c, route, ct);
