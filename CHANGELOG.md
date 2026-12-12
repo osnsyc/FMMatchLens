@@ -7,6 +7,7 @@ This file records the project's important changes. Version numbers follow [Seman
 
 ### Added
 
+- Share a sealed-file archive catalog, named previews and paged events between the SDK and v1. Authorize original downloads separately and cache private graphics.
 - Offer page-local analysis deltas with shared C# and TypeScript compatibility vectors.
 - Add a v1 WebSocket with per-connection delivery, version notifications, heartbeat and resynchronization.
 - Expose live status, filtered snapshots, metadata, frozen frame windows and resumable event pages through v1.

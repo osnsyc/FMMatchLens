@@ -31,6 +31,9 @@ internal sealed class ArchiveDatabase : IDisposable
     internal FMMatchLens.Plugin.Services.MatchArchiveSummary? Get(string id) => _queries.Get(id);
     public string? FindPath(string id) => _queries.FindPath(id);
     public JsonElement? Preview(string id) => _queries.Preview(id);
+    internal Dictionary<string, (Services.MatchArchiveSummary Summary, long Modified, string Search)> Catalog() => _queries.Catalog();
+    internal List<Domain.NativeMomentumEventData>? EventPage(string reference, long size, long modified, int offset, int count) =>
+        _queries.EventPage(reference, size, modified, offset, count);
     public LibraryPage Query(LibraryQuery query) => _queries.Query(query);
     public void SavePreferences(LibraryPreferences preferences) => _preferences.SavePreferences(preferences);
     public void Dispose() => _indexing.Dispose();

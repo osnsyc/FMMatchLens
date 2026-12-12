@@ -50,6 +50,7 @@ Enabled = false
 Enabled = true
 
 [V1]
+Catalog = true
 Analysis = true
 WebSockets = true
 # Preview v1 HTTP API. No pairing required.

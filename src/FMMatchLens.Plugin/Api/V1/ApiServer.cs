@@ -15,11 +15,15 @@ internal sealed partial class ApiServer : IDisposable
     };
     private readonly ApiOptions _options;
     private readonly bool _compression;
+    private readonly ArchiveCatalog? _catalog;
+    private readonly GameGraphicsResolver _graphics;
     private long Now => _options.Clock?.Invoke() ?? Environment.TickCount64;
 
-    public ApiServer(ApiOptions options, bool compression, MatchQueryService queries)
+    public ApiServer(ApiOptions options, bool compression, MatchQueryService queries, MatchArchiveStore store, GameGraphicsResolver graphics)
     {
         _queries = queries;
+        _graphics = graphics;
+        _catalog = options.Catalog ? store.Catalog : null;
         _options = options;
         _compression = compression;
     }
@@ -30,7 +34,7 @@ internal sealed partial class ApiServer : IDisposable
     private object Capabilities() => new
     {
         apiVersion = "v1", legacy = AllowLegacy,
-        gzip = _compression, maxRequests = 16, live = true, profiles = _options.Analysis ? new[] { "full", "motion", "analysis" } : new[] { "full", "motion" },
+        archives = _catalog != null, assets = true, gzip = _compression, maxRequests = 16, live = true, profiles = _options.Analysis ? new[] { "full", "motion", "analysis" } : new[] { "full", "motion" },
         modules = new[] { "summary", "motion", "statistics", "metadata", "ratings", "momentum", "tactics" },
         webSocket = _options.WebSockets, topics = _options.WebSockets ? Topics : Array.Empty<string>(),
         pageBytes = _options.PageBytes, maxFrames = 256, maxEvents = 1000
@@ -39,6 +43,8 @@ internal sealed partial class ApiServer : IDisposable
     private static string[] Methods(string[] route) => route switch
     {
         ["health"] or ["capabilities"] or ["ws"] => new[] { "GET" },
+        ["archives"] or ["archives", _, "preview" or "events" or "file"] or
+        ["assets", _, _, _] => new[] { "GET" },
         ["live"] or ["live", _, "snapshot" or "metadata" or "frames" or "events"] or
         ["live", _, "events", "updates"] or ["live", _, "parts", _] => new[] { "GET" },
         _ => throw new ApiFault(404, "not_found")
@@ -95,7 +101,9 @@ internal sealed partial class ApiServer : IDisposable
                 await Upgrade(c, stop);
                 return;
             }
-            await Live(c, route, ct);
+            if (route[0] == "assets") await Asset(c, route, ct);
+            else if (route[0] == "archives") await Archives(c, route, ct);
+            else await Live(c, route, ct);
         }
         catch (Exception failure)
         {
@@ -108,6 +116,8 @@ internal sealed partial class ApiServer : IDisposable
             {
                 ApiFault e => e,
                 LensReadException { Failure: ReadFailure.SessionChanged or ReadFailure.NoSession } => new(409, "session_changed"),
+                LensReadException { Failure: ReadFailure.ArchiveNotFound } => new(404, "archive_not_found"),
+                LensReadException { Failure: ReadFailure.AmbiguousArchive } => new(409, "ambiguous_archive"),
                 LensReadException { Failure: ReadFailure.CursorExpired } => new(410, "cursor_expired"),
                 LensReadException { Failure: ReadFailure.InvalidCursor } => new(400, "invalid_cursor"),
                 LensReadException or OperationCanceledException => new(503, "unavailable"),

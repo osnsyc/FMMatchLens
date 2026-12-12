@@ -1,3 +1,98 @@
+export interface ArchiveItem {
+  id: string
+  legacyRef: string
+  databaseRef: string | null
+  fileName: string
+  startedUnixMilliseconds: string
+  endedUnixMilliseconds: string | null
+  frameCount: number
+  firstTick: number
+  lastTick: number
+  homeName: string | null
+  awayName: string | null
+  matchDate: string | null
+  homeGoals: number
+  awayGoals: number
+  homeManagerIsHumanControlled: boolean | null
+  awayManagerIsHumanControlled: boolean | null
+  playerResult: string | null
+  fileSizeBytes: string
+  competitionUid: number | null
+  competitionName: string | null
+  stageName: string | null
+  roundName: string | null
+  legName: string | null
+  homeClubUid: number | null
+  awayClubUid: number | null
+  duplicateGroupId: string | null
+  favorite: boolean
+  lastViewedAt: string | null
+  homeLogo: string | null
+  awayLogo: string | null
+  competitionLogo: string | null
+}
+export interface ArchiveCompetition {
+  uid: number
+  name: string
+  count: number
+}
+export interface Facets {
+  competitions: ArchiveCompetition[]
+  seasons: string[]
+}
+export interface Counts {
+  totalLibrary: number
+  scopeCount: number
+  storageBytes: string
+}
+export interface Catalog {
+  items: ArchiveItem[]
+  revision: string
+  indexed: boolean
+  page: number
+  pageSize: number
+  pageCount: number
+  totalCount: number
+  counts: Counts | null
+  facets: Facets | null
+}
+export interface ArchiveStats {
+  xg: number
+  possessionTime: number
+  shots: number
+  shotsOnTarget: number
+  clearCutChances: number
+  passesAttempted: number
+  passesCompleted: number
+  corners: number
+  fouls: number
+  progressivePasses: number
+  finalThirdPasses: number
+  crosses: number
+  crossesCompleted: number
+}
+export interface ArchivePlayer {
+  uid: number
+  name: string | null
+  side: string
+  rating: number
+}
+export interface ArchivePreview {
+  id: string
+  home: ArchiveStats | null
+  away: ArchiveStats | null
+  playerOfTheMatch: ArchivePlayer | null
+}
+export interface ArchiveEvent {
+  sequenceIndex: number
+  eventIndex: number
+  event: Record<string, unknown>
+}
+export interface ArchiveEvents {
+  id: string
+  items: ArchiveEvent[]
+  nextOffset: number | null
+}
 export interface SocketState {
   type: string
   sequence: string
@@ -110,6 +205,8 @@ export interface Health {
 export interface Capabilities {
   apiVersion: "v1"
   legacy: boolean
+  archives: boolean
+  assets: boolean
   gzip: boolean
   maxRequests: number
   live: boolean

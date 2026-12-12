@@ -89,15 +89,16 @@ internal sealed class EventQueryService
         var e = u.Event;
         return new(sessionId, u.UpdateSequence, e.SequenceIndex, u.Revision,
             included ? EventNotificationKind.Upsert : EventNotificationKind.RemovedFromScope,
-            included ? new(e.Tick, e.CompletionTick, (Side)e.Team, e.PlayerSlot, Id(e.PlayerId),
+            included ? Project(e) : null, change.ObservedTick);
+    }
+
+    internal static MatchEvent Project(NativeMomentumEventData e) => new(e.Tick, e.CompletionTick, (Side)e.Team, e.PlayerSlot, Id(e.PlayerId),
                 e.ReceiverPlayerSlot, Id(e.ReceiverPlayerId), e.EventType, e.Flags,
                 float.IsFinite(e.LateralPosition) && float.IsFinite(e.LongitudinalPosition)
                     ? new Position3(e.LateralPosition, e.LongitudinalPosition) : null,
                 e.TrajectoryPoints is { Count: > 0 } points ? new(points.Where(p =>
                     float.IsFinite(p.LateralPosition) && float.IsFinite(p.LongitudinalPosition))
-                    .Select(p => new Position3(p.LateralPosition, p.LongitudinalPosition))) : null) : null,
-            change.ObservedTick);
-    }
+                    .Select(p => new Position3(p.LateralPosition, p.LongitudinalPosition))) : null);
 
     private static long? Id(long id) => id == 0 ? null : id;
 }

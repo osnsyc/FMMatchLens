@@ -17,6 +17,8 @@ internal sealed partial class MatchArchiveStore : IDisposable
     private readonly string _directory;
     private readonly ArchiveWriteOptions _options;
     private ArchiveDatabaseHost? _databaseHost;
+    private Queries.ArchiveCatalog? _catalog;
+    internal Queries.ArchiveCatalog Catalog => LazyInitializer.EnsureInitialized(ref _catalog, () => new Queries.ArchiveCatalog(this));
     internal ArchiveDatabase? Database => _databaseHost?.Database;
     internal object DatabaseStatus => _databaseHost?.Status ?? new { enabled = false };
     internal void StartDatabase() => _databaseHost?.Start();
@@ -177,6 +179,7 @@ internal sealed partial class MatchArchiveStore : IDisposable
             }
             LastCompletedPath = path;
             var info = new FileInfo(path);
+            _catalog?.Invalidate();
             Database?.Notify(path, events is null ? null : new ArchiveEventSnapshot(info.Length, info.LastWriteTimeUtc.Ticks, events));
             // Detailed capture paths log once at their owner. The live store has
             // no such owner, so retain its single archive-path notification.
@@ -273,6 +276,7 @@ internal sealed partial class MatchArchiveStore : IDisposable
         {
             CloseIncompleteLocked();
         }
+        _catalog?.Dispose();
         if (_ownsDatabase) { _databaseHost?.Dispose(); _ownsDatabase = false; }
     }
 

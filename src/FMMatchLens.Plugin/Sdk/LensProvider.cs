@@ -18,10 +18,15 @@ internal sealed partial class LensProvider : ILensMatchDataProvider, IDisposable
     private int _cursor, _pumping, _preparing;
 
     public LensProvider(LiveReadStore source, bool automatic = true, LensCapabilities disabled = LensCapabilities.None,
-        Func<long>? clock = null, MatchQueryService? queries = null)
+        Func<long>? clock = null, MatchQueryService? queries = null, ArchiveCatalog? catalog = null)
     {
         Capabilities = LensCapabilities.Summary | LensCapabilities.Motion |
             ((MatchView.Modules | LensCapabilities.Events | LensCapabilities.History | LensCapabilities.EventReplay) & ~disabled);
+        if (catalog != null && !disabled.HasFlag(LensCapabilities.Archives))
+        {
+            _catalog = catalog;
+            Capabilities |= LensCapabilities.Archives;
+        }
         _ownsQueries = queries == null;
         _queries = queries ?? new(source, LensAvailability.Pending, clock);
         if (automatic) _timer = new Timer(_ => Prepare(), null, 16, 16);

@@ -4,7 +4,7 @@ namespace FMMatchLens.Contracts;
 public enum LensCapabilities : ulong
 {
     None = 0, Summary = 1, Motion = 2, Statistics = 4, Metadata = 8,
-    Tactics = 16, Ratings = 32, Momentum = 64, Events = 128, History = 256, EventReplay = 512
+    Tactics = 16, Ratings = 32, Momentum = 64, Events = 128, History = 256, EventReplay = 512, Archives = 1024
 }
 
 public enum LensState { Waiting, Live, Ended, Interrupted }
