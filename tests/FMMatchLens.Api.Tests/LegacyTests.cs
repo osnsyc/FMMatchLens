@@ -11,7 +11,7 @@ using Xunit.Abstractions;
 
 public sealed class LegacyTests(ITestOutputHelper log)
 {
-    private static HttpClient Start(LocalApiServer server)
+    internal static HttpClient Start(LocalApiServer server)
     {
         using var probe = new TcpListener(IPAddress.Loopback, 0);
         probe.Start();

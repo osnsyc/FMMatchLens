@@ -1,0 +1,68 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+using FMMatchLens.Plugin.Api.V1;
+using FMMatchLens.Plugin.Services;
+using Xunit;
+
+public sealed partial class V1Tests : IDisposable
+{
+    private readonly LiveFixture _f = new();
+    private readonly LocalApiServer _server;
+    private readonly HttpClient _http;
+
+    public V1Tests()
+    {
+        _server = new LocalApiServer(_f.Timeline, _f.Store, _f.Graphics, v1: new ApiOptions(AllowLegacy: false));
+        _http = LegacyTests.Start(_server);
+        _http.BaseAddress = new Uri(_http.BaseAddress!, "v1/");
+    }
+
+    public void Dispose()
+    {
+        _http.Dispose();
+        _server.Dispose();
+        _f.Dispose();
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("null")]
+    [InlineData("http://localhost:5173")]
+    [InlineData("http://192.168.1.5:5173")]
+    [InlineData("https://any-panel.example")]
+    public async Task DiscoveryNeedsNoCredentialsOrOriginConfiguration(string? origin)
+    {
+        if (origin != null) _http.DefaultRequestHeaders.Add("Origin", origin);
+        using var preflight = new HttpRequestMessage(HttpMethod.Options, "health");
+        preflight.Headers.Add("Access-Control-Request-Method", "GET");
+        using var options = await _http.SendAsync(preflight);
+        Assert.Equal(HttpStatusCode.NoContent, options.StatusCode);
+        Assert.Equal("*", options.Headers.GetValues("Access-Control-Allow-Origin").Single());
+        using var response = await _http.GetAsync("health");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("*", response.Headers.GetValues("Access-Control-Allow-Origin").Single());
+        var health = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("ok", health.GetProperty("status").GetString());
+        var capabilities = await _http.GetFromJsonAsync<JsonElement>("capabilities");
+        Assert.Equal("v1", capabilities.GetProperty("apiVersion").GetString());
+        Assert.False(capabilities.TryGetProperty("pairing", out _));
+        Assert.False(capabilities.TryGetProperty("scopes", out _));
+        Assert.Equal(HttpStatusCode.NotFound, (await _http.PostAsJsonAsync("pair", new { code = "unused" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await _http.DeleteAsync("pair")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await _http.GetAsync("../health")).StatusCode);
+    }
+
+    [Fact]
+    public async Task ProtocolValidationIsIndependentOfAuthorization()
+    {
+        _http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", "unused");
+        Assert.Equal(HttpStatusCode.OK, (await _http.GetAsync("health")).StatusCode);
+        using var invalid = await _http.GetAsync("health?unexpected=value");
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+        Assert.Equal("application/problem+json", invalid.Content.Headers.ContentType!.MediaType);
+        Assert.False(invalid.Headers.Contains("WWW-Authenticate"));
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, (await _http.PostAsJsonAsync("health", new { })).StatusCode);
+    }
+}

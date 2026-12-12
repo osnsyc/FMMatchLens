@@ -3,6 +3,7 @@ using FMMatchLens.Plugin.Persistence.Queries;
 using FMMatchLens.Plugin.Diagnostics;
 using FMMatchLens.Plugin.Domain;
 using System.Net;
+using FMMatchLens.Plugin.Api.V1;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -28,6 +29,8 @@ internal sealed class LocalApiServer : IDisposable
     private readonly Action<string>? _warning;
     private readonly SemaphoreSlim _requests = new(16, 16);
     private readonly bool _compression;
+    private readonly ApiOptions? _options;
+    private ApiServer? _v1;
     private HttpListener? _listener;
     private CancellationTokenSource? _cancellation;
     private Timer? _realtimePublishTimer;
@@ -40,10 +43,11 @@ internal sealed class LocalApiServer : IDisposable
         GameGraphicsResolver graphicsAssets,
         Action<string>? info = null,
         Action<string>? warning = null,
-        bool compression = true)
+        bool compression = true, ApiOptions? v1 = null)
     {
         _timeline = timeline;
         _compression = compression;
+        _options = v1;
         _archives = archives;
         _graphicsAssets = graphicsAssets;
         _info = info;
@@ -62,6 +66,7 @@ internal sealed class LocalApiServer : IDisposable
         _listener = new HttpListener();
         _listener.Prefixes.Add($"http://127.0.0.1:{port}/");
         _listener.Start();
+        if (_options != null) _v1 = new ApiServer(_options, _compression);
         var token = _cancellation.Token;
         _lastPublishedRealtimeFrame = null;
         _realtimePublishTimer = new Timer(
@@ -79,6 +84,7 @@ internal sealed class LocalApiServer : IDisposable
         _realtimePublishTimer?.Dispose();
         _realtimePublishTimer = null;
         _cancellation?.Cancel();
+        _v1?.Dispose();
 
         try
         {
@@ -123,6 +129,11 @@ internal sealed class LocalApiServer : IDisposable
 
             if (!_requests.Wait(0))
             {
+                if (IsV1(context))
+                {
+                    await _v1!.HandleAsync(context, cancellationToken, overloaded: true);
+                    continue;
+                }
                 try
                 {
                     AddCorsHeaders(context.Response);
@@ -138,10 +149,18 @@ internal sealed class LocalApiServer : IDisposable
         }
     }
 
+    private bool IsV1(HttpListenerContext context) => _v1 != null &&
+        (!_v1.AllowLegacy || context.Request.Url?.AbsolutePath.StartsWith("/api/v1/", StringComparison.Ordinal) == true);
+
     private async Task HandleAsync(HttpListenerContext context, CancellationToken cancellationToken)
     {
         try
         {
+            if (IsV1(context))
+            {
+                await _v1!.HandleAsync(context, cancellationToken).ConfigureAwait(false);
+                return;
+            }
             AddCorsHeaders(context.Response);
 
             if (context.Request.HttpMethod == "OPTIONS")

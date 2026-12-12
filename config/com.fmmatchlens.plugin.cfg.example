@@ -48,3 +48,9 @@ Enabled = false
 
 [Http]
 Enabled = true
+
+[V1]
+# Preview v1 HTTP API. No pairing required.
+Enabled = false
+# Set false to disable legacy HTTP and WS routes when v1 is enabled.
+AllowLegacy = true
