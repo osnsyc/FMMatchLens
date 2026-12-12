@@ -92,7 +92,7 @@ public sealed class Plugin : BasePlugin
         {
             _apiServer = new LocalApiServer(realtimeTimeline, _archiveStore, _graphicsAssets,
                 PluginLogger.Info, PluginLogger.Warning,
-                v1: options.EnableV1.Value ? new ApiOptions(options.AllowLegacy.Value) : null, queries: _queries);
+                v1: options.EnableV1.Value ? new ApiOptions(options.AllowLegacy.Value, WebSockets: options.EnableV1WebSockets.Value) : null, queries: _queries);
             try { _apiServer.Start(); }
             catch (Exception ex)
             {

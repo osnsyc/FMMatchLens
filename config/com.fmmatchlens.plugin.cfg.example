@@ -50,6 +50,7 @@ Enabled = false
 Enabled = true
 
 [V1]
+WebSockets = true
 # Preview v1 HTTP API. No pairing required.
 Enabled = false
 # Set false to disable legacy HTTP and WS routes when v1 is enabled.

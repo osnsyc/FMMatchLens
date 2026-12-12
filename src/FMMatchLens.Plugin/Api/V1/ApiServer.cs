@@ -32,12 +32,13 @@ internal sealed partial class ApiServer : IDisposable
         apiVersion = "v1", legacy = AllowLegacy,
         gzip = _compression, maxRequests = 16, live = true, profiles = new[] { "full", "motion" },
         modules = new[] { "summary", "motion", "statistics", "metadata", "ratings", "momentum", "tactics" },
+        webSocket = _options.WebSockets, topics = _options.WebSockets ? Topics : Array.Empty<string>(),
         pageBytes = _options.PageBytes, maxFrames = 256, maxEvents = 1000
     };
 
     private static string[] Methods(string[] route) => route switch
     {
-        ["health"] or ["capabilities"] => new[] { "GET" },
+        ["health"] or ["capabilities"] or ["ws"] => new[] { "GET" },
         ["live"] or ["live", _, "snapshot" or "metadata" or "frames" or "events"] or
         ["live", _, "events", "updates"] or ["live", _, "parts", _] => new[] { "GET" },
         _ => throw new ApiFault(404, "not_found")
@@ -85,6 +86,14 @@ internal sealed partial class ApiServer : IDisposable
                 case ["capabilities"]:
                     await Send(c, Capabilities(), ct);
                     return;
+            }
+            if (route is ["ws"])
+            {
+                Only(c);
+                if (!_options.WebSockets) throw new ApiFault(404, "not_found");
+                if (!request.IsWebSocketRequest) throw new ApiFault(400, "upgrade_required");
+                await Upgrade(c, stop);
+                return;
             }
             await Live(c, route, ct);
         }
