@@ -92,6 +92,16 @@ internal sealed partial class ApiServer
         var sid = route[1];
         if (current.Status.Availability != LensAvailability.Ready) throw new ApiFault(503, "unavailable");
         if (sid != current.Status.SessionId) throw new ApiFault(409, "session_changed");
+        if (route[2] == "history")
+        {
+            Only(c, "at", "profile", "fromTick", "toTick", "stride");
+            var token = q["at"] is string key ? _views.Get(sid, Now, key) : _queries.OpenView();
+            if (token.Through.SessionId != sid) throw new ApiFault(409, "session_changed");
+            if (!_pages.Wait(0)) throw new ApiFault(503, "busy");
+            try { await BinaryHistory(c, _queries.Resolve(token), q, ct); }
+            finally { _pages.Release(); }
+            return;
+        }
         if (route[2] == "parts")
         {
             Only(c);
@@ -130,10 +140,17 @@ internal sealed partial class ApiServer
         if (!_pages.Wait(0)) throw new ApiFault(503, "busy");
         try
         {
-            var result = route[2] == "frames" ? Frames(lease, q, filter, cursor, ct) :
-                Events(lease, q, route.Length == 4, players, cursor, ct);
-            _queries.Resolve(viewToken);
-            await Send(c, result, ct);
+            if (route[2] == "frames")
+            {
+                _queries.Resolve(viewToken);
+                await Frames(c, lease, q, filter, cursor, ct);
+            }
+            else
+            {
+                var result = Events(lease, q, route.Length == 4, players, cursor, ct);
+                _queries.Resolve(viewToken);
+                await Send(c, result, ct);
+            }
         }
         finally { _pages.Release(); }
     }

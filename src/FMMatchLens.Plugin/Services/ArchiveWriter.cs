@@ -435,7 +435,7 @@ internal sealed class ArchiveWriter : IDisposable
     private static FileStream OpenOutput(string path) =>
         new(path, FileMode.Create, FileAccess.Write, FileShare.Read, 64 * 1024, FileOptions.SequentialScan);
 
-    private static byte[] Compress(byte[] raw, ArchiveCompression compression)
+    internal static byte[] Compress(byte[] raw, ArchiveCompression compression)
     {
         if (compression == ArchiveCompression.None) return raw;
         if (compression != ArchiveCompression.Deflate) throw new ArchiveFormatException("unsupported_compression", $"Compression {compression} is not supported.");
@@ -444,7 +444,7 @@ internal sealed class ArchiveWriter : IDisposable
         return output.ToArray();
     }
 
-    private static void WriteChunk(BinaryWriter writer, IReadOnlyList<RealtimeTickFrame> frames, byte[] raw, byte[] compressed, ArchiveCompression compression)
+    internal static void WriteChunk(BinaryWriter writer, IReadOnlyList<RealtimeTickFrame> frames, byte[] raw, byte[] compressed, ArchiveCompression compression)
     {
         using var headerStream = new MemoryStream();
         using (var headerWriter = new BinaryWriter(headerStream, Encoding.UTF8, leaveOpen: true))
@@ -465,7 +465,7 @@ internal sealed class ArchiveWriter : IDisposable
         writer.Write(compressed);
     }
 
-    private static byte[] EncodeFinalIndex(
+    internal static byte[] EncodeFinalIndex(
         IReadOnlyList<ArchiveBlockIndexEntry> entries,
         int totalFrames,
         int firstTick,

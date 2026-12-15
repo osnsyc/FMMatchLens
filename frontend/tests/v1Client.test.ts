@@ -1,6 +1,12 @@
 import { afterEach, expect, it, vi } from "vitest"
 import { connectV1, LiveTail } from "@/api/liveClient"
-import { V1Client, discover, type Batch } from "@/api/v1Client"
+import {
+  V1Client,
+  discover,
+  dashboard,
+  dashboardFrame,
+  type Batch,
+} from "@/api/v1Client"
 import { apiImage } from "@/api/assets"
 import type { Capabilities, Live } from "@/api/v1.types"
 
@@ -49,6 +55,49 @@ function handlers() {
   }
 }
 let close: (() => void) | undefined
+it("projects all frame Int64 fields while preserving lossless role masks and packed inputs", () => {
+  const frame = {
+    sequence: "123",
+    capturedUnixMilliseconds: "1797230170153",
+    ballHolderPlayerId: "-101",
+    tacticsUnchangedFrom: "9",
+    players: [
+      {
+        playerId: "-101",
+        ratingInputs: {
+          inPossessionRoleDuty: "18446744073709551615",
+          statsPacked: "AA==",
+          ratingEventsTail: ["AQID"],
+        },
+      },
+    ],
+    momentumEvents: [
+      {
+        playerId: "-101",
+        receiverPlayerId: "202",
+        trajectoryPoints: [{ lateralPosition: 1 }],
+      },
+    ],
+    momentumEventUpdates: [
+      {
+        updateSequence: "50",
+        revision: 2,
+        event: { playerId: "202", receiverPlayerId: "-101" },
+      },
+    ],
+    tactics: {
+      revision: "9",
+      capturedUnixMilliseconds: "1797230170153",
+      home: { players: [{ playerId: "-101" }] },
+      away: { players: [{ playerId: "202" }] },
+    },
+  }
+  const expected = dashboard(structuredClone(frame))
+  expect(dashboardFrame(structuredClone(frame))).toEqual(expected)
+  expect(() =>
+    dashboardFrame({ players: [{ playerId: "9007199254740992" }] })
+  ).toThrow("Unsafe dashboard number")
+})
 afterEach(() => {
   close?.()
   close = undefined
@@ -226,6 +275,26 @@ it("keeps the requested tick bounds over all pages of a tactical window", async 
   expect(calls[1].searchParams.get("toTick")).toBe("2")
   expect(calls[1].searchParams.get("cursor")).toBe("next")
 })
+
+it.each([720, 256])(
+  "requests up to the advertised %i frames for history and windows",
+  async (maxFrames) => {
+    const api = new V1Client(base, { ...caps, maxFrames }, true)
+    api.live = head(1)
+    const calls: URL[] = []
+    vi.stubGlobal("fetch", async (input: string) => {
+      calls.push(new URL(input))
+      return Response.json(page(1))
+    })
+    for await (const batch of api.pages(head(1), new AbortController().signal))
+      expect(batch.frames).toHaveLength(1)
+    await api.window(1, 2, "m", new AbortController().signal)
+    expect(calls).toHaveLength(2)
+    expect(
+      calls.every((url) => url.searchParams.get("limit") === String(maxFrames))
+    ).toBe(true)
+  }
+)
 
 it("cancels in-flight history on hide and rechecks the session on visibility", async () => {
   vi.useFakeTimers()

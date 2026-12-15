@@ -9,6 +9,7 @@ namespace FMMatchLens.Plugin.Api.V1;
 
 internal sealed partial class ApiServer : IDisposable
 {
+    private const int MaxFrames = 720;
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase), new Signed64(), new Unsigned64() }
@@ -37,7 +38,8 @@ internal sealed partial class ApiServer : IDisposable
         archives = _catalog != null, assets = true, gzip = _compression, maxRequests = 16, live = true, profiles = _options.Analysis ? new[] { "full", "motion", "analysis" } : new[] { "full", "motion" },
         modules = new[] { "summary", "motion", "statistics", "metadata", "ratings", "momentum", "tactics" },
         webSocket = _options.WebSockets, topics = _options.WebSockets ? Topics : Array.Empty<string>(),
-        pageBytes = _options.PageBytes, maxFrames = 256, maxEvents = 1000
+        pageBytes = _options.PageBytes, maxFrames = MaxFrames, maxEvents = 1000,
+        historyFormats = new[] { "fmlens" }
     };
 
     private static string[] Methods(string[] route) => route switch
@@ -48,7 +50,7 @@ internal sealed partial class ApiServer : IDisposable
         ["library", "preferences"] => new[] { "PATCH" },
         ["archives"] or ["archives", _, "preview" or "events" or "file"] or
         ["assets", _, _, _] => new[] { "GET" },
-        ["live"] or ["live", _, "snapshot" or "metadata" or "frames" or "events"] or
+        ["live"] or ["live", _, "snapshot" or "metadata" or "frames" or "events" or "history"] or
         ["live", _, "events", "updates"] or ["live", _, "parts", _] => new[] { "GET" },
         _ => throw new ApiFault(404, "not_found")
     };
@@ -147,7 +149,7 @@ internal sealed partial class ApiServer : IDisposable
     {
         response.Headers["Access-Control-Allow-Origin"] = "*";
         response.Headers["Access-Control-Allow-Headers"] = "Content-Type, If-None-Match, If-Match, Idempotency-Key";
-        response.Headers["Access-Control-Expose-Headers"] = "ETag, Retry-After, X-Archive-File-Name, Content-Disposition";
+        response.Headers["Access-Control-Expose-Headers"] = "ETag, Retry-After, X-Archive-File-Name, Content-Disposition, X-FMMatchLens-Through, X-FMMatchLens-Resume, X-FMMatchLens-Frame-Count, X-FMMatchLens-Frame-Revision";
         response.Headers["Access-Control-Max-Age"] = "300";
     }
 

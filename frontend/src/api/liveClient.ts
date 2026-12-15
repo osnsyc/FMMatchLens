@@ -1,4 +1,4 @@
-import { dashboard, V1Client, V1Error, type Batch } from "./v1Client"
+import { dashboardFrame, V1Client, V1Error, type Batch } from "./v1Client"
 import type { Live, SocketState } from "./v1.types"
 import type { RealtimeFrame, RealtimeMatchMetadata } from "./realtimeMatch"
 
@@ -14,15 +14,16 @@ export interface LiveSink {
 
 // Hold exactly one mutable tick outside irreversible accumulators.
 export class LiveTail {
-  private pending?: { frame: RealtimeFrame; revision: string }
+  private pending?: { frame: RealtimeFrame; revision?: string }
   push(batch: Batch, hydrate: (value: RealtimeFrame) => RealtimeFrame) {
     const sealed: RealtimeFrame[] = []
     let pending = this.pending
     for (const [index, value] of batch.frames.entries()) {
       const row = batch.rows[index]
-      if (row.operation === "replaceTail") {
+      if (row?.operation === "replaceTail") {
         if (
           !pending ||
+          !pending.revision ||
           pending.revision !== row.replacesRevision ||
           pending.frame.tick !== value.tick
         )
@@ -31,7 +32,12 @@ export class LiveTail {
         if (value.tick <= pending.frame.tick) throw new V1Error(409)
         sealed.push(pending.frame)
       }
-      pending = { frame: hydrate(value), revision: row.frameRevision! }
+      pending = {
+        frame: hydrate(value),
+        revision:
+          row?.frameRevision ??
+          (index === batch.frames.length - 1 ? batch.frameRevision : undefined),
+      }
     }
     this.pending = pending
     return { sealed, latest: pending?.frame }
@@ -97,7 +103,8 @@ export function connectV1(api: V1Client, sink: LiveSink) {
     if (target && BigInt(target.revision) > BigInt(live.revision)) return
     api.live = target = live
     if (message?.changed.includes("libraryChanged")) api.libraryChanged()
-    if (message?.initialFrame) sink.current(dashboard(message.initialFrame))
+    if (message?.initialFrame)
+      sink.current(dashboardFrame(message.initialFrame))
     if (message?.motion) sink.motion(message)
     schedule()
   }
@@ -126,7 +133,7 @@ export function connectV1(api: V1Client, sink: LiveSink) {
           sink.page(page)
           progressed = true
           resume = page.resume
-          frame = page.rows.at(-1)?.frameRevision ?? frame
+          frame = page.frameRevision ?? page.rows.at(-1)?.frameRevision ?? frame
           if (page.last && frame !== page.through.frameRevision)
             throw new V1Error(409)
         }

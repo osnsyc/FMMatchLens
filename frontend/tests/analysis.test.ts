@@ -1,33 +1,74 @@
 import { expect, it } from "vitest"
 import { decodeFramePage } from "@/api/analysis"
+import { dashboard } from "@/api/v1Client"
+import type { Frame } from "@/api/v1.types"
 
-it("preserves null, removals, lineup changes, event revisions and independent baselines", () => {
-  const first = { tick: 1, tactics: { role: "old" }, legacyFormation: true, players: [{ rating: 7 }], events: [] }
-  const rows = decodeFramePage([
-    { frameRevision: "1", frame: first },
-    { frameRevision: "2", frame: { baseRevision: "1", patch: [
-      [["tick"], 2], [["tactics"], null], [["legacyFormation"]], [["players", 0, "rating"], 8],
-      [["events"], [{ revision: 1 }]],
-    ] } },
-    { frameRevision: "3", frame: { baseRevision: "2", patch: [
-      [["players"], [{ rating: 9 }, { rating: 7 }]], [["events", 0, "revision"], 2],
-    ] } },
+const team = {
+  status: "complete",
+  processing: null,
+  command: null,
+  personalOpposition: null,
+  positionOpposition: null,
+  players: [],
+}
+const tactics = {
+  revision: "7",
+  observedTick: 1,
+  capturedUnixMilliseconds: "1000",
+  home: team,
+  away: team,
+}
+function page(rows: Frame[]) {
+  return decodeFramePage(dashboard<Frame[]>(rows))
+}
+it("restores tactical references without mutating the wire rows and preserves rating tails", () => {
+  const baseline = { matchId: "m", tick: 1, tactics, players: [] }
+  const tail = {
+    matchId: "m",
+    tick: 2,
+    tacticsUnchangedFrom: "7",
+    players: [
+      { ratingInputs: { ratingEventsCommonLength: 1, ratingEventsTail: [] } },
+    ],
+  }
+  const decoded = page([
+    { frameRevision: "1", frame: baseline },
+    { frameRevision: "2", frame: tail },
   ])
-  expect(first.players[0].rating).toBe(7)
-  expect(rows[1]).toEqual({ tick: 2, tactics: null, players: [{ rating: 8 }], events: [{ revision: 1 }] })
-  expect(rows[2].players).toHaveLength(2)
-  expect(decodeFramePage([{ frameRevision: "3", frame: rows[2] }])).toEqual([rows[2]])
+  expect(decoded[0].tactics?.revision).toBe(7)
+  expect(decoded[1].tactics).toBe(decoded[0].tactics)
+  expect(tail).not.toHaveProperty("tactics")
+  expect(decoded[1].players[0].ratingInputs?.ratingEventsCommonLength).toBe(1)
+  expect(
+    page([{ frameRevision: "3", frame: { ...baseline, tick: 3 } }])[0].tactics
+      ?.revision
+  ).toBe(7)
 })
-
-it("rejects missing baselines and invalid paths", () => {
-  const change = { frameRevision: "2", frame: { baseRevision: "1", patch: [[["__proto__", "value"], 1]] } }
-  expect(() => decodeFramePage([change])).toThrow()
-  expect(() => decodeFramePage([{ frameRevision: "1", frame: {} }, change])).toThrow()
-})
-
-it("reconstructs the cross-language analysis vector", async () => {
-  const { before, after, delta } = await import("./fixtures/analysis-v1.json")
-  expect(decodeFramePage([
-    { frameRevision: "1", frame: before }, { frameRevision: "2", frame: delta },
-  ])[1]).toEqual(after)
+it("does not inherit tactics across pages, matches, removals or legacy formations", () => {
+  const baseline = {
+    frameRevision: "1",
+    frame: { matchId: "m", tactics, players: [] },
+  }
+  const delta = {
+    frameRevision: "2",
+    frame: { matchId: "m", tacticsUnchangedFrom: "7", players: [] },
+  }
+  expect(() => page([delta])).toThrow("Missing tactical baseline")
+  expect(() =>
+    page([baseline, { ...delta, frame: { ...delta.frame, matchId: "other" } }])
+  ).toThrow()
+  expect(() =>
+    page([
+      baseline,
+      { frameRevision: "2", frame: { matchId: "m", tactics: null } },
+      delta,
+    ])
+  ).toThrow()
+  expect(
+    page([
+      baseline,
+      { ...delta, frame: { ...delta.frame, legacyFormation: true } },
+    ])[1].tactics
+  ).toBeUndefined()
+  expect(() => page([{ frameRevision: "1", frame: { patch: [] } }])).toThrow()
 })

@@ -1,4 +1,5 @@
 import { decodeFramePage } from "./analysis"
+import { parseLocalArchive } from "./localArchive"
 import type { RealtimeFrame, RealtimeMatchMetadata } from "./realtimeMatch"
 import type {
   Capabilities,
@@ -86,12 +87,53 @@ export function dashboard<T>(object: unknown, seen = new WeakSet<object>()): T {
   return object as T
 }
 
+function wireNumbers(object: unknown, fields: readonly string[]) {
+  if (!object || typeof object !== "object") return
+  const row = object as Record<string, unknown>
+  for (const field of fields) {
+    const value = row[field]
+    if (typeof value !== "string" || !/^-?\d+$/.test(value)) continue
+    const number = Number(value)
+    if (!Number.isSafeInteger(number))
+      throw new Error("Unsafe dashboard number")
+    row[field] = number
+  }
+}
+
+/** Convert only the Int64 fields in a frame's wire contract; leave statistics and packed data alone. */
+export function dashboardFrame(value: unknown): RealtimeFrame {
+  const frame = value as RealtimeFrame
+  wireNumbers(frame, [
+    "sequence",
+    "capturedUnixMilliseconds",
+    "ballHolderPlayerId",
+    "tacticsUnchangedFrom",
+  ])
+  for (const player of frame.players ?? []) wireNumbers(player, ["playerId"])
+  for (const event of frame.momentumEvents ?? [])
+    wireNumbers(event, ["playerId", "receiverPlayerId"])
+  for (const update of frame.momentumEventUpdates ?? []) {
+    wireNumbers(update, ["updateSequence", "revision"])
+    wireNumbers(update.event, ["playerId", "receiverPlayerId"])
+  }
+  const tactics = frame.tactics
+  if (tactics) {
+    wireNumbers(tactics, ["revision", "capturedUnixMilliseconds"])
+    for (const team of [tactics.home, tactics.away])
+      for (const player of team?.players ?? [])
+        wireNumbers(player, ["playerId"])
+  }
+  return frame
+}
+
 export type Batch = {
   through: Status
   frames: RealtimeFrame[]
   rows: Frame[]
   last: boolean
   resume?: string
+  /** Change-stream watermark for a binary snapshot, whose frames have no JSON rows. */
+  frameRevision?: string
 }
 export class V1Client {
   live?: Live
@@ -198,7 +240,7 @@ export class V1Client {
         this.analysis && this.caps.profiles.includes("analysis")
           ? "analysis"
           : "full",
-      limit: "256",
+      limit: String(Math.min(720, this.caps.maxFrames ?? 720)),
     })
     if (window) {
       q.set("fromTick", String(window[0]))
@@ -206,6 +248,15 @@ export class V1Client {
     }
     if (after) q.set("after", after)
     if (target.readToken) q.set("at", target.readToken)
+    if (!after && this.caps.historyFormats?.includes("fmlens")) {
+      const binary = await this.binaryHistory(target, signal, window)
+      yield binary
+      if (window) return
+      // The resume cursor opens a fresh view at the exact change-stream position.
+      // Decoding a snapshot must not depend on the short-lived frozen view staying alive.
+      q.delete("at")
+      q.set("after", binary.resume!)
+    }
     let through: string | undefined
     do {
       const page = await this.json<FramePage>(`${prefix}/frames?${q}`, {
@@ -222,7 +273,8 @@ export class V1Client {
       const rows = page.items
       for (let i = 0; i < rows.length; i++)
         if (rows[i].parts) rows[i] = await this.unpack(prefix, rows[i], signal)
-      const frames = dashboard<RealtimeFrame[]>(decodeFramePage(rows))
+      for (const row of rows) if (row.frame) dashboardFrame(row.frame)
+      const frames = decodeFramePage(rows)
       if (frames.some((f) => f.matchId !== target.matchId))
         throw new V1Error(409)
       signal.throwIfAborted()
@@ -259,5 +311,74 @@ export class V1Client {
       frames.push(...page.frames)
     }
     return frames
+  }
+
+  private async binaryHistory(
+    target: Live,
+    signal: AbortSignal,
+    window?: [number, number]
+  ): Promise<Batch> {
+    const q = new URLSearchParams({
+      profile:
+        this.analysis && this.caps.profiles.includes("analysis")
+          ? "analysis"
+          : "full",
+    })
+    if (target.readToken) q.set("at", target.readToken)
+    if (window) {
+      q.set("fromTick", String(window[0]))
+      q.set("toTick", String(window[1]))
+    }
+    const response = await this.request(
+      `live/${target.sessionId}/history?${q}`,
+      { signal }
+    )
+    if (
+      response.headers.get("Content-Type")?.split(";")[0] !==
+      "application/vnd.fmmatchlens.archive"
+    )
+      throw new Error("Unexpected binary history format")
+    const header = response.headers.get("X-FMMatchLens-Through")
+    if (!header) throw new Error("Missing history version")
+    const through = JSON.parse(header) as Status
+    const countHeader = response.headers.get("X-FMMatchLens-Frame-Count")
+    const count = Number(countHeader)
+    const revision = response.headers.get("X-FMMatchLens-Frame-Revision")
+    const resume = response.headers.get("X-FMMatchLens-Resume") ?? undefined
+    if (
+      through.sessionId !== target.sessionId ||
+      through.matchId !== target.matchId ||
+      (target.readToken != null && through.revision !== target.revision) ||
+      !/^\d+$/.test(countHeader ?? "") ||
+      !Number.isSafeInteger(count) ||
+      count < 0 ||
+      !revision ||
+      !/^\d+$/.test(revision) ||
+      BigInt(revision) > BigInt(through.frameRevision) ||
+      (!window && !resume)
+    )
+      throw new V1Error(409)
+    const bytes = await response.arrayBuffer()
+    signal.throwIfAborted()
+    let frames: RealtimeFrame[] = []
+    if (count) {
+      const archive = await parseLocalArchive(bytes, "live-history.fmlens")
+      if (
+        archive.archive.matchId !== target.matchId ||
+        archive.frames.length !== count ||
+        archive.archive.frameCount !== count
+      )
+        throw new V1Error(409)
+      frames = archive.frames
+    }
+    signal.throwIfAborted()
+    return {
+      through,
+      frames,
+      rows: [],
+      frameRevision: revision,
+      last: !!window,
+      resume,
+    }
   }
 }

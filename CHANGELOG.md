@@ -12,7 +12,8 @@ This file records the project's important changes. Version numbers follow [Seman
 - Offer opt-in v1 in the dashboard, with WS welcome, HTTP catch-up, replaceable history tails, bounded tactical windows and cached images.
 - Add scoped index refresh, progress, change notifications, versioned preference patches and browser preference reconciliation.
 - Share a sealed-file archive catalog, named previews and paged events between the SDK and v1. Authorize original downloads separately and cache private graphics.
-- Offer page-local analysis deltas with shared C# and TypeScript compatibility vectors.
+- Use legacy page-local tactical references and rating-event tails for v1 analysis frames, with an independent baseline on every page.
+- Limit regular v1 JSON catch-up to 720 frames and a 16 MiB page budget; binary history snapshots retain their own chunk limits.
 - Add a v1 WebSocket with per-connection delivery, version notifications, heartbeat and resynchronization.
 - Expose live status, filtered snapshots, metadata, frozen frame windows and resumable event pages through v1.
 - Add opt-in v1 health and capability discovery with unrestricted cross-origin access and no pairing requirement. Keep legacy routes available through AllowLegacy.
@@ -28,6 +29,8 @@ This file records the project's important changes. Version numbers follow [Seman
 
 ### Performance
 
+- Bootstrap live history and tactical windows with cached fmlens blocks, then resume JSON changes before the mutable tail.
+- Stream v1 frame pages after encoding each row once, and convert only known Int64 frame fields in the dashboard.
 - Stream large JSON responses with a 16-request limit and negotiated gzip above 4 KiB. Honor explicit identity exclusions with gzip for small responses or an empty 406 response when no supported encoding is acceptable.
 
 - Locate live frame windows by binary search and event updates by sequence. Encode legacy wire frames after releasing the timeline lock.

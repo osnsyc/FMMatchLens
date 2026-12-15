@@ -1,0 +1,173 @@
+import { afterEach, expect, it, vi } from "vitest"
+import { V1Client, type Batch } from "@/api/v1Client"
+import { LiveTail } from "@/api/liveClient"
+import { parseLocalArchive } from "@/api/localArchive"
+import type { Capabilities, Live, Status } from "@/api/v1.types"
+import fixture from "./fixtures/binary-history.json"
+
+// Synthetic archive emitted by BinarySnapshotFreezesHistoryAndResumesBeforeMutableTail.
+const bytes = Uint8Array.from(atob(fixture.body), (value) =>
+  value.charCodeAt(0)
+)
+const base = "http://127.0.0.1:16726"
+const target = {
+  sessionId: "s",
+  matchId: fixture.matchId,
+  revision: "10",
+  readToken: "frozen",
+  head: { frameRevision: "3", metadataRevision: "1" },
+} as Live
+const through = {
+  sessionId: "s",
+  matchId: fixture.matchId,
+  revision: "10",
+  frameRevision: "3",
+  metadataRevision: "1",
+} as Status
+const client = () =>
+  new V1Client(
+    base,
+    {
+      profiles: ["analysis", "full"],
+      historyFormats: ["fmlens"],
+    } as Capabilities,
+    true
+  )
+function response(overrides: Record<string, string> = {}) {
+  return new Response(bytes.slice(), {
+    headers: {
+      "Content-Type": "application/vnd.fmmatchlens.archive",
+      "X-FMMatchLens-Through": JSON.stringify(through),
+      "X-FMMatchLens-Frame-Count": "2",
+      "X-FMMatchLens-Frame-Revision": "2",
+      "X-FMMatchLens-Resume": "resume",
+      ...overrides,
+    },
+  })
+}
+afterEach(() => vi.unstubAllGlobals())
+
+it("decodes the C# snapshot and bridges into JSON changes without duplicating the tail", async () => {
+  const parsed = await parseLocalArchive(bytes.slice().buffer, "fixture.fmlens")
+  expect(parsed.frames.map((frame) => frame.tick)).toEqual([1, 2])
+  const next = {
+    ...parsed.frames[1],
+    tick: 3,
+    sequence: parsed.frames[1].sequence + 1,
+  }
+  const paths: URL[] = []
+  vi.stubGlobal("fetch", async (input: string) => {
+    const url = new URL(input)
+    paths.push(url)
+    if (url.pathname.endsWith("/history")) return response()
+    expect(url.searchParams.get("after")).toBe("resume")
+    expect(url.searchParams.has("at")).toBe(false)
+    return Response.json({
+      through,
+      items: [{ operation: "append", frameRevision: "3", frame: next }],
+      hasMore: false,
+      resumeCursor: "next",
+    })
+  })
+  const batches: Batch[] = []
+  for await (const batch of client().pages(
+    target,
+    new AbortController().signal
+  ))
+    batches.push(batch)
+  expect(paths).toHaveLength(2)
+  expect(batches[0].frameRevision).toBe("2")
+  const tail = new LiveTail()
+  const sealed = batches.flatMap(
+    (batch) => tail.push(batch, (frame) => frame).sealed
+  )
+  const replacement = { ...next, sequence: next.sequence + 1 }
+  expect(
+    tail.push(
+      {
+        frames: [replacement],
+        rows: [
+          {
+            operation: "replaceTail",
+            frameRevision: "4",
+            replacesRevision: "3",
+          },
+        ],
+      } as Batch,
+      (frame) => frame
+    ).sealed
+  ).toEqual([])
+  expect([...sealed, tail.finish()!].map((frame) => frame.tick)).toEqual([
+    1, 2, 3,
+  ])
+  expect(tail.finish()).toBeUndefined()
+})
+
+it("uses binary tactical windows without falling through to JSON", async () => {
+  const api = client()
+  api.live = target
+  const fetcher = vi.fn(async (input: string) => {
+    const url = new URL(input)
+    expect(url.searchParams.get("fromTick")).toBe("1")
+    expect(url.searchParams.get("toTick")).toBe("2")
+    return response()
+  })
+  vi.stubGlobal("fetch", fetcher)
+  expect(
+    (await api.window(1, 2, fixture.matchId, new AbortController().signal)).map(
+      (frame) => frame.tick
+    )
+  ).toEqual([1, 2])
+  expect(fetcher).toHaveBeenCalledOnce()
+})
+
+it("continues with JSON when the only captured tick is still mutable", async () => {
+  const parsed = await parseLocalArchive(bytes.slice().buffer, "fixture.fmlens")
+  const only = { ...through, frameRevision: "1" }
+  const live = { ...target, head: { ...target.head, frameRevision: "1" } }
+  vi.stubGlobal("fetch", async (input: string) => {
+    if (input.includes("/history?"))
+      return response({
+        "X-FMMatchLens-Through": JSON.stringify(only),
+        "X-FMMatchLens-Frame-Count": "0",
+        "X-FMMatchLens-Frame-Revision": "0",
+      })
+    return Response.json({
+      through: only,
+      items: [
+        { operation: "append", frameRevision: "1", frame: parsed.frames[0] },
+      ],
+      hasMore: false,
+      resumeCursor: "next",
+    })
+  })
+  const frames = []
+  for await (const batch of client().pages(live, new AbortController().signal))
+    frames.push(...batch.frames)
+  expect(frames.map((frame) => frame.tick)).toEqual([1])
+})
+
+it.each([
+  { "X-FMMatchLens-Frame-Count": "3" },
+  {
+    "X-FMMatchLens-Through": JSON.stringify({ ...through, sessionId: "other" }),
+  },
+  { "X-FMMatchLens-Through": JSON.stringify({ ...through, revision: "11" }) },
+])("rejects partial or mismatched binary snapshots", async (headers) => {
+  vi.stubGlobal("fetch", async () => response(headers))
+  await expect(
+    client().pages(target, new AbortController().signal).next()
+  ).rejects.toMatchObject({ status: 409 })
+})
+
+it("discards a binary response cancelled while it was downloading", async () => {
+  const stop = new AbortController()
+  vi.stubGlobal("fetch", async () => {
+    const value = response()
+    stop.abort()
+    return value
+  })
+  await expect(
+    client().pages(target, stop.signal).next()
+  ).rejects.toMatchObject({ name: "AbortError" })
+})
