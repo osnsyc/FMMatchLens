@@ -25,8 +25,8 @@ public sealed class ArchiveProbe(ITestOutputHelper log)
             source.Commit(frame, scan.Metadata, false, events.Apply(frame.Tick, frame.MomentumEvents), 0, ++count, 0, false);
         using var f = new LiveFixture();
         var queries = new MatchQueryService(source, LensAvailability.Ready, () => 0);
-        using var server = new LocalApiServer(f.Timeline, f.Store, f.Graphics, queries: queries, v1: new ApiOptions(Clock: () => 0));
-        using var http = LegacyTests.Start(server);
+        using var server = new LocalApiServer(f.Timeline, f.Store, f.Graphics, queries: queries, options: new ApiOptions(Clock: () => 0));
+        using var http = ApiTestHost.Start(server);
         http.Timeout = TimeSpan.FromMinutes(1);
         var path = $"v1/live/{queries.Current.Status.SessionId}/history?profile=analysis";
         var timer = Stopwatch.StartNew();
@@ -84,8 +84,8 @@ public sealed class ArchiveProbe(ITestOutputHelper log)
         using var f = new LiveFixture();
         var queries = new MatchQueryService(source, LensAvailability.Ready, () => 0);
         using var server = new LocalApiServer(f.Timeline, f.Store, f.Graphics, queries: queries,
-            v1: new ApiOptions(Clock: () => 0));
-        using var http = LegacyTests.Start(server);
+            options: new ApiOptions(Clock: () => 0));
+        using var http = ApiTestHost.Start(server);
         http.DefaultRequestHeaders.AcceptEncoding.ParseAdd("gzip");
         var prefix = $"v1/live/{queries.Current.Status.SessionId}/frames?profile=analysis&limit=720";
         string? cursor = null;

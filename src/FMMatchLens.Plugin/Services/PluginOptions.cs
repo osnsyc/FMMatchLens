@@ -8,11 +8,6 @@ internal sealed class PluginOptions
 {
     public PluginOptions(ConfigFile config)
     {
-        EnableCatalog = config.Bind("V1", "Catalog", true, "Expose the shared archive catalog over HTTP.");
-        EnableV1Analysis = config.Bind("V1", "Analysis", true, "Advertise the page-local analysis frame codec.");
-        EnableV1WebSockets = config.Bind("V1", "WebSockets", true, "Allow v1 WebSocket subscriptions.");
-        EnableV1 = config.Bind("V1", "Enabled", false, "Enable the v1 preview on the HTTP listener. Restart required.");
-        AllowLegacy = config.Bind("V1", "AllowLegacy", true, "Keep the legacy HTTP and WebSocket routes when v1 is enabled.");
         DisabledModules = config.Bind("Sdk", "DisabledModules", LensCapabilities.None,
             "Optional modules to disable, comma separated. Summary and Motion form the core and remain enabled.");
         EnableSdk = config.Bind("Sdk", "Enabled", false,
@@ -58,11 +53,6 @@ internal sealed class PluginOptions
             "Bounded archive writer queue capacity. A sustained overflow stops the current archive explicitly.");
     }
 
-    public ConfigEntry<bool> EnableCatalog { get; }
-    public ConfigEntry<bool> EnableV1Analysis { get; }
-    public ConfigEntry<bool> EnableV1WebSockets { get; }
-    public ConfigEntry<bool> EnableV1 { get; }
-    public ConfigEntry<bool> AllowLegacy { get; }
     public ConfigEntry<LensCapabilities> DisabledModules { get; }
     public ConfigEntry<bool> EnableSdk { get; }
     public ConfigEntry<bool> EnableHttp { get; }

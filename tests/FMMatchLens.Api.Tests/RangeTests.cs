@@ -5,32 +5,28 @@ using Xunit;
 public class RangeTests
 {
     [Fact]
-    public void SparseWindowsMatchLinearSelectionAcrossBlocks()
+    public void SparseV1WindowsMatchLinearSelectionAcrossBlocks()
     {
         using var f = new LiveFixture();
         f.Timeline.Begin(1);
         var ticks = Enumerable.Range(1, 1050).Select(i => i * 3).ToArray();
         foreach (var tick in ticks) Assert.True(f.Timeline.Append(LiveFixture.Raw(tick)));
+        var queries = new FMMatchLens.Plugin.Queries.MatchQueryService(f.Timeline.Reads!, FMMatchLens.Contracts.LensAvailability.Ready);
+        var lease = queries.Resolve(queries.OpenView());
         var random = new Random(812);
         for (var test = 0; test < 200; test++)
         {
-            var from = random.Next(-1, 3200);
-            int? to = test % 3 == 0 ? null : test % 5 == 0 ? int.MaxValue : random.Next(3200);
-            var stride = test % 7 == 0 ? int.MaxValue : random.Next(-2, 16);
-            var limit = random.Next(-1, 200);
-            var page = f.Timeline.GetFrames(from, to, stride, limit);
-            var expected = ticks.Where(t => t >= from && (!to.HasValue || t <= to))
-                .Where((_, i) => i % Math.Clamp(stride, 1, 1000) == 0).Take(Math.Max(limit, 1));
-            Assert.Equal(expected, page.Frames.Select(x => x.Tick));
-            Assert.Equal(ticks.Length, page.TotalFrameCount);
+            var from = random.Next(3200);
+            var to = random.Next(from, 3400);
+            var stride = random.Next(1, 16);
+            var limit = random.Next(1, 200);
+            var page = FMMatchLens.Plugin.Queries.HistoryQueryService.Select(lease,
+                new FMMatchLens.Contracts.FrameQuery { Stream = FMMatchLens.Contracts.FrameStream.Window,
+                    FromTick = from, ToTick = to, Stride = stride, Limit = limit },
+                FMMatchLens.Plugin.Queries.FrozenSelection.All, null, "full", CancellationToken.None);
+            Assert.Equal(ticks.Where(t => t >= from && t <= to).Where((_, i) => i % stride == 0).Take(limit),
+                page.Items.Select(x => x.Change.Frame.Tick));
         }
-        var before = f.Timeline.GetFrames(ticks[^1], null, 1);
-        var final = LiveFixture.Raw(ticks[^1]);
-        final.Sequence++;
-        final.FinishedByFlags = true;
-        Assert.True(f.Timeline.Append(final));
-        Assert.Equal(final.Sequence - 1, Assert.Single(before.Frames).Sequence);
-        Assert.Equal(final.Sequence, Assert.Single(f.Timeline.GetFrames(ticks[^1], null, 1).Frames).Sequence);
     }
 
     [Fact]

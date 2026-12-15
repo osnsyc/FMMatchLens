@@ -29,12 +29,11 @@ internal sealed partial class ApiServer : IDisposable
         _compression = compression;
     }
 
-    public bool AllowLegacy => _options.AllowLegacy;
     public void Dispose() { }
 
     private object Capabilities() => new
     {
-        apiVersion = "v1", legacy = AllowLegacy,
+        apiVersion = "v1",
         archives = _catalog != null, assets = true, gzip = _compression, maxRequests = 16, live = true, profiles = _options.Analysis ? new[] { "full", "motion", "analysis" } : new[] { "full", "motion" },
         modules = new[] { "summary", "motion", "statistics", "metadata", "ratings", "momentum", "tactics" },
         webSocket = _options.WebSockets, topics = _options.WebSockets ? Topics : Array.Empty<string>(),

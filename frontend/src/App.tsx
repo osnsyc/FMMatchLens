@@ -1,5 +1,4 @@
 import { ConnectionContext, useConnection } from "@/api/useConnection"
-import { ApiConnection } from "@/components/ApiConnection"
 import { useAppSettings } from "@/lib/appSettings"
 import { useStoredChoice, useStoredPreference } from "@/hooks/useStoredPreference"
 import { defaultKeyStatOrder, defaultKeyStatSelection, parseKeyStatOrder } from "@/lib/playerStatMetrics"
@@ -51,7 +50,6 @@ import { ThemeToggle } from "@/components/ThemeToggle"
 import { SettingsDialog } from "@/components/SettingsDialog"
 import { useTheme } from "@/components/theme-provider"
 import { useRealtimeMatch, type RealtimeFrame } from "@/api/realtimeMatch"
-import { TacticalWireState } from "@/components/formation/tactics"
 import {
   defaultBackendUrl,
   loadBackendUrl,
@@ -200,9 +198,8 @@ export function App() {
   const [replayMotionSource] = useState(() => new ReplayMotionSource())
   const connection = useConnection(backendUrl, liveConnectionEnabled)
   const v1 = connection.client
-  const allowLegacy = connection.legacy
   const realtimeMatch = useRealtimeMatch(
-    replayMatch === null && liveConnectionEnabled && (allowLegacy || !!v1),
+    replayMatch === null && liveConnectionEnabled && !!v1,
     backendUrl,
     liveMotionSource,
     v1
@@ -401,29 +398,9 @@ export function App() {
       }
 
       if (v1) return v1.window(fromTick, toTick, activeMatchId, signal)
-      if (!allowLegacy || !liveConnectionEnabled) return []
-      const limit = Math.max(1, toTick - fromTick + 1)
-      const response = await fetch(
-        `${backendUrl}/api/match/frames?fromTick=${fromTick}&toTick=${toTick}&stride=1&limit=${limit}`,
-        { cache: "no-store", signal }
-      )
-      if (!response.ok) throw new Error(`HTTP ${response.status}`)
-      const slice = (await response.json()) as {
-        matchId?: string
-        frames: RealtimeFrame[]
-      }
-      if (
-        signal.aborted ||
-        (activeMatchId && slice.matchId && slice.matchId !== activeMatchId)
-      ) {
-        return []
-      }
-      const tactics = new TacticalWireState()
-      return slice.frames
-        .map((frame) => tactics.hydrate(frame))
-        .filter((frame) => frame.tick <= toTick)
+      return []
     },
-    [activeMatchId, backendUrl, isReplayMode, tacticalReplayFrames, v1, allowLegacy, liveConnectionEnabled]
+    [activeMatchId, isReplayMode, tacticalReplayFrames, v1]
   )
   const pinnedPlayerMatchScope = pinnedPlayerMatchScopeKey(sourceMatch)
   const pinnedPlayerMatchScopeRef = useRef(pinnedPlayerMatchScope)
@@ -677,9 +654,6 @@ export function App() {
                   </AccordionContent>
                 </AccordionItem>
               </Accordion>
-              <div className="mt-2 w-full max-w-xs">
-                <ApiConnection key={backendUrl} />
-              </div>
               <input
                 ref={fileInputRef}
                 type="file"
@@ -1163,7 +1137,7 @@ export function App() {
                 <MatchTimeline
                   match={match}
                   initialLocalArchive={startupArchive}
-                  localConnectionEnabled={liveConnectionEnabled && (allowLegacy || !!v1?.caps.archives || !!v1?.caps.legacy)}
+                  localConnectionEnabled={liveConnectionEnabled && !!v1?.caps.archives}
                   backendUrl={backendUrl}
                   onReplayFrame={showReplayFrame}
                   onReplayFramesChange={setTacticalReplayFrames}

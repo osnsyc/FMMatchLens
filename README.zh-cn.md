@@ -119,8 +119,6 @@ Football Manager 2026/
    <游戏根目录>/BepInEx/config/com.fmmatchlens.plugin.cfg
    ```
 
-To try the HTTP and WebSocket v1 preview, set `Enabled = true` under `[V1]`, restart the game and select **Try v1** in the dashboard. No pairing is required. Set `AllowLegacy = false` once all clients use v1. The plugin defaults to the legacy API.
-
 ### 4. 下载并打开数据面板
 
 1. 从同一个 Release 下载 `FMMatchLens-dashboard-v版本号.zip`。
@@ -144,7 +142,7 @@ To try the HTTP and WebSocket v1 preview, set `Enabled = true` under `[V1]`, res
 
 1. 游戏可以正常启动并进入主菜单。
 2. `BepInEx/LogOutput.log` 中能搜索到 `FMMatchLens` 和 `loaded`。
-3. 在游戏运行时，用浏览器打开 <http://127.0.0.1:16726/api/health>：
+3. 在游戏运行时，用浏览器打开 <http://127.0.0.1:16726/api/v1/health>：
    - 能看到一段 JSON 文本，表示插件和本地接口工作正常。
    - 显示“无法访问”或“连接被拒绝”，表示插件没有加载，或游戏已经关闭。
 4. 双击面板的 `index.html`，然后进入比赛；出现双方球队和比赛数据即表示安装完成。
@@ -191,7 +189,7 @@ To try the HTTP and WebSocket v1 preview, set `Enabled = true` under `[V1]`, res
 | 现象 | 优先检查 |
 | --- | --- |
 | 游戏能启动，但日志中完全没有 `FMMatchLens` | DLL 是否位于准确路径；BepInEx 是否为 IL2CPP x64 版本；压缩包是否已解除锁定 |
-| `/api/health` 无法打开 | 游戏是否仍在运行；日志中是否出现插件加载失败或端口 `16726` 被占用 |
+| `/api/v1/health` 无法打开 | 游戏是否仍在运行；日志中是否出现插件加载失败或端口 `16726` 被占用 |
 | 健康检查正常，但面板没有实时数据 | 是否已经进入实际比赛；FM 与 FMMatchLens 版本是否兼容；日志中是否有 Hook 相关警告 |
 
 ## 插件配置

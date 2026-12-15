@@ -55,7 +55,7 @@ public sealed class Plugin : BasePlugin
         PluginLogger.Info($"Archive writer compression: {archiveOptions.Compression}, chunk ticks: {archiveOptions.ChunkTicks}.");
         _graphicsAssets = new GameGraphicsResolver(GameGraphicsLookup.Resolve);
         var realtimeTimeline = new RealtimeMatchTimeline(_archiveStore, _graphicsAssets, publishReads: options.EnableSdk.Value ||
-            (options.EnableHttp.Value && options.EnableV1.Value));
+            options.EnableHttp.Value);
         if (realtimeTimeline.Reads is { } source) _queries = new(source, LensAvailability.Pending);
         long nextGraphicsRefresh = 0;
         GraphicsPump.Step = () =>
@@ -93,7 +93,7 @@ public sealed class Plugin : BasePlugin
         {
             _apiServer = new LocalApiServer(realtimeTimeline, _archiveStore, _graphicsAssets,
                 PluginLogger.Info, PluginLogger.Warning,
-                v1: options.EnableV1.Value ? new ApiOptions(options.AllowLegacy.Value, WebSockets: options.EnableV1WebSockets.Value, Analysis: options.EnableV1Analysis.Value, Catalog: options.EnableCatalog.Value) : null, queries: _queries);
+                queries: _queries);
             try { _apiServer.Start(); }
             catch (Exception ex)
             {

@@ -15,11 +15,11 @@ public sealed partial class V1Tests
         Assert.Equal((HttpStatusCode)428, (await _http.PatchAsJsonAsync("library/preferences", new { })).StatusCode);
         using var timeout = new CancellationTokenSource(5000);
         using var socket = await Connect(timeout.Token);
-        await LegacyTests.Receive(socket, timeout.Token);
+        await ApiTestHost.Receive(socket, timeout.Token);
         var response = await _http.PostAsync("library/refresh", null);
         Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
         var id = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("scanId").GetString();
-        var change = await LegacyTests.Receive(socket, timeout.Token);
+        var change = await ApiTestHost.Receive(socket, timeout.Token);
         Assert.Contains("libraryChanged", change.GetProperty("changed").EnumerateArray().Select(x => x.GetString()));
         while ((await Get("library/status")).GetProperty("completedScanId").GetString() != id)
             await Task.Delay(10, timeout.Token);
@@ -45,8 +45,8 @@ public sealed partial class V1Tests
         raw.MomentumEventCount = 1;
         Assert.True(f.Timeline.Append(raw));
         f.Timeline.MarkEnded(1);
-        using var server = new LocalApiServer(f.Timeline, f.Store, f.Graphics, v1: new());
-        using var http = LegacyTests.Start(server);
+        using var server = new LocalApiServer(f.Timeline, f.Store, f.Graphics, options: new());
+        using var http = ApiTestHost.Start(server);
         http.BaseAddress = new Uri(http.BaseAddress!, "v1/");
         const string first = "a", second = "b";
         var original = (await http.GetFromJsonAsync<JsonElement>("archives")).GetProperty("items")[0].GetProperty("id").GetString();

@@ -21,8 +21,8 @@ async function download(client: V1Client, path: string) {
 
 // Route dashboard asset URLs through the selected v1 backend.
 export function apiImage(client: V1Client | undefined, src?: string) {
-  if (!client || !src?.startsWith(client.base + "/api/assets/")) return
-  const path = src.slice(client.base.length + 5)
+  if (!client || !src?.startsWith(client.base + "/api/v1/assets/")) return
+  const path = src.slice(client.base.length + 8)
   if (
     !/^assets\/(?:(?:comp|club)\/\d+\/logo|person\/\d+\/portrait)$/.test(path)
   )
@@ -46,8 +46,8 @@ export function useAsset(src?: string) {
   const state = useContext(ConnectionContext)
   const client = state?.client
   const local =
-    src && state && src.startsWith(state.connection.base + "/api/assets/")
-  const guarded = local && !state.legacy
+    src && state && src.startsWith(state.base + "/api/v1/assets/")
+  const guarded = !!local
   const [value, setValue] = useState<{
     client: V1Client
     src: string

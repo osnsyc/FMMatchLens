@@ -235,7 +235,6 @@ export interface Health {
 export interface Capabilities {
   historyFormats?: string[]
   apiVersion: "v1"
-  legacy: boolean
   archives: boolean
   assets: boolean
   gzip: boolean

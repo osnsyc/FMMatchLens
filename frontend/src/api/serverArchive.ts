@@ -3,21 +3,11 @@ import type { V1Client } from "./v1Client"
 import type { ArchiveSummary } from "@/api/archiveTypes"
 
 export async function fetchServerArchive(
-  apiBase: string,
+  api: V1Client,
   reference: string,
-  signal: AbortSignal,
-  api?: V1Client
+  signal: AbortSignal
 ) {
-  const response = api
-    ? await api.request(`archives/${encodeURIComponent(reference)}/file`, {
-        signal,
-      })
-    : await fetch(
-        `${apiBase}/api/archives/${encodeURIComponent(reference)}/file`,
-        {
-          signal,
-        }
-      )
+  const response = await api.request(`archives/${encodeURIComponent(reference)}/file`, { signal })
   if (!response.ok)
     throw new Error(`Archive download failed: HTTP ${response.status}`)
   const buffer = await response.arrayBuffer()

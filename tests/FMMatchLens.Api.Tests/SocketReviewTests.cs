@@ -16,7 +16,7 @@ public sealed partial class V1Tests
             {
                 var socket = await Connect(stop.Token);
                 sockets.Add(socket);
-                Assert.Equal("welcome", (await LegacyTests.Receive(socket, stop.Token)).GetProperty("type").GetString());
+                Assert.Equal("welcome", (await ApiTestHost.Receive(socket, stop.Token)).GetProperty("type").GetString());
             }
             Assert.Equal(HttpStatusCode.OK, (await _http.GetAsync("health", stop.Token)).StatusCode);
             using var extra = new ClientWebSocket();
@@ -39,6 +39,6 @@ public sealed partial class V1Tests
         socket.Options.Proxy = null;
         await socket.ConnectAsync(new Uri($"ws://127.0.0.1:{_http.BaseAddress!.Port}/api/v1/ws"), stop.Token);
         await socket.SendAsync(Encoding.UTF8.GetBytes(hello).AsMemory(), WebSocketMessageType.Text, true, stop.Token);
-        Assert.Equal(code, (await LegacyTests.Receive(socket, stop.Token)).GetProperty("code").GetString());
+        Assert.Equal(code, (await ApiTestHost.Receive(socket, stop.Token)).GetProperty("code").GetString());
     }
 }

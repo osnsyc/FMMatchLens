@@ -30,7 +30,8 @@ public sealed partial class V1Tests
         {
             var page = await Get(url);
             var rows = page.GetProperty("items").EnumerateArray().ToArray();
-            var expected = _f.Timeline.GetFrames(index + 1, null, 1, 4).Frames;
+            var frames = _f.Timeline.Reads!.Current.Session!.Frames;
+            var expected = Enumerable.Range(index, 4).Select(i => frames[i].Frame.ToWireFrame(i == index ? null : frames[i - 1].Frame)).ToArray();
             for (int i = 0; i < rows.Length; ++i)
             {
                 var frame = rows[i].GetProperty("frame");

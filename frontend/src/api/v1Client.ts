@@ -148,9 +148,6 @@ export class V1Client {
     this.analysis = analysis
   }
 
-  withAnalysis(analysis: boolean) {
-    return new V1Client(this.base, this.caps, analysis)
-  }
   libraryChanged() {
     this.libraryListeners.forEach((notify) => notify())
   }

@@ -9,7 +9,6 @@ import type { V1Client } from "./v1Client"
 import type { LiveMotionSource } from "@/api/liveMotionSource"
 import { startTransition, useEffect, useRef, useState } from "react"
 
-import { HeatmapDerivations } from "@/api/heatmap"
 import {
   attachAuxiliaryEventAnnotations,
   nativeMomentumEventAnnotations,
@@ -18,7 +17,7 @@ import {
 } from "@/api/momentumEventSemantics"
 import { HistoricalDerivations } from "@/api/replay/replayDerivations"
 import { reuseMatchSnapshot } from "@/lib/matchSnapshotReuse"
-import { cachedTacticalSnapshot, TacticalWireState } from "@/components/formation/tactics"
+import { cachedTacticalSnapshot } from "@/components/formation/tactics"
 import {
   calculateRatingContribution,
   decodeArchiveRatingInputs,
@@ -28,7 +27,6 @@ import {
   type RatingWeightConfiguration,
 } from "@/lib/ratingCalculator"
 import {
-  backendWebSocketUrl,
   defaultBackendUrl,
   loadBackendUrl,
 } from "@/api/backend"
@@ -53,7 +51,6 @@ import type {
   XgTimelinePoint,
 } from "@/types/match"
 
-const liveFramePageSize = 2_400
 
 export type RealtimeTeam = {
   openPlayXa?: number
@@ -434,267 +431,6 @@ export type RealtimeMatchMetadata = {
   players: RealtimePlayerMetadata[]
 }
 
-type RealtimeEnvelope = {
-  type: string
-  payload: unknown
-}
-
-type RealtimeFrameSlice = {
-  matchId?: string
-  status: string
-  totalFrameCount: number
-  frames: RealtimeFrame[]
-}
-
-/** Incremental historical state. Each accepted frame is visited exactly once. */
-/** @deprecated Legacy parity oracle; live and replay use HistoricalDerivations. */
-export class LegacyLiveDerivations {
-  private previous?: RealtimeFrame
-  private xg: XgTimelinePoint[] = [{ minute: 0, home: 0, away: 0 }]
-  private events: MatchEvent[] = []
-  private tactical = new Map<number, TacticalEventPoint>()
-  private momentum = new Map<number, MatchMomentumPoint>()
-  private rollingMomentum = new Map<number, MatchMomentumPoint>()
-  private heatmaps = new HeatmapDerivations()
-
-  reset() {
-    this.previous = undefined
-    this.xg = [{ minute: 0, home: 0, away: 0 }]
-    this.events = []
-    this.tactical.clear()
-    this.momentum.clear()
-    this.rollingMomentum.clear()
-    this.heatmaps.reset()
-  }
-
-  append(frames: readonly RealtimeFrame[]) {
-    for (const frame of frames) this.appendFrame(frame)
-  }
-
-  snapshot(currentTick: number) {
-    return {
-      xg: [...this.xg],
-      events: [...this.events],
-      tactical: [...this.tactical.values()].sort(
-        (left, right) => left.tick - right.tick
-      ),
-      heatmaps: this.heatmaps.snapshot(),
-      momentum: [...this.momentum.values()]
-        .filter((point) => point.timeTicks <= currentTick + 1_200)
-        .sort((left, right) => left.timeTicks - right.timeTicks),
-      rollingMomentum: [...this.rollingMomentum.values()].sort(
-        (left, right) => left.timeTicks - right.timeTicks
-      ),
-    }
-  }
-
-  private appendFrame(frame: RealtimeFrame) {
-    const minute = frameMinute(frame)
-    const xgPoint = { minute, home: frame.home.xg, away: frame.away.xg }
-    const lastXg = this.xg.at(-1)
-    if (lastXg?.minute === minute) this.xg[this.xg.length - 1] = xgPoint
-    else this.xg.push(xgPoint)
-
-    for (const point of frame.momentum) {
-      if (!Number.isFinite(point.value) || !Number.isFinite(point.timeTicks))
-        continue
-      this.momentum.set(point.timeTicks, {
-        ...point,
-        minute: (point.timeTicks + 1) / 240,
-      })
-    }
-    for (const point of frame.rollingMomentum) {
-      if (!Number.isFinite(point.value) || !Number.isFinite(point.timeTicks))
-        continue
-      this.rollingMomentum.set(point.timeTicks, {
-        ...point,
-        minute: point.timeTicks / 240,
-      })
-    }
-
-    this.appendNativeMomentumEvents(frame)
-    const previous = this.previous
-    if (previous) {
-      this.appendEvents(previous, frame)
-    }
-    this.heatmaps.append([frame])
-    this.previous = frame
-  }
-
-  private appendEvents(previous: RealtimeFrame, frame: RealtimeFrame) {
-    const previousPlayers = new Map(
-      previous.players.map((player) => [player.playerId, player])
-    )
-    let identifiedHomeGoals = 0
-    let identifiedAwayGoals = 0
-    for (const player of frame.players) {
-      const old = previousPlayers.get(player.playerId)
-      if (!old) continue
-      const goalDelta = Math.max(0, player.goals - old.goals)
-      const assistDelta = Math.max(0, player.assists - old.assists)
-      const ownGoalDelta = Math.max(0, player.ownGoals - old.ownGoals)
-      for (let count = 0; count < goalDelta; count += 1) {
-        this.events.push({
-          id: `${frame.matchId}-player-${player.playerId}-goal-${player.goals - goalDelta + count + 1}-${frame.tick}`,
-          type: "goal",
-          minute: frameMinute(frame),
-          tick: frame.tick,
-          team: player.team,
-          playerId: player.playerId,
-        })
-        if (player.team === "home") identifiedHomeGoals += 1
-        else identifiedAwayGoals += 1
-      }
-      for (let count = 0; count < assistDelta; count += 1) {
-        this.events.push({
-          id: `${frame.matchId}-player-${player.playerId}-assist-${player.assists - assistDelta + count + 1}-${frame.tick}`,
-          type: "assist_candidate",
-          minute: frameMinute(frame),
-          tick: frame.tick,
-          team: player.team,
-          playerId: player.playerId,
-        })
-      }
-      for (let count = 0; count < ownGoalDelta; count += 1) {
-        const scoringTeam = oppositeTeam(player.team)
-        this.events.push({
-          id: `${frame.matchId}-player-${player.playerId}-own-goal-${frame.tick}-${count}`,
-          type: "own_goal",
-          minute: frameMinute(frame),
-          tick: frame.tick,
-          team: player.team,
-          playerId: player.playerId,
-        })
-        if (scoringTeam === "home") identifiedHomeGoals += 1
-        else identifiedAwayGoals += 1
-      }
-    }
-    appendUnidentifiedGoals(
-      this.events,
-      frame,
-      "home",
-      Math.max(0, frame.home.goals - previous.home.goals - identifiedHomeGoals)
-    )
-    appendUnidentifiedGoals(
-      this.events,
-      frame,
-      "away",
-      Math.max(0, frame.away.goals - previous.away.goals - identifiedAwayGoals)
-    )
-  }
-
-  private appendNativeMomentumEvents(frame: RealtimeFrame) {
-    const halfWidth = validPitchHalf(frame.halfPitchWidth)
-    const halfLength = validPitchHalf(frame.halfPitchLength)
-    if (!halfWidth || !halfLength) return
-    for (const item of frame.momentumEvents) {
-      if (item.eventType === 20 || item.eventType === 21) {
-        const type = item.eventType === 20 ? "yellow_card" : "red_card"
-        const id = `${frame.matchId}-native-${type}-${item.sequenceIndex}`
-        if (!this.events.some((event) => event.id === id)) {
-          const displayTick = nativeMomentumEventDisplayTick(frame, item)
-          this.events.push({
-            id,
-            type,
-            minute: Math.floor(displayTick / 240),
-            tick: item.tick,
-            team: item.team,
-            playerId: item.playerId,
-          })
-        }
-      }
-      const metricId = nativeMomentumEventMetric(item.eventType)
-      if (!metricId) continue
-      const metricIds = nativeMomentumEventMetricIds(item, metricId)
-      const rotateForDisplay = nativeMomentumEventNeedsDisplayRotation(item)
-      const rawStartLateral = finiteCoordinate(
-        item.trajectoryStartLateralPosition
-      )
-      const rawStartLongitudinal = finiteCoordinate(
-        item.trajectoryStartLongitudinalPosition
-      )
-      const rawEndLateral = finiteCoordinate(item.trajectoryEndLateralPosition)
-      const rawEndLongitudinal = finiteCoordinate(
-        item.trajectoryEndLongitudinalPosition
-      )
-      const anchorLateral = rotateForDisplay
-        ? -item.lateralPosition
-        : item.lateralPosition
-      const anchorLongitudinal = rotateForDisplay
-        ? -item.longitudinalPosition
-        : item.longitudinalPosition
-      const trajectoryStartLateral =
-        rawStartLateral == null
-          ? undefined
-          : rotateForDisplay
-            ? -rawStartLateral
-            : rawStartLateral
-      const trajectoryStartLongitudinal =
-        rawStartLongitudinal == null
-          ? undefined
-          : rotateForDisplay
-            ? -rawStartLongitudinal
-            : rawStartLongitudinal
-      const endLateral =
-        rawEndLateral == null
-          ? undefined
-          : rotateForDisplay
-            ? -rawEndLateral
-            : rawEndLateral
-      const endLongitudinal =
-        rawEndLongitudinal == null
-          ? undefined
-          : rotateForDisplay
-            ? -rawEndLongitudinal
-            : rawEndLongitudinal
-      const trajectoryPoints = normalizeMomentumTrajectory(
-        item,
-        rotateForDisplay,
-        halfWidth,
-        halfLength
-      )
-      const displayTick = nativeMomentumEventDisplayTick(frame, item)
-      this.tactical.set(item.sequenceIndex, {
-        id: `${frame.matchId}-native-momentum-${item.sequenceIndex}`,
-        metricId,
-        metricIds,
-        playerId: item.playerId,
-        receiverPlayerId: item.receiverPlayerId || undefined,
-        team: item.team,
-        tick: item.tick,
-        displayTick,
-        minute: Math.floor(displayTick / 240),
-        x: normalize(anchorLongitudinal, -halfLength, halfLength),
-        y: normalize(anchorLateral, -halfWidth, halfWidth),
-        anchorX: normalize(anchorLongitudinal, -halfLength, halfLength),
-        anchorY: normalize(anchorLateral, -halfWidth, halfWidth),
-        trajectoryStartX:
-          trajectoryStartLongitudinal == null
-            ? undefined
-            : normalize(trajectoryStartLongitudinal, -halfLength, halfLength),
-        trajectoryStartY:
-          trajectoryStartLateral == null
-            ? undefined
-            : normalize(trajectoryStartLateral, -halfWidth, halfWidth),
-        trajectoryPoints,
-        endX:
-          endLongitudinal == null
-            ? undefined
-            : normalize(endLongitudinal, -halfLength, halfLength),
-        endY:
-          endLateral == null
-            ? undefined
-            : normalize(endLateral, -halfWidth, halfWidth),
-        nativeEventType: item.eventType,
-        flags: item.flags,
-        sequenceIndex: item.sequenceIndex,
-        completionTick: item.completionTick,
-        annotations: nativeMomentumEventAnnotations(item),
-      })
-    }
-  }
-}
-
 export function useRealtimeMatch(
   enabled = true,
   backendUrl = defaultBackendUrl,
@@ -714,23 +450,10 @@ export function useRealtimeMatch(
     // the caller explicitly enables live connectivity.
     motionSource?.reset()
     motionSource?.resetMovement()
-    if (!enabled) return
-
-    const apiBase = backendUrl
-    const webSocketUrl = backendWebSocketUrl(backendUrl)
+    if (!enabled || !v1) return
 
     let disposed = false
-    let connectionGeneration = 0
-    let controller = new AbortController()
-    const liveFetch: typeof fetch = (input, init) =>
-      fetch(input, { ...init, signal: controller.signal })
-    let socket: WebSocket | null = null
-    let reconnectTimer: number | undefined
-    let latestFrame: RealtimeFrame | null = null
-    let liveRatingInputs = new Map<number, ArchiveRatingInputs>()
     let historyRatingInputs = new Map<number, ArchiveRatingInputs>()
-    const liveTactics = new TacticalWireState()
-    const historyTactics = new TacticalWireState()
     const liveRatingContributions = new RatingContributionResolverCache()
     const ratingConfiguration = observedRatingWeightConfiguration
     let historyMatchId = ""
@@ -738,51 +461,10 @@ export function useRealtimeMatch(
     let historyLastSequence = -1
     let isFullTime = false
     let reportDataReady = false
-    let metadataSynced = false
     let formations = new FormationTimeline()
     let publishedSnapshot: MatchSnapshot | undefined
     let derived = new HistoricalDerivations()
     let historical = derived.snapshot(0)
-    let syncing = false
-    let syncPending = false
-
-    const fetchMetadata = async () => {
-      const generation = connectionGeneration
-      metadataSynced = false
-      try {
-        const response = await liveFetch(`${apiBase}/api/match/meta`, {
-          cache: "no-store",
-        })
-        if (!response.ok) return false
-        const next = (await response.json()) as RealtimeMatchMetadata | null
-        if (
-          disposed ||
-          generation !== connectionGeneration ||
-          (next?.matchId &&
-            latestFrame?.matchId &&
-            next.matchId !== latestFrame.matchId)
-        )
-          return false
-        const changed =
-          JSON.stringify(next) !== JSON.stringify(metadata.current)
-        if (changed) metadata.current = next
-        if (latestFrame && next?.matchId === latestFrame.matchId) {
-          const hydrated = hydratePitchDimensions(latestFrame, next)
-          if (hydrated !== latestFrame) {
-            latestFrame = hydrated
-            motionSource?.publish(latestFrame, false)
-          }
-        }
-        metadataSynced = Boolean(
-          next?.matchId && next.matchId === latestFrame?.matchId
-        )
-        return changed
-      } catch {
-        // Metadata is retried on future snapshots.
-        return false
-      }
-    }
-
     const publish = (frame: RealtimeFrame | null, lowPriority: boolean) => {
       if (disposed || !enabledRef.current || !frame) return
       const commit = () => {
@@ -830,9 +512,7 @@ export function useRealtimeMatch(
       historyLastSequence = -1
       isFullTime = false
       reportDataReady = false
-      metadataSynced = false
       formations = new FormationTimeline()
-      liveRatingInputs = new Map()
       historyRatingInputs = new Map()
       liveRatingContributions.clear()
       publishedSnapshot = undefined
@@ -841,328 +521,106 @@ export function useRealtimeMatch(
       if (metadata.current?.matchId !== matchId) metadata.current = null
     }
 
-    if (v1) {
-      let tail = new LiveTail()
-      metadata.current = null
-      let current: RealtimeFrame | undefined
-      const hydrate = (raw: RealtimeFrame) =>
-        hydrateRealtimeRatingFrame(hydratePitchDimensions(raw, metadata.current), historyRatingInputs)
-      const commitHistory = (frames: RealtimeFrame[]) => {
-        if (!frames.length) return
-        for (const frame of frames) formations.append(frame, metadata.current)
-        derived.append(frames)
-        motionSource?.ingestMovementFrames(frames)
-        historical = derived.snapshot(frames.at(-1)!.tick)
-      }
-      const stop = connectV1(v1, {
-        reset(matchId) {
-          resetFor(matchId, true)
-          latestFrame = null
-          metadata.current = null
-          current = undefined
-          tail = new LiveTail()
-          setMatch(null)
-        },
-        disconnected() { motionSource?.setStatus("disconnected") },
-        metadata(value) {
-          metadata.current = value
-          if (current) {
-            current = hydratePitchDimensions(current, value)
-            motionSource?.publish(current, false)
-            publish(current, true)
-          }
-        },
-        current(frame) {
-          current = hydrate(frame)
+    let tail = new LiveTail()
+    metadata.current = null
+    let current: RealtimeFrame | undefined
+    const hydrate = (raw: RealtimeFrame) =>
+      hydrateRealtimeRatingFrame(hydratePitchDimensions(raw, metadata.current), historyRatingInputs)
+    const commitHistory = (frames: RealtimeFrame[]) => {
+      if (!frames.length) return
+      for (const frame of frames) formations.append(frame, metadata.current)
+      derived.append(frames)
+      motionSource?.ingestMovementFrames(frames)
+      historical = derived.snapshot(frames.at(-1)!.tick)
+    }
+    const stop = connectV1(v1, {
+      reset(matchId) {
+        resetFor(matchId, true)
+        metadata.current = null
+        current = undefined
+        tail = new LiveTail()
+        setMatch(null)
+      },
+      disconnected() { motionSource?.setStatus("disconnected") },
+      metadata(value) {
+        metadata.current = value
+        if (current) {
+          current = hydratePitchDimensions(current, value)
           motionSource?.publish(current, false)
-          publish(current, false)
-        },
-        motion(message) {
-          if (!current || !message.live.summary || current.matchId !== message.live.matchId) return
-          const summary = message.live.summary
-          const sample = message.motion as unknown as {
-            source: { tick: number; displayTick: number; captureSequence: string; period: number }
-            ballPosition?: { x: number; y: number; z: number }
-            players: { playerId: string; position?: { x: number; y: number }; isOnPitch: boolean;
-              isBallHolder: boolean; movement?: { speedMetersPerSecond: number; angleDegrees: number } }[]
-          }
-          const ball = sample.ballPosition
-          const byId = new Map(sample.players.map(p => [Number(p.playerId), p]))
-          current = {
-            ...current, tick: sample.source.tick, displayTick: sample.source.displayTick, period: sample.source.period,
-            sequence: Number(sample.source.captureSequence),
-            home: { ...current.home, goals: summary.homeGoals },
-            away: { ...current.away, goals: summary.awayGoals },
-            ballHolderPlayerId: summary.ballHolderPlayerId ? Number(summary.ballHolderPlayerId) : undefined,
-            possessionTeam: (summary.possessionTeam ?? undefined) as TeamSide | undefined,
-            ballXCentimeters: ball ? ball.x * 100 : NaN,
-            ballYCentimeters: ball ? ball.y * 100 : NaN,
-            ballZCentimeters: ball ? ball.z * 100 : NaN,
-            players: current.players.map(player => {
-              const next = byId.get(player.playerId)
-              return next ? {
-                ...player, isOnPitch: next.isOnPitch, isBallHolder: next.isBallHolder,
-                x: next.position?.x ?? player.x, y: next.position?.y ?? player.y,
-                speedCentimetersPerSecond: next.movement ? next.movement.speedMetersPerSecond * 100 : undefined,
-                angleDegrees: next.movement?.angleDegrees,
-              } : player
-            }),
-          }
-          motionSource?.publish(current)
-          publish(current, false)
-        },
-        page(batch) {
-          const { sealed, latest } = tail.push(batch, hydrate)
-          commitHistory(sealed)
-          if (!latest) return
-          historyLastTick = latest.tick
-          historyLastSequence = latest.sequence
-          if (!current || latest.tick > current.tick ||
-            (latest.tick === current.tick && latest.sequence >= current.sequence)) current = latest
-          if (batch.last || !publishedSnapshot) {
-            motionSource?.publish(current, false)
-            publish(current, true)
-          }
-        },
-        settled(finished) {
-          if (finished) {
-            const last = tail.finish()
-            if (last) commitHistory([last])
-            isFullTime = true
-            reportDataReady = metadata.current?.matchId === current?.matchId
-            motionSource?.setStatus("ended")
-          }
-          if (current) publish(current, true)
-        },
-      })
-      return () => {
-        disposed = true
-        stop()
-        motionSource?.reset()
-        motionSource?.resetMovement()
-      }
-    }
-
-    const applyTimelineStatus = (status: { matchId?: string; status: string }) => {
-      if (
-        status.status !== "ended" ||
-        !status.matchId ||
-        status.matchId !== latestFrame?.matchId
-      )
-        return
-      motionSource?.setStatus("ended")
-      if (isFullTime) return
-      isFullTime = true
-    }
-
-    const syncHistory = async () => {
-      if (!enabledRef.current) return
-      if (syncing) {
-        syncPending = true
-        return
-      }
-
-      const generation = connectionGeneration
-      syncing = true
-      syncPending = false
-      try {
-        const fullTimeBeforeMetadata = isFullTime
-        const metadataChanged = await fetchMetadata()
-        let keepLoading = true
-        let changed = false
-        let completedFrame: RealtimeFrame | undefined
-        while (!disposed && enabledRef.current && keepLoading) {
-          // Re-read the last tick: the plugin can replace it with its final frame.
-          const fromTick = Math.max(0, historyLastTick)
-          const response = await liveFetch(
-            `${apiBase}/api/match/frames?fromTick=${fromTick}&stride=1&limit=${liveFramePageSize}`
-          )
-          if (!response.ok) throw new Error("live frame read failed")
-          const slice = (await response.json()) as RealtimeFrameSlice
-          if (disposed || generation !== connectionGeneration) return
-          // An old request may finish after the WebSocket has already switched
-          // to a new match. Never let that response roll live state backwards.
-          if (
-            slice.matchId &&
-            latestFrame?.matchId &&
-            slice.matchId !== latestFrame.matchId
-          )
-            return
-          if (slice.matchId) resetFor(slice.matchId)
-          applyTimelineStatus(slice)
-          const hydratedFrames = slice.frames.map((frame) =>
-            hydrateRealtimeRatingFrame(
-              hydratePitchDimensions(historyTactics.hydrate(frame), metadata.current),
-              historyRatingInputs
-            )
-          )
-          const additions = hydratedFrames.filter(
-            (frame) =>
-              frame.tick > historyLastTick ||
-              (frame.tick === historyLastTick &&
-                frame.sequence > historyLastSequence)
-          )
-          for (const frame of additions)
-            formations.append(frame, metadata.current)
-          derived.append(additions)
-          motionSource?.ingestMovementFrames(additions)
-          if (additions.length > 0) {
-            historyLastTick = additions.at(-1)!.tick
-            historyLastSequence = additions.at(-1)!.sequence
-          }
-          changed ||= additions.length > 0
-          keepLoading =
-            slice.frames.length >= liveFramePageSize && additions.length > 0
-          if (slice.status === "ended" && !keepLoading)
-            completedFrame = hydratedFrames.at(-1)
+          publish(current, true)
         }
-        if (disposed || generation !== connectionGeneration || !enabledRef.current)
-          return
-        if (completedFrame && completedFrame.matchId === latestFrame?.matchId) {
-          // The final replacement can arrive over HTTP without another WS tick.
-          if (
-            completedFrame.tick > latestFrame.tick ||
-            (completedFrame.tick === latestFrame.tick &&
-              completedFrame.sequence >= latestFrame.sequence)
-          )
-            latestFrame = completedFrame
+      },
+      current(frame) {
+        current = hydrate(frame)
+        motionSource?.publish(current, false)
+        publish(current, false)
+      },
+      motion(message) {
+        if (!current || !message.live.summary || current.matchId !== message.live.matchId) return
+        const summary = message.live.summary
+        const sample = message.motion as unknown as {
+          source: { tick: number; displayTick: number; captureSequence: string; period: number }
+          ballPosition?: { x: number; y: number; z: number }
+          players: { playerId: string; position?: { x: number; y: number }; isOnPitch: boolean;
+            isBallHolder: boolean; movement?: { speedMetersPerSecond: number; angleDegrees: number } }[]
         }
-        const nextReportDataReady = Boolean(
-          completedFrame &&
-          completedFrame.matchId === latestFrame?.matchId &&
-          completedFrame.tick === latestFrame.tick &&
-          completedFrame.sequence === latestFrame.sequence &&
-          // A sync that began before full time may have fetched pre-POM metadata.
-          // Wait for the next normal sync; no report-only request is necessary.
-          fullTimeBeforeMetadata &&
-          metadataSynced &&
-          metadata.current?.matchId === latestFrame.matchId
-        )
-        const reportReadinessChanged = reportDataReady !== nextReportDataReady
-        reportDataReady = nextReportDataReady
-        if (changed)
-          historical = derived.snapshot(latestFrame?.tick ?? historyLastTick)
-        if (
-          changed || metadataChanged || reportReadinessChanged ||
-          publishedSnapshot?.isFullTime !== isFullTime
-        ) publish(latestFrame, true)
-      } catch {
-        // WebSocket still keeps the current score/player state live. The next
-        // low-frequency sync retries the missing historical range.
-      } finally {
-        syncing = false
-        if (syncPending && !disposed && enabledRef.current) {
-          syncPending = false
-          void syncHistory()
+        const ball = sample.ballPosition
+        const byId = new Map(sample.players.map(p => [Number(p.playerId), p]))
+        current = {
+          ...current, tick: sample.source.tick, displayTick: sample.source.displayTick, period: sample.source.period,
+          sequence: Number(sample.source.captureSequence),
+          home: { ...current.home, goals: summary.homeGoals },
+          away: { ...current.away, goals: summary.awayGoals },
+          ballHolderPlayerId: summary.ballHolderPlayerId ? Number(summary.ballHolderPlayerId) : undefined,
+          possessionTeam: (summary.possessionTeam ?? undefined) as TeamSide | undefined,
+          ballXCentimeters: ball ? ball.x * 100 : NaN,
+          ballYCentimeters: ball ? ball.y * 100 : NaN,
+          ballZCentimeters: ball ? ball.z * 100 : NaN,
+          players: current.players.map(player => {
+            const next = byId.get(player.playerId)
+            return next ? {
+              ...player, isOnPitch: next.isOnPitch, isBallHolder: next.isBallHolder,
+              x: next.position?.x ?? player.x, y: next.position?.y ?? player.y,
+              speedCentimetersPerSecond: next.movement ? next.movement.speedMetersPerSecond * 100 : undefined,
+              angleDegrees: next.movement?.angleDegrees,
+            } : player
+          }),
         }
-      }
-    }
-
-    const fetchCurrent = async () => {
-      const generation = connectionGeneration
-      try {
-        const expected = latestFrame
-        const response = await liveFetch(`${apiBase}/api/match/current`)
-        if (!response.ok) return
-        const rawFrame = (await response.json()) as RealtimeFrame | null
-        if (
-          disposed ||
-          generation !== connectionGeneration ||
-          latestFrame !== expected
-        )
-          return
-        if (rawFrame?.matchId) {
-          resetFor(rawFrame.matchId)
-          const frame = hydrateRealtimeRatingFrame(
-            hydratePitchDimensions(liveTactics.hydrate(rawFrame), metadata.current),
-            liveRatingInputs
-          )
-          latestFrame = frame
-          motionSource?.publish(frame, false)
-          publish(frame, false)
+        motionSource?.publish(current)
+        publish(current, false)
+      },
+      page(batch) {
+        const { sealed, latest } = tail.push(batch, hydrate)
+        commitHistory(sealed)
+        if (!latest) return
+        historyLastTick = latest.tick
+        historyLastSequence = latest.sequence
+        if (!current || latest.tick > current.tick ||
+          (latest.tick === current.tick && latest.sequence >= current.sequence)) current = latest
+        if (batch.last || !publishedSnapshot) {
+          motionSource?.publish(current, false)
+          publish(current, true)
         }
-      } catch {
-        // The plugin may not be running yet; reconnect and polling handle recovery.
-      }
-    }
-
-    const connect = () => {
-      if (disposed) return
-
-      connectionGeneration++
-      if (controller.signal.aborted) controller = new AbortController()
-      socket = new WebSocket(webSocketUrl)
-      const connection = socket
-      socket.onopen = () => {
-        if (disposed || socket !== connection) return
-        motionSource?.reset()
-        motionSource?.setStatus("buffering")
-        if (enabledRef.current) {
-          void fetchCurrent()
-          void syncHistory()
+      },
+      settled(finished) {
+        if (finished) {
+          const last = tail.finish()
+          if (last) commitHistory([last])
+          isFullTime = true
+          reportDataReady = metadata.current?.matchId === current?.matchId
+          motionSource?.setStatus("ended")
         }
-      }
-      socket.onmessage = (event: MessageEvent<string>) => {
-        if (disposed || socket !== connection) return
-        try {
-          const envelope = JSON.parse(event.data) as RealtimeEnvelope
-          if (envelope.type === "realtime_tick") {
-            const rawFrame = envelope.payload as RealtimeFrame
-            if (!rawFrame?.matchId) return
-            if (
-              latestFrame?.matchId === rawFrame.matchId &&
-              (rawFrame.tick < latestFrame.tick ||
-                (rawFrame.tick === latestFrame.tick &&
-                  rawFrame.sequence < latestFrame.sequence))
-            )
-              return
-            resetFor(rawFrame.matchId)
-            const frame = hydrateRealtimeRatingFrame(
-              hydratePitchDimensions(liveTactics.hydrate(rawFrame), metadata.current),
-              liveRatingInputs
-            )
-            latestFrame = frame
-            motionSource?.publish(frame)
-            // The 250ms WebSocket path only builds the current snapshot. No
-            // historical scan, HTTP round-trip, or heatmap aggregation occurs.
-            publish(frame, false)
-          }
-        } catch {
-          // Ignore malformed or unrelated development messages.
-        }
-      }
-      socket.onclose = () => {
-        if (socket !== connection) return
-        connectionGeneration++
-        controller.abort()
-        motionSource?.setStatus("disconnected")
-        if (!disposed) {
-          reconnectTimer = window.setTimeout(connect, 2_000)
-        }
-      }
-      socket.onerror = () => socket?.close()
-    }
-
-    const syncTimer = window.setInterval(() => {
-      if (enabledRef.current) void syncHistory()
-    }, 1_000)
-    connect()
-
+        if (current) publish(current, true)
+      },
+    })
     return () => {
       disposed = true
-      controller.abort()
+      stop()
       motionSource?.reset()
       motionSource?.resetMovement()
-      if (socket)
-        socket.onopen =
-          socket.onmessage =
-          socket.onclose =
-          socket.onerror =
-            null
-      if (reconnectTimer !== undefined) window.clearTimeout(reconnectTimer)
-      window.clearInterval(syncTimer)
-      socket?.close()
     }
+
+
   }, [backendUrl, enabled, motionSource, v1])
 
   return enabled && match?.backendUrl === backendUrl && match.v1 === v1 ? match.value : null
@@ -2196,7 +1654,7 @@ export function graphicsAssetUrl(
   uid: number,
   imageType: string
 ): string {
-  return `${loadBackendUrl()}/api/assets/${encodeURIComponent(entityType)}/${uid}/${encodeURIComponent(imageType)}`
+  return `${loadBackendUrl()}/api/v1/assets/${encodeURIComponent(entityType)}/${uid}/${encodeURIComponent(imageType)}`
 }
 
 export function archivedAssetUrl(path: string | undefined) {
