@@ -3,7 +3,6 @@ import {
   playerInstructions,
   mentalities,
 } from "@/components/formation/data/instructionDefinitions"
-import { teamTacticsZh } from "@/i18n/teamTactics"
 import {
   decodeFormation,
   decodePosition,
@@ -283,15 +282,11 @@ export function decodeConfiguration(
       name:
         mentalities.find((m) => m.value === config.mentality)?.name ??
         "Unknown",
-      nameZh:
-        teamTacticsZh.mentalities[config.mentality] ?? teamTacticsZh.unknown,
     },
     style: {
       key: config.styleKey,
       type: styleType,
       name: styleType === undefined ? undefined : tacticalStyles[styleType],
-      nameZh:
-        styleType === undefined ? undefined : teamTacticsZh.styles[styleType],
       configurationName: utf8(config.nameUtf8),
     },
     // This bitset is shared by both phases; don't invent two independent bitsets.

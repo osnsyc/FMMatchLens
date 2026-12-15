@@ -19,14 +19,9 @@ import { ThemeSchemeIcon } from "@/components/ThemeToggle"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Switch } from "@/components/ui/switch"
 import { Kbd, KbdGroup } from "@/components/ui/kbd"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { LanguageSelect } from "@/components/LanguageSelect"
 import { changeLanguage } from "@/i18n"
+import { defaultLanguage, getLanguage, languages } from "@/i18n/languages"
 import {
   appShortcuts,
   bindingError,
@@ -69,7 +64,7 @@ function ShortcutKeys({ value, empty }: { value: string; empty: string }) {
 
 export function SettingsDialog() {
   const { t, i18n } = useTranslation()
-  const currentLanguage = i18n.resolvedLanguage === "zh-CN" ? "zh-CN" : "en"
+  const currentLanguage = getLanguage(i18n.language)
   const settings = useAppSettings()
   const reducedMotion = useReducedMotion()
   const [open, setOpen] = useState(false)
@@ -200,26 +195,7 @@ export function SettingsDialog() {
                 </h2>
                 <div className="flex items-center justify-between gap-3 text-sm">
                   <span>{t("settings.interfaceLanguage")}</span>
-                  <Select
-                    value={currentLanguage}
-                    onValueChange={(value) => {
-                      if (value === "en" || value === "zh-CN")
-                        void changeLanguage(value)
-                    }}
-                  >
-                    <SelectTrigger
-                      aria-label={t("common.language")}
-                      className="w-28"
-                    >
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent positionerClassName="z-[130]">
-                      <SelectItem value="zh-CN">
-                        {t("common.chinese")}
-                      </SelectItem>
-                      <SelectItem value="en">{t("common.english")}</SelectItem>
-                    </SelectContent>
-                  </Select>
+                  <LanguageSelect className="w-28" positionerClassName="z-[130]" />
                 </div>
                 <div className="flex items-center justify-between gap-3 text-sm">
                   <span id="data-completeness-label">
@@ -303,11 +279,7 @@ export function SettingsDialog() {
                     )}
                     {settings.toolbar.language && (
                       <span className="flex h-7 shrink-0 items-center rounded-md px-1.5 text-[10px]">
-                        {t(
-                          currentLanguage === "zh-CN"
-                            ? "common.chinese"
-                            : "common.english"
-                        )}
+                        {languages[currentLanguage].label}
                       </span>
                     )}
                     {previewIcon(Settings01Icon, t("settings.title"))}
@@ -507,7 +479,7 @@ export function SettingsDialog() {
                       toolbar: { ...defaultAppSettings.toolbar },
                       shortcuts: {},
                     })
-                    void changeLanguage("en")
+                    void changeLanguage(defaultLanguage)
                     setEditing(null)
                     setError(null)
                   }}

@@ -1,6 +1,6 @@
 import { useState } from "react"
 import type { DateRange } from "react-day-picker"
-import { zhCN, enUS } from "react-day-picker/locale"
+import { getLanguage, languages } from "@/i18n/languages"
 import { useTranslation } from "react-i18next"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { Calendar03Icon } from "@hugeicons/core-free-icons"
@@ -28,8 +28,7 @@ export function DateRangePicker({
   to: string
   onChange: (from: string, to: string) => void
 }) {
-  const { t } = useTranslation()
-  const { i18n } = useTranslation()
+  const { t, i18n } = useTranslation()
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState<DateRange | undefined>()
   return (
@@ -46,11 +45,7 @@ export function DateRangePicker({
       </PopoverTrigger>
       <PopoverContent className="w-auto max-w-[95vw]" align="start">
         <Calendar
-          locale={
-            (i18n.resolvedLanguage ?? i18n.language).startsWith("zh")
-              ? zhCN
-              : enUS
-          }
+          locale={languages[getLanguage(i18n.language)].calendarLocale}
           mode="range"
           numberOfMonths={2}
           defaultMonth={parse(from) ?? new Date()}

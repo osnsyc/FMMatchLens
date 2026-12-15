@@ -20,14 +20,7 @@ import {
   PopoverTitle,
   PopoverTrigger,
 } from "@/components/ui/popover"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
-import { changeLanguage, type SupportedLanguage } from "@/i18n"
+import { LanguageSelect } from "@/components/LanguageSelect"
 import { SettingsDialog } from "@/components/SettingsDialog"
 import { useAppSettings } from "@/lib/appSettings"
 import { appShortcuts } from "@/lib/appShortcuts"
@@ -53,15 +46,13 @@ export function ScoreboardToolbar({
   showExploreTourHint: boolean
   exploreTourActive: boolean
 }) {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const [reportMatch, setReportMatch] = useState<{
     match: MatchSnapshot
     context?: MatchReportContext
   } | null>(null)
   const settings = useAppSettings()
   const canReport = Boolean(match.isFullTime && match.reportDataReady !== false)
-  const currentLanguage: SupportedLanguage =
-    i18n.language === "en" ? "en" : "zh-CN"
   const [isFullscreen, setIsFullscreen] = useState(
     () => document.fullscreenElement != null
   )
@@ -87,12 +78,6 @@ export function ScoreboardToolbar({
     }
   }
 
-  const handleLanguageChange = (value: string | null) => {
-    if (value === "en" || value === "zh-CN") {
-      void changeLanguage(value)
-      document.documentElement.lang = value
-    }
-  }
 
   return (
     <div className="flex min-w-0 items-center justify-end gap-2 justify-self-end">
@@ -231,19 +216,7 @@ export function ScoreboardToolbar({
 
       {settings.toolbar.language && (
         <HoverCardHint content={t("common.language")}>
-          <Select value={currentLanguage} onValueChange={handleLanguageChange}>
-            <SelectTrigger
-              size="sm"
-              className="h-8 w-20 transition-transform active:translate-y-px"
-              aria-label={t("common.language")}
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="zh-CN">{t("common.chinese")}</SelectItem>
-              <SelectItem value="en">{t("common.english")}</SelectItem>
-            </SelectContent>
-          </Select>
+          <LanguageSelect size="sm" className="h-8 w-20 transition-transform active:translate-y-px" />
         </HoverCardHint>
       )}
       <SettingsDialog />

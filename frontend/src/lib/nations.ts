@@ -1,8 +1,7 @@
-import { chineseNationNames } from "@/i18n/nations"
+import { getLanguage, languages } from "@/i18n/languages"
 
 type NationOverride = {
   region: string
-  en: string
   flag?: string
 }
 
@@ -34,13 +33,13 @@ const nationRegions: Record<number, string> = {
 }
 
 const overrides: Record<number, NationOverride> = {
-  138: { region: "TW", en: "Chinese Taipei" },
-  765: { region: "GB", en: "England", flag: subdivisionFlag("gbeng") },
-  785: { region: "GB", en: "Northern Ireland" },
-  793: { region: "GB", en: "Scotland", flag: subdivisionFlag("gbsct") },
-  801: { region: "GB", en: "Wales", flag: subdivisionFlag("gbwls") },
-  13100103: { region: "TZ", en: "Zanzibar" },
-  217945: { region: "XK", en: "Kosovo" },
+  138: { region: "TW" },
+  765: { region: "GB", flag: subdivisionFlag("gbeng") },
+  785: { region: "GB" },
+  793: { region: "GB", flag: subdivisionFlag("gbsct") },
+  801: { region: "GB", flag: subdivisionFlag("gbwls") },
+  13100103: { region: "TZ" },
+  217945: { region: "XK" },
 }
 
 export type NationDisplay = {
@@ -53,9 +52,11 @@ export function nationDisplay(uid: number | undefined, language: string): Nation
   const override = overrides[uid]
   const region = override?.region ?? nationRegions[uid]
   if (!region) return undefined
-  const localizedName = override
-    ? language.startsWith("zh") ? chineseNationNames[uid] ?? override.en : override.en
-    : displayRegion(region, language)
+  const nationNames: Readonly<Partial<Record<number, string>>> =
+    languages[getLanguage(language)].nationNames
+  const englishNames: Readonly<Partial<Record<number, string>>> =
+    languages.en.nationNames
+  const localizedName = nationNames[uid] ?? englishNames[uid] ?? displayRegion(region, language)
   return {
     flag: override?.flag ?? regionFlag(region),
     name: localizedName ?? `Nation ${uid}`,

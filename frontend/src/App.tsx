@@ -34,13 +34,7 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from "@/components/ui/accordion"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { LanguageSelect } from "@/components/LanguageSelect"
 import { ScoreHeader } from "@/components/ScoreHeader"
 import { PlayerComparisonPopup, SquadPanel } from "@/components/SquadPanel"
 import { PlayerMatchDetailsPopup } from "@/components/PlayerMatchDetailsPopup"
@@ -59,7 +53,6 @@ import { parseLocalArchive } from "@/api/localArchive"
 import { preprocessReplayArchive } from "@/api/replay/replayPreprocessor"
 import { buildInitialReplaySnapshot } from "@/api/replay/replaySession"
 import type { ReplayArchive } from "@/api/replay/replayTypes"
-import { changeLanguage, type SupportedLanguage } from "@/i18n"
 import type {
   MatchSnapshot,
   TacticalEventFilterMode,
@@ -169,7 +162,7 @@ function AnimatedDashboardCard({
 
 export function App() {
   const appSettings = useAppSettings()
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const [keyStatSelection, setKeyStatSelection] = useStoredPreference(
     "squad.keyStats",
     defaultKeyStatSelection,
@@ -366,14 +359,6 @@ export function App() {
     }
   }, [prepareStartupArchive, showStartupArchive, t])
   useEffect(() => () => demoAbortRef.current?.abort(), [])
-  const currentLanguage: SupportedLanguage =
-    i18n.language === "en" ? "en" : "zh-CN"
-  const handleLanguageChange = (value: string | null) => {
-    if (value === "en" || value === "zh-CN") {
-      void changeLanguage(value)
-      document.documentElement.lang = value
-    }
-  }
   const applyBackendUrl = () => {
     try {
       const normalized = saveBackendUrl(backendUrlDraft)
@@ -727,22 +712,7 @@ export function App() {
               <div className="mt-6 flex items-center gap-2">
                 <ThemeToggle />
                 <SettingsDialog />
-                <Select
-                  value={currentLanguage}
-                  onValueChange={handleLanguageChange}
-                >
-                  <SelectTrigger
-                    size="sm"
-                    className="h-8 w-28"
-                    aria-label={t("common.language")}
-                  >
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="zh-CN">{t("common.chinese")}</SelectItem>
-                    <SelectItem value="en">{t("common.english")}</SelectItem>
-                  </SelectContent>
-                </Select>
+                <LanguageSelect size="sm" className="h-8 w-28" />
               </div>
             </div>
           </Card>
