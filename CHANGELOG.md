@@ -17,7 +17,7 @@ This file records the project's important changes. Version numbers follow [Seman
 - Add a v1 WebSocket with per-connection delivery, version notifications, heartbeat and resynchronization.
 - Expose live status, filtered snapshots, metadata, frozen frame windows and resumable event pages through v1.
 - Add opt-in v1 health and capability discovery with unrestricted cross-origin access and no pairing requirement. Keep legacy routes available through AllowLegacy.
-- Read frozen history, canonical windows, logical event snapshots and updates with session-bound cursors. See the [SDK example](examples/MinimalConsumer/README.md).
+- Read frozen history, canonical windows, logical event snapshots and updates with session-bound cursors. See the [SDK guide](docs/sdk/README.md).
 - Share filtered, read-only SDK snapshots for statistics, metadata, tactics, ratings and momentum. Subscribe to snapshot revisions and logical events with bounded queues and per-consumer diagnostics.
 - Enable the in-process SDK with [Sdk] Enabled = true. Read summary and motion, subscribe to lifecycle changes and see the [BepInEx example](examples/MinimalConsumer). The host ships the single Contracts runtime. HTTP startup failure no longer prevents capture.
 - Add a separately versioned, managed-only Contracts v1 assembly with a stable public API.
