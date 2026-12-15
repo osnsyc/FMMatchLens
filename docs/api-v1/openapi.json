@@ -1,0 +1,1829 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "FMMatchLens HTTP API",
+    "version": "v1",
+    "description": "Local match data, history, archives, and library API for FMMatchLens. The game plugin listens on loopback and requires no authentication. Routes support CORS preflight. See the API README for the WebSocket message protocol."
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:16726/api/v1",
+      "description": "Local game plugin"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Discovery"
+    },
+    {
+      "name": "Live"
+    },
+    {
+      "name": "Archives"
+    },
+    {
+      "name": "Images"
+    },
+    {
+      "name": "Library"
+    }
+  ],
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": ["Discovery"],
+        "operationId": "getHealth",
+        "summary": "Check service health",
+        "responses": {
+          "200": {
+            "description": "Successful response.",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/Health"}}}
+          },
+          "400": {
+            "description": "Invalid query, request body, or cursor.",
+            "content": {"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}
+          },
+          "503": {"$ref":"#/components/responses/Busy"},
+          "default": {"$ref":"#/components/responses/Problem"}
+        }
+      }
+    },
+    "/capabilities": {
+      "get": {
+        "tags": ["Discovery"],
+        "operationId": "getCapabilities",
+        "summary": "Discover server capabilities",
+        "responses": {
+          "200": {
+            "description": "Successful response.",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/Capabilities"}}}
+          },
+          "400": {
+            "description": "Invalid query, request body, or cursor.",
+            "content": {"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}
+          },
+          "503": {"$ref":"#/components/responses/Busy"},
+          "default": {"$ref":"#/components/responses/Problem"}
+        }
+      }
+    },
+    "/live": {
+      "get": {
+        "tags": ["Live"],
+        "operationId": "getLive",
+        "summary": "Get the current match session",
+        "parameters": [
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "description": "The ETag from a previous response.",
+            "schema": {"type":"string"}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response.",
+            "headers": {"ETag":{"description":"Entity tag for conditional requests.", "schema":{"type":"string"}}},
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/Live"}}}
+          },
+          "304": {"$ref":"#/components/responses/NotModified"},
+          "400": {
+            "description": "Invalid query, request body, or cursor.",
+            "content": {"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}
+          },
+          "503": {"$ref":"#/components/responses/Busy"},
+          "default": {"$ref":"#/components/responses/Problem"}
+        }
+      }
+    },
+    "/live/{sid}/snapshot": {
+      "get": {
+        "tags": ["Live"],
+        "operationId": "getSnapshot",
+        "summary": "Read a live match snapshot",
+        "parameters": [
+          {
+            "name": "sid",
+            "in": "path",
+            "required": true,
+            "description": "Session ID from GET /live.",
+            "schema": {"type":"string"}
+          },
+          {
+            "name": "at",
+            "in": "query",
+            "description": "Read token from GET /live or WebSocket welcome.",
+            "schema": {"$ref":"#/components/schemas/ReadHandle"}
+          },
+          {
+            "name": "include",
+            "in": "query",
+            "description": "Requested modules. rating is an alias for ratings and is returned under the requested name.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": ["summary","motion","statistics","metadata","ratings","momentum","tactics","rating"]
+              },
+              "minItems": 1,
+              "maxItems": 7,
+              "default": ["summary"]
+            },
+            "style": "form",
+            "explode": false
+          },
+          {
+            "name": "team",
+            "in": "query",
+            "description": "Filter by team.",
+            "schema": {"type":"string", "enum":["home","away"]}
+          },
+          {
+            "name": "participantIds",
+            "in": "query",
+            "description": "Filter by player UIDs.",
+            "schema": {"type":"array", "items":{"type":"integer", "minimum":0, "maximum":4294967295}, "minItems":1, "maxItems":128},
+            "style": "form",
+            "explode": false
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "description": "The ETag from a previous response.",
+            "schema": {"type":"string"}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response.",
+            "headers": {"ETag":{"description":"Entity tag for conditional requests.", "schema":{"type":"string"}}},
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/Snapshot"}}}
+          },
+          "304": {"$ref":"#/components/responses/NotModified"},
+          "400": {
+            "description": "Invalid query, request body, or cursor.",
+            "content": {"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}
+          },
+          "409": {
+            "description": "Session changed, archive reference is ambiguous, or the request conflicts with current state.",
+            "content": {"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}
+          },
+          "410": {
+            "description": "The read token, cursor, or part expired.",
+            "content": {"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}
+          },
+          "503": {"$ref":"#/components/responses/Busy"},
+          "default": {"$ref":"#/components/responses/Problem"}
+        }
+      }
+    },
+    "/live/{sid}/metadata": {
+      "get": {
+        "tags": ["Live"],
+        "operationId": "getMetadata",
+        "summary": "Read live match metadata",
+        "parameters": [
+          {
+            "name": "sid",
+            "in": "path",
+            "required": true,
+            "description": "Session ID from GET /live.",
+            "schema": {"type":"string"}
+          },
+          {
+            "name": "at",
+            "in": "query",
+            "description": "Read token from GET /live or WebSocket welcome.",
+            "schema": {"$ref":"#/components/schemas/ReadHandle"}
+          },
+          {
+            "name": "include",
+            "in": "query",
+            "description": "Metadata groups to include.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": ["teams","roster","venue","competition","kits","profiles","attributes","seasonStats"]
+              },
+              "minItems": 1,
+              "maxItems": 8,
+              "default": ["teams","roster","venue"]
+            },
+            "style": "form",
+            "explode": false
+          },
+          {
+            "name": "team",
+            "in": "query",
+            "description": "Filter by team.",
+            "schema": {"type":"string", "enum":["home","away"]}
+          },
+          {
+            "name": "participantIds",
+            "in": "query",
+            "description": "Filter by player UIDs.",
+            "schema": {"type":"array", "items":{"type":"integer", "minimum":0, "maximum":4294967295}, "minItems":1, "maxItems":128},
+            "style": "form",
+            "explode": false
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "description": "The ETag from a previous response.",
+            "schema": {"type":"string"}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response.",
+            "headers": {"ETag":{"description":"Entity tag for conditional requests.", "schema":{"type":"string"}}},
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/Metadata"}}}
+          },
+          "304": {"$ref":"#/components/responses/NotModified"},
+          "400": {
+            "description": "Invalid query, request body, or cursor.",
+            "content": {"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}
+          },
+          "409": {
+            "description": "Session changed, archive reference is ambiguous, or the request conflicts with current state.",
+            "content": {"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}
+          },
+          "410": {
+            "description": "The read token, cursor, or part expired.",
+            "content": {"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}
+          },
+          "503": {"$ref":"#/components/responses/Busy"},
+          "default": {"$ref":"#/components/responses/Problem"}
+        }
+      }
+    },
+    "/live/{sid}/frames": {
+      "get": {
+        "tags": ["Live"],
+        "operationId": "getFrames",
+        "summary": "Read a page of frame changes or a tick window",
+        "parameters": [
+          {
+            "name": "sid",
+            "in": "path",
+            "required": true,
+            "description": "Session ID from GET /live.",
+            "schema": {"type":"string"}
+          },
+          {
+            "name": "at",
+            "in": "query",
+            "description": "Read token from GET /live or WebSocket welcome.",
+            "schema": {"$ref":"#/components/schemas/ReadHandle"}
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "Continue the same frozen view using nextCursor.",
+            "schema": {"$ref":"#/components/schemas/ReadHandle"}
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Resume changes using resumeCursor. Mutually exclusive with cursor.",
+            "schema": {"$ref":"#/components/schemas/ReadHandle"}
+          },
+          {
+            "name": "profile",
+            "in": "query",
+            "description": "Frame representation.",
+            "schema": {"type":"string", "enum":["full","motion","analysis"], "default":"full"}
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Maximum items to return.",
+            "schema": {"type":"integer", "minimum":1, "maximum":720, "default":64}
+          },
+          {
+            "name": "team",
+            "in": "query",
+            "description": "Filter by team.",
+            "schema": {"type":"string", "enum":["home","away"]}
+          },
+          {
+            "name": "participantIds",
+            "in": "query",
+            "description": "Filter by player UIDs.",
+            "schema": {"type":"array", "items":{"type":"integer", "minimum":0, "maximum":4294967295}, "minItems":1, "maxItems":128},
+            "style": "form",
+            "explode": false
+          },
+          {
+            "name": "fromTick",
+            "in": "query",
+            "description": "Inclusive start tick. Supplying any window parameter selects a window.",
+            "schema": {"type":"integer", "minimum":0, "maximum":2147483647, "default":0}
+          },
+          {
+            "name": "toTick",
+            "in": "query",
+            "description": "Inclusive end tick.",
+            "schema": {"type":"integer", "minimum":0, "maximum":2147483647, "default":2147483647}
+          },
+          {
+            "name": "stride",
+            "in": "query",
+            "description": "Read every nth selected frame.",
+            "schema": {"type":"integer", "minimum":1, "maximum":1000, "default":1}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response.",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/FramePage"}}}
+          },
+          "400": {
+            "description": "Invalid query, request body, or cursor.",
+            "content": {"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}
+          },
+          "406": {
+            "description": "No supported response encoding was accepted.",
+            "content": {"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}
+          },
+          "409": {
+            "description": "Session changed, archive reference is ambiguous, or the request conflicts with current state.",
+            "content": {"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}
+          },
+          "410": {
+            "description": "The read token, cursor, or part expired.",
+            "content": {"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}
+          },
+          "413": {
+            "description": "The request body or response item exceeds its size limit.",
+            "content": {"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}
+          },
+          "503": {"$ref":"#/components/responses/Busy"},
+          "default": {"$ref":"#/components/responses/Problem"}
+        }
+      }
+    },
+    "/live/{sid}/history": {
+      "get": {
+        "tags": ["Live"],
+        "operationId": "getBinaryHistory",
+        "summary": "Download live history in .fmlens format",
+        "description": "Without a tick window, the stream excludes the mutable tail tick and includes a resume cursor for GET /live/{sid}/frames.",
+        "parameters": [
+          {
+            "name": "sid",
+            "in": "path",
+            "required": true,
+            "description": "Session ID from GET /live.",
+            "schema": {"type":"string"}
+          },
+          {
+            "name": "at",
+            "in": "query",
+            "description": "Read token from GET /live or WebSocket welcome.",
+            "schema": {"$ref":"#/components/schemas/ReadHandle"}
+          },
+          {
+            "name": "profile",
+            "in": "query",
+            "description": "Profile used to bind the resume cursor.",
+            "schema": {"type":"string", "enum":["full","analysis"], "default":"full"}
+          },
+          {
+            "name": "fromTick",
+            "in": "query",
+            "description": "Inclusive start tick. Supplying any window parameter selects a window.",
+            "schema": {"type":"integer", "minimum":0, "maximum":2147483647, "default":0}
+          },
+          {
+            "name": "toTick",
+            "in": "query",
+            "description": "Inclusive end tick.",
+            "schema": {"type":"integer", "minimum":0, "maximum":2147483647, "default":2147483647}
+          },
+          {
+            "name": "stride",
+            "in": "query",
+            "description": "Read every nth selected frame.",
+            "schema": {"type":"integer", "minimum":1, "maximum":1000, "default":1}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A .fmlens archive stream.",
+            "headers": {
+              "X-FMMatchLens-Through": {"description":"JSON-encoded LiveStatus.", "schema":{"type":"string"}},
+              "X-FMMatchLens-Resume": {
+                "description": "Cursor for subsequent frame changes. Omitted for a tick window.",
+                "schema": {"$ref":"#/components/schemas/ReadHandle"}
+              },
+              "X-FMMatchLens-Frame-Count": {"description":"Number of frames in the stream.", "schema":{"type":"integer", "minimum":0}},
+              "X-FMMatchLens-Frame-Revision": {
+                "description": "Frame revision or offset at the binary boundary.",
+                "schema": {"$ref":"#/components/schemas/Int64"}
+              }
+            },
+            "content": {"application/vnd.fmmatchlens.archive":{"schema":{"type":"string", "format":"binary"}}}
+          },
+          "400": {
+            "description": "Invalid query, request body, or cursor.",
+            "content": {"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}
+          },
+          "409": {
+            "description": "Session changed, archive reference is ambiguous, or the request conflicts with current state.",
+            "content": {"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}
+          },
+          "410": {
+            "description": "The read token, cursor, or part expired.",
+            "content": {"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}
+          },
+          "413": {
+            "description": "The request body or response item exceeds its size limit.",
+            "content": {"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}
+          },
+          "503": {"$ref":"#/components/responses/Busy"},
+          "default": {"$ref":"#/components/responses/Problem"}
+        }
+      }
+    },
+    "/live/{sid}/events": {
+      "get": {
+        "tags": ["Live"],
+        "operationId": "getEvents",
+        "summary": "Read a page of the logical event snapshot",
+        "description": "Use the last page's resumeCursor as after on the event updates endpoint.",
+        "parameters": [
+          {
+            "name": "sid",
+            "in": "path",
+            "required": true,
+            "description": "Session ID from GET /live.",
+            "schema": {"type":"string"}
+          },
+          {
+            "name": "at",
+            "in": "query",
+            "description": "Read token from GET /live or WebSocket welcome.",
+            "schema": {"$ref":"#/components/schemas/ReadHandle"}
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "Continue the same frozen view using nextCursor.",
+            "schema": {"$ref":"#/components/schemas/ReadHandle"}
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Resume changes using resumeCursor. Mutually exclusive with cursor.",
+            "schema": {"$ref":"#/components/schemas/ReadHandle"}
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Maximum items to return.",
+            "schema": {"type":"integer", "minimum":1, "maximum":1000, "default":200}
+          },
+          {
+            "name": "team",
+            "in": "query",
+            "description": "Filter by team.",
+            "schema": {"type":"string", "enum":["home","away"]}
+          },
+          {
+            "name": "participantIds",
+            "in": "query",
+            "description": "Filter by player UIDs.",
+            "schema": {"type":"array", "items":{"type":"integer", "minimum":0, "maximum":4294967295}, "minItems":1, "maxItems":128},
+            "style": "form",
+            "explode": false
+          },
+          {
+            "name": "eventTypes",
+            "in": "query",
+            "description": "Filter by event type.",
+            "schema": {"type":"array", "items":{"type":"integer", "minimum":0, "maximum":2147483647}, "minItems":1, "maxItems":256},
+            "style": "form",
+            "explode": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response.",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/EventPage"}}}
+          },
+          "400": {
+            "description": "Invalid query, request body, or cursor.",
+            "content": {"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}
+          },
+          "409": {
+            "description": "Session changed, archive reference is ambiguous, or the request conflicts with current state.",
+            "content": {"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}
+          },
+          "410": {
+            "description": "The read token, cursor, or part expired.",
+            "content": {"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}
+          },
+          "413": {
+            "description": "The request body or response item exceeds its size limit.",
+            "content": {"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}
+          },
+          "503": {"$ref":"#/components/responses/Busy"},
+          "default": {"$ref":"#/components/responses/Problem"}
+        }
+      }
+    },
+    "/live/{sid}/events/updates": {
+      "get": {
+        "tags": ["Live"],
+        "operationId": "getEventUpdates",
+        "summary": "Read a page of logical event updates",
+        "parameters": [
+          {
+            "name": "sid",
+            "in": "path",
+            "required": true,
+            "description": "Session ID from GET /live.",
+            "schema": {"type":"string"}
+          },
+          {
+            "name": "at",
+            "in": "query",
+            "description": "Read token from GET /live or WebSocket welcome.",
+            "schema": {"$ref":"#/components/schemas/ReadHandle"}
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "Continue the same frozen view using nextCursor.",
+            "schema": {"$ref":"#/components/schemas/ReadHandle"}
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Resume changes using resumeCursor. Mutually exclusive with cursor.",
+            "schema": {"$ref":"#/components/schemas/ReadHandle"}
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Maximum items to return.",
+            "schema": {"type":"integer", "minimum":1, "maximum":1000, "default":200}
+          },
+          {
+            "name": "team",
+            "in": "query",
+            "description": "Filter by team.",
+            "schema": {"type":"string", "enum":["home","away"]}
+          },
+          {
+            "name": "participantIds",
+            "in": "query",
+            "description": "Filter by player UIDs.",
+            "schema": {"type":"array", "items":{"type":"integer", "minimum":0, "maximum":4294967295}, "minItems":1, "maxItems":128},
+            "style": "form",
+            "explode": false
+          },
+          {
+            "name": "eventTypes",
+            "in": "query",
+            "description": "Filter by event type.",
+            "schema": {"type":"array", "items":{"type":"integer", "minimum":0, "maximum":2147483647}, "minItems":1, "maxItems":256},
+            "style": "form",
+            "explode": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response.",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/EventPage"}}}
+          },
+          "400": {
+            "description": "Invalid query, request body, or cursor.",
+            "content": {"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}
+          },
+          "409": {
+            "description": "Session changed, archive reference is ambiguous, or the request conflicts with current state.",
+            "content": {"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}
+          },
+          "410": {
+            "description": "The read token, cursor, or part expired.",
+            "content": {"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}
+          },
+          "413": {
+            "description": "The request body or response item exceeds its size limit.",
+            "content": {"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}
+          },
+          "503": {"$ref":"#/components/responses/Busy"},
+          "default": {"$ref":"#/components/responses/Problem"}
+        }
+      }
+    },
+    "/live/{sid}/parts/{id}": {
+      "get": {
+        "tags": ["Live"],
+        "operationId": "getPagePart",
+        "summary": "Download one chunk of a large page item",
+        "parameters": [
+          {
+            "name": "sid",
+            "in": "path",
+            "required": true,
+            "description": "Session ID from GET /live.",
+            "schema": {"type":"string"}
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Part handle from a page item.",
+            "schema": {"$ref":"#/components/schemas/ReadHandle"}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Raw bytes of the chunk.",
+            "content": {"application/octet-stream":{"schema":{"type":"string", "format":"binary"}}}
+          },
+          "400": {
+            "description": "Invalid query, request body, or cursor.",
+            "content": {"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}
+          },
+          "409": {
+            "description": "Session changed, archive reference is ambiguous, or the request conflicts with current state.",
+            "content": {"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}
+          },
+          "410": {
+            "description": "The read token, cursor, or part expired.",
+            "content": {"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}
+          },
+          "503": {"$ref":"#/components/responses/Busy"},
+          "default": {"$ref":"#/components/responses/Problem"}
+        }
+      }
+    },
+    "/archives": {
+      "get": {
+        "tags": ["Archives"],
+        "operationId": "listArchives",
+        "summary": "List completed match archives",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Zero-based page.",
+            "schema": {"type":"integer", "minimum":0, "maximum":2147483647, "default":0}
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "description": "Number of items per page.",
+            "schema": {"type":"integer", "minimum":1, "maximum":200, "default":50}
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "description": "Scope of the match list.",
+            "schema": {"type":"string", "enum":["all","mine","recent","favorites"], "default":"all"}
+          },
+          {
+            "name": "competitionUid",
+            "in": "query",
+            "description": "Filter by competition UID.",
+            "schema": {"type":"integer", "minimum":0, "maximum":4294967295}
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "Inclusive earliest match date.",
+            "schema": {"type":"string", "format":"date"}
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Inclusive latest match date.",
+            "schema": {"type":"string", "format":"date"}
+          },
+          {"name":"search", "in":"query", "description":"Search terms.", "schema":{"type":"string", "maxLength":256}},
+          {
+            "name": "season",
+            "in": "query",
+            "description": "Season identifier from the facets response.",
+            "schema": {"type":"string", "default":"all"}
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "Sort field.",
+            "schema": {
+              "type": "string",
+              "enum": ["matchDate","startedAt","competitionName","homeName","awayName","goals","fileSizeBytes"],
+              "default": "matchDate"
+            }
+          },
+          {
+            "name": "desc",
+            "in": "query",
+            "description": "Sort in descending order.",
+            "schema": {"type":"boolean", "default":true}
+          },
+          {
+            "name": "include",
+            "in": "query",
+            "description": "Optional groups to populate in the response.",
+            "schema": {"type":"array", "items":{"type":"string", "enum":["facets","counts"]}, "minItems":1, "maxItems":2},
+            "style": "form",
+            "explode": false
+          },
+          {
+            "name": "localIds",
+            "in": "query",
+            "description": "Local archive references to include for recent or favorites.",
+            "schema": {"type":"array", "items":{"type":"string"}, "minItems":1, "maxItems":256},
+            "style": "form",
+            "explode": false
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "description": "The ETag from a previous response.",
+            "schema": {"type":"string"}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response.",
+            "headers": {"ETag":{"description":"Entity tag for conditional requests.", "schema":{"type":"string"}}},
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ArchiveCatalog"}}}
+          },
+          "304": {"$ref":"#/components/responses/NotModified"},
+          "400": {
+            "description": "Invalid query, request body, or cursor.",
+            "content": {"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}
+          },
+          "404": {
+            "description": "Route, archive, or asset not found.",
+            "content": {"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}
+          },
+          "503": {"$ref":"#/components/responses/Busy"},
+          "default": {"$ref":"#/components/responses/Problem"}
+        }
+      }
+    },
+    "/archives/{id}/preview": {
+      "get": {
+        "tags": ["Archives"],
+        "operationId": "getArchivePreview",
+        "summary": "Read an archive preview",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Opaque archive ID from GET /archives.",
+            "schema": {"type":"string"}
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "description": "The ETag from a previous response.",
+            "schema": {"type":"string"}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response.",
+            "headers": {"ETag":{"description":"Entity tag for conditional requests.", "schema":{"type":"string"}}},
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ArchivePreview"}}}
+          },
+          "304": {"$ref":"#/components/responses/NotModified"},
+          "400": {
+            "description": "Invalid query, request body, or cursor.",
+            "content": {"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}
+          },
+          "404": {
+            "description": "Route, archive, or asset not found.",
+            "content": {"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}
+          },
+          "409": {
+            "description": "Session changed, archive reference is ambiguous, or the request conflicts with current state.",
+            "content": {"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}
+          },
+          "503": {"$ref":"#/components/responses/Busy"},
+          "default": {"$ref":"#/components/responses/Problem"}
+        }
+      }
+    },
+    "/archives/{id}/events": {
+      "get": {
+        "tags": ["Archives"],
+        "operationId": "getArchiveEvents",
+        "summary": "Read a page of archive events",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Opaque archive ID from GET /archives.",
+            "schema": {"type":"string"}
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "Zero-based event offset.",
+            "schema": {"type":"integer", "minimum":0, "maximum":2147483647, "default":0}
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Maximum items to return.",
+            "schema": {"type":"integer", "minimum":1, "maximum":1000, "default":200}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response.",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ArchiveEvents"}}}
+          },
+          "400": {
+            "description": "Invalid query, request body, or cursor.",
+            "content": {"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}
+          },
+          "404": {
+            "description": "Route, archive, or asset not found.",
+            "content": {"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}
+          },
+          "409": {
+            "description": "Session changed, archive reference is ambiguous, or the request conflicts with current state.",
+            "content": {"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}
+          },
+          "503": {"$ref":"#/components/responses/Busy"},
+          "default": {"$ref":"#/components/responses/Problem"}
+        }
+      }
+    },
+    "/archives/{id}/file": {
+      "get": {
+        "tags": ["Archives"],
+        "operationId": "getArchiveFile",
+        "summary": "Download the original archive file",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Opaque archive ID from GET /archives.",
+            "schema": {"type":"string"}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Original .fmlens bytes.",
+            "headers": {"X-Archive-File-Name":{"description":"URL-encoded archive filename.", "schema":{"type":"string"}}},
+            "content": {"application/octet-stream":{"schema":{"type":"string", "format":"binary"}}}
+          },
+          "400": {
+            "description": "Invalid query, request body, or cursor.",
+            "content": {"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}
+          },
+          "404": {
+            "description": "Route, archive, or asset not found.",
+            "content": {"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}
+          },
+          "409": {
+            "description": "Session changed, archive reference is ambiguous, or the request conflicts with current state.",
+            "content": {"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}
+          },
+          "503": {"$ref":"#/components/responses/Busy"},
+          "default": {"$ref":"#/components/responses/Problem"}
+        }
+      }
+    },
+    "/assets/{entity}/{uid}/{kind}": {
+      "get": {
+        "tags": ["Images"],
+        "operationId": "getImage",
+        "summary": "Get an image by game entity",
+        "description": "Supported combinations are club/logo, comp/logo, and person/portrait.",
+        "parameters": [
+          {
+            "name": "entity",
+            "in": "path",
+            "required": true,
+            "description": "Game entity type.",
+            "schema": {"type":"string", "enum":["club","comp","person"]}
+          },
+          {
+            "name": "uid",
+            "in": "path",
+            "required": true,
+            "description": "Game entity UID.",
+            "schema": {"type":"integer", "minimum":1, "maximum":4294967295}
+          },
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "description": "Image type.",
+            "schema": {"type":"string", "enum":["logo","portrait"]}
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "description": "The ETag from a previous response.",
+            "schema": {"type":"string"}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Image bytes.",
+            "headers": {"ETag":{"description":"Entity tag for conditional requests.", "schema":{"type":"string"}}},
+            "content": {
+              "image/png": {"schema":{"type":"string", "format":"binary"}},
+              "image/jpeg": {"schema":{"type":"string", "format":"binary"}},
+              "image/webp": {"schema":{"type":"string", "format":"binary"}},
+              "image/gif": {"schema":{"type":"string", "format":"binary"}},
+              "image/bmp": {"schema":{"type":"string", "format":"binary"}},
+              "application/octet-stream": {"schema":{"type":"string", "format":"binary"}}
+            }
+          },
+          "304": {"$ref":"#/components/responses/NotModified"},
+          "400": {
+            "description": "Invalid query, request body, or cursor.",
+            "content": {"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}
+          },
+          "404": {
+            "description": "Route, archive, or asset not found.",
+            "content": {"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}
+          },
+          "503": {"$ref":"#/components/responses/Busy"},
+          "default": {"$ref":"#/components/responses/Problem"}
+        }
+      }
+    },
+    "/library/status": {
+      "get": {
+        "tags": ["Library"],
+        "operationId": "getLibraryStatus",
+        "summary": "Read match library status",
+        "responses": {
+          "200": {
+            "description": "Successful response.",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/LibraryStatus"}}}
+          },
+          "400": {
+            "description": "Invalid query, request body, or cursor.",
+            "content": {"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}
+          },
+          "404": {
+            "description": "Route, archive, or asset not found.",
+            "content": {"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}
+          },
+          "503": {"$ref":"#/components/responses/Busy"},
+          "default": {"$ref":"#/components/responses/Problem"}
+        }
+      }
+    },
+    "/library/refresh": {
+      "post": {
+        "tags": ["Library"],
+        "operationId": "refreshLibrary",
+        "summary": "Request a library refresh",
+        "description": "Send no request body. Use the returned scan ID and indexed mode to track progress through GET /library/status.",
+        "responses": {
+          "202": {
+            "description": "The scan was accepted or is already pending.",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/LibraryRefresh"}}}
+          },
+          "400": {
+            "description": "Invalid query, request body, or cursor.",
+            "content": {"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}
+          },
+          "404": {
+            "description": "Route, archive, or asset not found.",
+            "content": {"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}
+          },
+          "503": {"$ref":"#/components/responses/Busy"},
+          "default": {"$ref":"#/components/responses/Problem"}
+        }
+      }
+    },
+    "/library/preferences": {
+      "patch": {
+        "tags": ["Library"],
+        "operationId": "updateLibraryPreferences",
+        "summary": "Update archive preferences",
+        "description": "Requires an available SQLite index and a mapped archive. If retrying with an idempotency key, keep the original body and If-Match value.",
+        "parameters": [
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "description": "Current preferenceRevision enclosed in double quotes.",
+            "schema": {"type":"string"}
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Optional write retry key.",
+            "schema": {"type":"string", "minLength":1, "maxLength":128}
+          }
+        ],
+        "requestBody": {"required":true, "content":{"application/json":{"schema":{"$ref":"#/components/schemas/Preferences"}}}},
+        "responses": {
+          "200": {
+            "description": "Preferences were saved.",
+            "headers": {"ETag":{"description":"Entity tag for conditional requests.", "schema":{"type":"string"}}},
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/PreferenceVersion"}}}
+          },
+          "400": {
+            "description": "Invalid query, request body, or cursor.",
+            "content": {"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}
+          },
+          "404": {
+            "description": "Route, archive, or asset not found.",
+            "content": {"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}
+          },
+          "409": {
+            "description": "Session changed, archive reference is ambiguous, or the request conflicts with current state.",
+            "content": {"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}
+          },
+          "412": {
+            "description": "The preference revision no longer matches.",
+            "content": {"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}
+          },
+          "413": {
+            "description": "The request body or response item exceeds its size limit.",
+            "content": {"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}
+          },
+          "415": {
+            "description": "The request needs an application/json body.",
+            "content": {"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}
+          },
+          "428": {
+            "description": "The request must include If-Match.",
+            "content": {"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}
+          },
+          "503": {"$ref":"#/components/responses/Busy"},
+          "default": {"$ref":"#/components/responses/Problem"}
+        }
+      }
+    },
+    "/ws": {
+      "get": {
+        "tags": ["Discovery"],
+        "operationId": "upgradeWebSocket",
+        "summary": "Upgrade to the live WebSocket",
+        "description": "Requires a WebSocket upgrade. See the API README for subscription, heartbeat, and resynchronization messages.",
+        "responses": {
+          "101": {"description":"WebSocket connection established."},
+          "400": {
+            "description": "Invalid query, request body, or cursor.",
+            "content": {"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}
+          },
+          "404": {
+            "description": "Route, archive, or asset not found.",
+            "content": {"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}
+          },
+          "426": {
+            "description": "A WebSocket upgrade is required.",
+            "content": {"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}
+          },
+          "503": {"$ref":"#/components/responses/Busy"},
+          "default": {"$ref":"#/components/responses/Problem"}
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Int64": {
+        "type": "string",
+        "pattern": "^-?[0-9]+$",
+        "description": "A signed 64-bit value encoded as a decimal string."
+      },
+      "ReadHandle": {"type":"string", "pattern":"^[A-Fa-f0-9]{48}$", "description":"An opaque session-scoped handle."},
+      "Problem": {
+        "type": "object",
+        "required": ["type","title","status","code","traceId"],
+        "properties": {
+          "type": {"type":"string"},
+          "title": {"type":"string"},
+          "status": {"type":"integer"},
+          "code": {"type":"string"},
+          "traceId": {"type":"string"}
+        }
+      },
+      "Health": {
+        "type": "object",
+        "required": ["status","apiVersion"],
+        "properties": {"status":{"type":"string", "enum":["ok"]}, "apiVersion":{"type":"string", "enum":["v1"]}}
+      },
+      "Capabilities": {
+        "type": "object",
+        "required": [
+          "apiVersion",
+          "archives",
+          "assets",
+          "gzip",
+          "maxRequests",
+          "live",
+          "profiles",
+          "modules",
+          "webSocket",
+          "topics",
+          "pageBytes",
+          "maxFrames",
+          "maxEvents",
+          "historyFormats"
+        ],
+        "properties": {
+          "apiVersion": {"type":"string", "enum":["v1"]},
+          "archives": {"type":"boolean"},
+          "assets": {"type":"boolean"},
+          "gzip": {"type":"boolean"},
+          "maxRequests": {"type":"integer", "minimum":1},
+          "live": {"type":"boolean"},
+          "profiles": {"type":"array", "items":{"type":"string", "enum":["full","motion","analysis"]}},
+          "modules": {
+            "type": "array",
+            "items": {"type":"string", "enum":["summary","motion","statistics","metadata","ratings","momentum","tactics"]}
+          },
+          "webSocket": {"type":"boolean"},
+          "topics": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "lifecycle",
+                "summary",
+                "motion",
+                "statistics",
+                "metadataChanged",
+                "tacticsChanged",
+                "historyAvailable",
+                "events",
+                "initialFrame",
+                "libraryChanged"
+              ]
+            }
+          },
+          "pageBytes": {"type":"integer", "minimum":1},
+          "maxFrames": {"type":"integer", "minimum":1},
+          "maxEvents": {"type":"integer", "minimum":1},
+          "historyFormats": {"type":"array", "items":{"type":"string", "enum":["fmlens"]}}
+        }
+      },
+      "LiveHead": {
+        "type": "object",
+        "required": [
+          "frameRevision",
+          "metadataRevision",
+          "tacticsRevision",
+          "eventSequence",
+          "frameCount",
+          "missingTicks",
+          "pomSettled"
+        ],
+        "properties": {
+          "frameRevision": {"$ref":"#/components/schemas/Int64"},
+          "metadataRevision": {"$ref":"#/components/schemas/Int64"},
+          "tacticsRevision": {"$ref":"#/components/schemas/Int64"},
+          "eventSequence": {"$ref":"#/components/schemas/Int64"},
+          "frameCount": {"type":"integer", "minimum":0},
+          "missingTicks": {"$ref":"#/components/schemas/Int64"},
+          "pomSettled": {"type":"boolean"}
+        }
+      },
+      "LiveStatus": {
+        "type": "object",
+        "required": [
+          "availability",
+          "state",
+          "sessionId",
+          "matchId",
+          "revision",
+          "frameRevision",
+          "metadataRevision",
+          "tacticsRevision",
+          "eventSequence",
+          "frameCount",
+          "missingTicks",
+          "pomSettled"
+        ],
+        "properties": {
+          "availability": {"type":"string", "enum":["unavailable","pending","ready"]},
+          "state": {"type":"string", "enum":["waiting","live","ended","interrupted"]},
+          "sessionId": {"type":["string","null"]},
+          "matchId": {"type":["string","null"]},
+          "revision": {"$ref":"#/components/schemas/Int64"},
+          "frameRevision": {"$ref":"#/components/schemas/Int64"},
+          "metadataRevision": {"$ref":"#/components/schemas/Int64"},
+          "tacticsRevision": {"$ref":"#/components/schemas/Int64"},
+          "eventSequence": {"$ref":"#/components/schemas/Int64"},
+          "frameCount": {"type":"integer", "minimum":0},
+          "missingTicks": {"$ref":"#/components/schemas/Int64"},
+          "pomSettled": {"type":"boolean"}
+        }
+      },
+      "SnapshotSource": {
+        "type": "object",
+        "required": ["status","captureSequence","tick","displayTick","period","assembledAtUtc"],
+        "properties": {
+          "status": {"$ref":"#/components/schemas/LiveStatus"},
+          "captureSequence": {"$ref":"#/components/schemas/Int64"},
+          "tick": {"type":"integer"},
+          "displayTick": {"type":"integer"},
+          "period": {"type":"integer"},
+          "assembledAtUtc": {"type":"string", "format":"date-time"}
+        }
+      },
+      "Live": {
+        "type": "object",
+        "required": ["apiVersion","availability","state","sessionId","matchId","revision","readToken","head","summary"],
+        "properties": {
+          "apiVersion": {"type":"string", "enum":["v1"]},
+          "availability": {"type":"string", "enum":["unavailable","pending","ready"]},
+          "state": {"type":"string", "enum":["waiting","live","ended","interrupted"]},
+          "sessionId": {"type":["string","null"]},
+          "matchId": {"type":["string","null"]},
+          "revision": {"$ref":"#/components/schemas/Int64"},
+          "readToken": {"anyOf":[{"$ref":"#/components/schemas/ReadHandle"},{"type":"null"}]},
+          "head": {"$ref":"#/components/schemas/LiveHead"},
+          "summary": {"anyOf":[{"$ref":"#/components/schemas/Summary"},{"type":"null"}]}
+        }
+      },
+      "Summary": {
+        "type": "object",
+        "required": ["source","homeGoals","awayGoals","possessionTeam","ballHolderPlayerId"],
+        "properties": {
+          "source": {"$ref":"#/components/schemas/SnapshotSource"},
+          "homeGoals": {"type":"integer"},
+          "awayGoals": {"type":"integer"},
+          "possessionTeam": {"anyOf":[{"type":"string", "enum":["home","away"]},{"type":"null"}]},
+          "ballHolderPlayerId": {"anyOf":[{"$ref":"#/components/schemas/Int64"},{"type":"null"}]}
+        }
+      },
+      "Position": {
+        "type": "object",
+        "required": ["x","y","z"],
+        "properties": {"x":{"type":"number"}, "y":{"type":"number"}, "z":{"type":"number"}}
+      },
+      "Movement": {
+        "type": "object",
+        "required": ["speedMetersPerSecond","angleDegrees"],
+        "properties": {"speedMetersPerSecond":{"type":"number"}, "angleDegrees":{"type":"integer", "minimum":0, "maximum":65535}}
+      },
+      "MotionPlayer": {
+        "type": "object",
+        "required": ["slot","playerId","uid","team","isOnPitch","isBallHolder","position","movement"],
+        "properties": {
+          "slot": {"type":"integer"},
+          "playerId": {"$ref":"#/components/schemas/Int64"},
+          "uid": {"type":["integer","null"], "minimum":0, "maximum":4294967295},
+          "team": {"type":"string", "enum":["home","away"]},
+          "isOnPitch": {"type":"boolean"},
+          "isBallHolder": {"type":"boolean"},
+          "position": {"anyOf":[{"$ref":"#/components/schemas/Position"},{"type":"null"}]},
+          "movement": {"anyOf":[{"$ref":"#/components/schemas/Movement"},{"type":"null"}]}
+        }
+      },
+      "Motion": {
+        "type": "object",
+        "required": ["source","halfPitchWidth","halfPitchLength","ballPosition","ballHolderPlayerId","players"],
+        "properties": {
+          "source": {"$ref":"#/components/schemas/SnapshotSource"},
+          "halfPitchWidth": {"type":["number","null"]},
+          "halfPitchLength": {"type":["number","null"]},
+          "ballPosition": {"anyOf":[{"$ref":"#/components/schemas/Position"},{"type":"null"}]},
+          "ballHolderPlayerId": {"anyOf":[{"$ref":"#/components/schemas/Int64"},{"type":"null"}]},
+          "players": {"type":"array", "items":{"$ref":"#/components/schemas/MotionPlayer"}}
+        }
+      },
+      "PlayerStatistics": {
+        "type": "object",
+        "required": ["slot","playerId","uid","team","statistics"],
+        "properties": {
+          "slot": {"type":"integer"},
+          "playerId": {"$ref":"#/components/schemas/Int64"},
+          "uid": {"type":["integer","null"], "minimum":0, "maximum":4294967295},
+          "team": {"type":"string", "enum":["home","away"]},
+          "statistics": {"type":"object", "description":"Captured per-player statistics.", "additionalProperties":true}
+        }
+      },
+      "Statistics": {
+        "type": "object",
+        "required": ["home","away","players"],
+        "properties": {
+          "home": {"type":"object", "description":"Captured home-team statistics.", "additionalProperties":true},
+          "away": {"type":"object", "description":"Captured away-team statistics.", "additionalProperties":true},
+          "players": {"type":"array", "items":{"$ref":"#/components/schemas/PlayerStatistics"}}
+        }
+      },
+      "RatingPlayer": {
+        "type": "object",
+        "required": ["slot","playerId","uid","team","rating","inputs"],
+        "properties": {
+          "slot": {"type":"integer"},
+          "playerId": {"$ref":"#/components/schemas/Int64"},
+          "uid": {"type":["integer","null"], "minimum":0, "maximum":4294967295},
+          "team": {"type":"string", "enum":["home","away"]},
+          "rating": {"type":"number"},
+          "inputs": {
+            "type": ["object","null"],
+            "description": "Rating inputs and counters available for the player.",
+            "additionalProperties": true
+          }
+        }
+      },
+      "Ratings": {
+        "type": "object",
+        "required": ["model","players"],
+        "properties": {
+          "model": {"type":["object","null"], "description":"Captured rating model metadata.", "additionalProperties":true},
+          "players": {"type":"array", "items":{"$ref":"#/components/schemas/RatingPlayer"}}
+        }
+      },
+      "MomentumPoint": {
+        "type": "object",
+        "required": ["value","timeTicks","homeWeight","awayWeight"],
+        "properties": {
+          "value": {"type":"number"},
+          "timeTicks": {"type":"integer"},
+          "homeWeight": {"type":"integer"},
+          "awayWeight": {"type":"integer"}
+        }
+      },
+      "Momentum": {
+        "type": "object",
+        "required": ["momentum","rollingMomentum"],
+        "properties": {
+          "momentum": {"type":"array", "items":{"$ref":"#/components/schemas/MomentumPoint"}},
+          "rollingMomentum": {"type":"array", "items":{"$ref":"#/components/schemas/MomentumPoint"}}
+        }
+      },
+      "MetadataTeam": {
+        "type": "object",
+        "required": ["side","uid","name","details"],
+        "properties": {
+          "side": {"type":"string", "enum":["home","away"]},
+          "uid": {"type":["integer","null"], "minimum":0, "maximum":4294967295},
+          "name": {"type":"string"},
+          "details": {
+            "type": "object",
+            "description": "Team metadata, including available kit and asset references.",
+            "additionalProperties": true
+          }
+        }
+      },
+      "MetadataPlayer": {
+        "type": "object",
+        "required": ["slot","playerId","uid","team","displayName","shirtNumber","details"],
+        "properties": {
+          "slot": {"type":"integer"},
+          "playerId": {"$ref":"#/components/schemas/Int64"},
+          "uid": {"type":["integer","null"], "minimum":0, "maximum":4294967295},
+          "team": {"type":"string", "enum":["home","away"]},
+          "displayName": {"type":"string"},
+          "shirtNumber": {"type":["integer","null"]},
+          "details": {
+            "type": "object",
+            "description": "Player metadata, including available profile and attribute data.",
+            "additionalProperties": true
+          }
+        }
+      },
+      "SnapshotMetadata": {
+        "type": "object",
+        "required": ["match","home","away","players"],
+        "properties": {
+          "match": {
+            "type": "object",
+            "description": "Match metadata and available competition and venue data.",
+            "additionalProperties": true
+          },
+          "home": {"$ref":"#/components/schemas/MetadataTeam"},
+          "away": {"$ref":"#/components/schemas/MetadataTeam"},
+          "players": {"type":"array", "items":{"$ref":"#/components/schemas/MetadataPlayer"}}
+        }
+      },
+      "Tactics": {
+        "type": "object",
+        "required": ["observedTick","capturedUnixMilliseconds","home","away"],
+        "properties": {
+          "observedTick": {"type":"integer"},
+          "capturedUnixMilliseconds": {"$ref":"#/components/schemas/Int64"},
+          "home": {"type":"object", "description":"Captured home tactics.", "additionalProperties":true},
+          "away": {"type":"object", "description":"Captured away tactics.", "additionalProperties":true}
+        }
+      },
+      "Snapshot": {
+        "type": "object",
+        "required": ["through"],
+        "properties": {
+          "through": {"$ref":"#/components/schemas/LiveStatus"},
+          "summary": {"anyOf":[{"$ref":"#/components/schemas/Summary"},{"type":"null"}]},
+          "motion": {"anyOf":[{"$ref":"#/components/schemas/Motion"},{"type":"null"}]},
+          "statistics": {"anyOf":[{"$ref":"#/components/schemas/Statistics"},{"type":"null"}]},
+          "metadata": {"anyOf":[{"$ref":"#/components/schemas/SnapshotMetadata"},{"type":"null"}]},
+          "ratings": {"anyOf":[{"$ref":"#/components/schemas/Ratings"},{"type":"null"}]},
+          "rating": {"anyOf":[{"$ref":"#/components/schemas/Ratings"},{"type":"null"}]},
+          "momentum": {"anyOf":[{"$ref":"#/components/schemas/Momentum"},{"type":"null"}]},
+          "tactics": {"anyOf":[{"$ref":"#/components/schemas/Tactics"},{"type":"null"}]}
+        }
+      },
+      "Metadata": {
+        "type": "object",
+        "required": ["through","metadata"],
+        "properties": {
+          "through": {"$ref":"#/components/schemas/LiveStatus"},
+          "metadata": {
+            "type": ["object","null"],
+            "description": "Dashboard metadata. Property selection is controlled by include. Asset paths, when present, are API resource URLs.",
+            "additionalProperties": true
+          }
+        }
+      },
+      "PageItemParts": {
+        "type": "object",
+        "required": ["parts","length"],
+        "properties": {
+          "parts": {"type":"array", "items":{"$ref":"#/components/schemas/ReadHandle"}},
+          "length": {"type":"integer", "minimum":1}
+        }
+      },
+      "Frame": {
+        "type": "object",
+        "required": [
+          "operation",
+          "frameRevision",
+          "eventSequence",
+          "metadataRevision",
+          "tacticsRevision",
+          "replacesRevision",
+          "missingTicksBefore",
+          "frame"
+        ],
+        "properties": {
+          "operation": {"type":"string", "enum":["append","replaceTail","window"]},
+          "frameRevision": {"$ref":"#/components/schemas/Int64"},
+          "eventSequence": {"$ref":"#/components/schemas/Int64"},
+          "metadataRevision": {"$ref":"#/components/schemas/Int64"},
+          "tacticsRevision": {"$ref":"#/components/schemas/Int64"},
+          "replacesRevision": {"anyOf":[{"$ref":"#/components/schemas/Int64"},{"type":"null"}]},
+          "missingTicksBefore": {"type":"integer", "minimum":0},
+          "frame": {
+            "anyOf": [
+              {"$ref":"#/components/schemas/Motion"},
+              {
+                "type": "object",
+                "description": "Full or analysis wire frame. The analysis profile can use deltas after the page baseline.",
+                "additionalProperties": true
+              }
+            ]
+          }
+        }
+      },
+      "MatchEvent": {
+        "type": "object",
+        "required": [
+          "tick",
+          "completionTick",
+          "team",
+          "playerSlot",
+          "playerId",
+          "receiverPlayerSlot",
+          "receiverPlayerId",
+          "eventType",
+          "flags",
+          "position",
+          "trajectory"
+        ],
+        "properties": {
+          "tick": {"type":"integer"},
+          "completionTick": {"type":"integer"},
+          "team": {"type":"string", "enum":["home","away"]},
+          "playerSlot": {"type":"integer"},
+          "playerId": {"anyOf":[{"$ref":"#/components/schemas/Int64"},{"type":"null"}]},
+          "receiverPlayerSlot": {"type":"integer"},
+          "receiverPlayerId": {"anyOf":[{"$ref":"#/components/schemas/Int64"},{"type":"null"}]},
+          "eventType": {"type":"integer"},
+          "flags": {"type":"integer"},
+          "position": {"anyOf":[{"$ref":"#/components/schemas/Position"},{"type":"null"}]},
+          "trajectory": {
+            "type": ["object","null"],
+            "required": ["points"],
+            "properties": {"points":{"type":"array", "items":{"$ref":"#/components/schemas/Position"}}}
+          }
+        }
+      },
+      "EventNotification": {
+        "type": "object",
+        "required": ["sessionId","sequence","sequenceIndex","revision","kind","event","observedTick"],
+        "properties": {
+          "sessionId": {"type":"string"},
+          "sequence": {"$ref":"#/components/schemas/Int64"},
+          "sequenceIndex": {"type":"integer"},
+          "revision": {"type":"integer"},
+          "kind": {"type":"string", "enum":["upsert","removedFromScope"]},
+          "event": {"anyOf":[{"$ref":"#/components/schemas/MatchEvent"},{"type":"null"}]},
+          "observedTick": {"type":"integer"}
+        }
+      },
+      "FramePage": {
+        "type": "object",
+        "required": ["through","items","hasMore","nextCursor","resumeCursor"],
+        "properties": {
+          "through": {"$ref":"#/components/schemas/LiveStatus"},
+          "items": {
+            "type": "array",
+            "items": {"oneOf":[{"$ref":"#/components/schemas/Frame"},{"$ref":"#/components/schemas/PageItemParts"}]}
+          },
+          "hasMore": {"type":"boolean"},
+          "nextCursor": {"anyOf":[{"$ref":"#/components/schemas/ReadHandle"},{"type":"null"}]},
+          "resumeCursor": {"anyOf":[{"$ref":"#/components/schemas/ReadHandle"},{"type":"null"}]}
+        }
+      },
+      "EventPage": {
+        "type": "object",
+        "required": ["through","items","hasMore","nextCursor","resumeCursor"],
+        "properties": {
+          "through": {"$ref":"#/components/schemas/LiveStatus"},
+          "items": {
+            "type": "array",
+            "items": {
+              "oneOf": [{"$ref":"#/components/schemas/EventNotification"},{"$ref":"#/components/schemas/PageItemParts"}]
+            }
+          },
+          "hasMore": {"type":"boolean"},
+          "nextCursor": {"anyOf":[{"$ref":"#/components/schemas/ReadHandle"},{"type":"null"}]},
+          "resumeCursor": {"anyOf":[{"$ref":"#/components/schemas/ReadHandle"},{"type":"null"}]}
+        }
+      },
+      "ArchiveItem": {
+        "type": "object",
+        "required": [
+          "id",
+          "legacyRef",
+          "databaseRef",
+          "fileName",
+          "startedUnixMilliseconds",
+          "endedUnixMilliseconds",
+          "frameCount",
+          "firstTick",
+          "lastTick",
+          "homeName",
+          "awayName",
+          "matchDate",
+          "homeGoals",
+          "awayGoals",
+          "homeManagerIsHumanControlled",
+          "awayManagerIsHumanControlled",
+          "playerResult",
+          "fileSizeBytes",
+          "competitionUid",
+          "competitionName",
+          "stageName",
+          "roundName",
+          "legName",
+          "homeClubUid",
+          "awayClubUid",
+          "duplicateGroupId",
+          "favorite",
+          "lastViewedAt",
+          "homeLogo",
+          "awayLogo",
+          "competitionLogo"
+        ],
+        "properties": {
+          "id": {"type":"string"},
+          "legacyRef": {"type":"string"},
+          "databaseRef": {"type":["string","null"]},
+          "fileName": {"type":"string"},
+          "startedUnixMilliseconds": {"$ref":"#/components/schemas/Int64"},
+          "endedUnixMilliseconds": {"anyOf":[{"$ref":"#/components/schemas/Int64"},{"type":"null"}]},
+          "frameCount": {"type":"integer"},
+          "firstTick": {"type":"integer"},
+          "lastTick": {"type":"integer"},
+          "homeName": {"type":["string","null"]},
+          "awayName": {"type":["string","null"]},
+          "matchDate": {"type":["string","null"]},
+          "homeGoals": {"type":"integer"},
+          "awayGoals": {"type":"integer"},
+          "homeManagerIsHumanControlled": {"type":["boolean","null"]},
+          "awayManagerIsHumanControlled": {"type":["boolean","null"]},
+          "playerResult": {"type":["string","null"]},
+          "fileSizeBytes": {"$ref":"#/components/schemas/Int64"},
+          "competitionUid": {"type":["integer","null"], "minimum":0, "maximum":4294967295},
+          "competitionName": {"type":["string","null"]},
+          "stageName": {"type":["string","null"]},
+          "roundName": {"type":["string","null"]},
+          "legName": {"type":["string","null"]},
+          "homeClubUid": {"type":["integer","null"], "minimum":0, "maximum":4294967295},
+          "awayClubUid": {"type":["integer","null"], "minimum":0, "maximum":4294967295},
+          "duplicateGroupId": {"anyOf":[{"$ref":"#/components/schemas/Int64"},{"type":"null"}]},
+          "favorite": {"type":"boolean"},
+          "lastViewedAt": {"anyOf":[{"$ref":"#/components/schemas/Int64"},{"type":"null"}]},
+          "homeLogo": {"type":["string","null"]},
+          "awayLogo": {"type":["string","null"]},
+          "competitionLogo": {"type":["string","null"]}
+        }
+      },
+      "ArchiveCompetition": {
+        "type": "object",
+        "required": ["uid","name","count"],
+        "properties": {
+          "uid": {"type":"integer", "minimum":0, "maximum":4294967295},
+          "name": {"type":"string"},
+          "count": {"type":"integer"}
+        }
+      },
+      "ArchiveFacets": {
+        "type": "object",
+        "required": ["competitions","seasons"],
+        "properties": {
+          "competitions": {"type":"array", "items":{"$ref":"#/components/schemas/ArchiveCompetition"}},
+          "seasons": {"type":"array", "items":{"type":"string"}}
+        }
+      },
+      "ArchiveCounts": {
+        "type": "object",
+        "required": ["totalLibrary","scopeCount","storageBytes"],
+        "properties": {
+          "totalLibrary": {"type":"integer"},
+          "scopeCount": {"type":"integer"},
+          "storageBytes": {"$ref":"#/components/schemas/Int64"}
+        }
+      },
+      "ArchiveCatalog": {
+        "type": "object",
+        "required": [
+          "revision",
+          "indexed",
+          "preferenceRevision",
+          "items",
+          "page",
+          "pageSize",
+          "pageCount",
+          "totalCount",
+          "counts",
+          "facets"
+        ],
+        "properties": {
+          "revision": {"$ref":"#/components/schemas/Int64"},
+          "indexed": {"type":"boolean"},
+          "preferenceRevision": {"type":["string","null"]},
+          "items": {"type":"array", "items":{"$ref":"#/components/schemas/ArchiveItem"}},
+          "page": {"type":"integer"},
+          "pageSize": {"type":"integer"},
+          "pageCount": {"type":"integer"},
+          "totalCount": {"type":"integer"},
+          "counts": {"anyOf":[{"$ref":"#/components/schemas/ArchiveCounts"},{"type":"null"}]},
+          "facets": {"anyOf":[{"$ref":"#/components/schemas/ArchiveFacets"},{"type":"null"}]}
+        }
+      },
+      "ArchiveTeamStats": {
+        "type": "object",
+        "required": [
+          "xg",
+          "possessionTime",
+          "shots",
+          "shotsOnTarget",
+          "clearCutChances",
+          "passesAttempted",
+          "passesCompleted",
+          "corners",
+          "fouls",
+          "progressivePasses",
+          "finalThirdPasses",
+          "crosses",
+          "crossesCompleted"
+        ],
+        "properties": {
+          "xg": {"type":"number"},
+          "possessionTime": {"type":"number"},
+          "shots": {"type":"number"},
+          "shotsOnTarget": {"type":"number"},
+          "clearCutChances": {"type":"number"},
+          "passesAttempted": {"type":"number"},
+          "passesCompleted": {"type":"number"},
+          "corners": {"type":"number"},
+          "fouls": {"type":"number"},
+          "progressivePasses": {"type":"number"},
+          "finalThirdPasses": {"type":"number"},
+          "crosses": {"type":"number"},
+          "crossesCompleted": {"type":"number"}
+        }
+      },
+      "ArchivePreview": {
+        "type": "object",
+        "required": ["id","home","away","playerOfTheMatch"],
+        "properties": {
+          "id": {"type":"string"},
+          "home": {"anyOf":[{"$ref":"#/components/schemas/ArchiveTeamStats"},{"type":"null"}]},
+          "away": {"anyOf":[{"$ref":"#/components/schemas/ArchiveTeamStats"},{"type":"null"}]},
+          "playerOfTheMatch": {
+            "type": ["object","null"],
+            "required": ["uid","name","side","rating"],
+            "properties": {
+              "uid": {"type":"integer", "minimum":0, "maximum":4294967295},
+              "name": {"type":["string","null"]},
+              "side": {"type":"string", "enum":["home","away"]},
+              "rating": {"type":"number"}
+            }
+          }
+        }
+      },
+      "ArchiveEvent": {
+        "type": "object",
+        "required": ["sequenceIndex","eventIndex","event"],
+        "properties": {
+          "sequenceIndex": {"type":"integer"},
+          "eventIndex": {"type":"integer"},
+          "event": {"$ref":"#/components/schemas/MatchEvent"}
+        }
+      },
+      "ArchiveEvents": {
+        "type": "object",
+        "required": ["id","items","nextOffset"],
+        "properties": {
+          "id": {"type":"string"},
+          "items": {"type":"array", "items":{"$ref":"#/components/schemas/ArchiveEvent"}},
+          "nextOffset": {"type":["integer","null"]}
+        }
+      },
+      "LibraryStatus": {
+        "type": "object",
+        "required": [
+          "indexed",
+          "initializing",
+          "ready",
+          "indexing",
+          "requestedScanId",
+          "completedScanId",
+          "failedScanId",
+          "error",
+          "catalogRevision",
+          "indexRevision",
+          "preferenceRevision"
+        ],
+        "properties": {
+          "indexed": {"type":"boolean"},
+          "initializing": {"type":"boolean"},
+          "ready": {"type":"boolean"},
+          "indexing": {"type":"boolean"},
+          "requestedScanId": {"$ref":"#/components/schemas/Int64"},
+          "completedScanId": {"$ref":"#/components/schemas/Int64"},
+          "failedScanId": {"$ref":"#/components/schemas/Int64"},
+          "error": {"type":"boolean"},
+          "catalogRevision": {"$ref":"#/components/schemas/Int64"},
+          "indexRevision": {"$ref":"#/components/schemas/Int64"},
+          "preferenceRevision": {"type":["string","null"]}
+        }
+      },
+      "LibraryRefresh": {
+        "type": "object",
+        "required": ["scanId","indexed"],
+        "properties": {"scanId":{"$ref":"#/components/schemas/Int64"}, "indexed":{"type":"boolean"}}
+      },
+      "PreferenceChange": {
+        "type": "object",
+        "required": ["id"],
+        "properties": {
+          "id": {"type":"string"},
+          "favorite": {"type":"boolean"},
+          "viewed": {"type":"string", "pattern":"^[0-9]+$", "description":"Unix milliseconds in the range 1–253402300799999."}
+        },
+        "additionalProperties": false,
+        "anyOf": [{"required":["favorite"]},{"required":["viewed"]}]
+      },
+      "Preferences": {
+        "type": "object",
+        "required": ["changes"],
+        "properties": {
+          "changes": {"type":"array", "items":{"$ref":"#/components/schemas/PreferenceChange"}, "minItems":1, "maxItems":256}
+        },
+        "additionalProperties": false
+      },
+      "PreferenceVersion": {"type":"object", "required":["preferenceRevision"], "properties":{"preferenceRevision":{"type":"string"}}}
+    },
+    "responses": {
+      "NotModified": {
+        "description": "The selected representation has not changed.",
+        "headers": {"ETag":{"description":"Entity tag for conditional requests.", "schema":{"type":"string"}}}
+      },
+      "Busy": {
+        "description": "The data is unavailable or a request limit was reached.",
+        "headers": {
+          "Retry-After": {"description":"Suggested retry delay in seconds.", "schema":{"type":"integer", "minimum":0}}
+        },
+        "content": {"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}
+      },
+      "Problem": {
+        "description": "The request failed. Inspect the status and code.",
+        "content": {"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}
+      }
+    }
+  }
+}
