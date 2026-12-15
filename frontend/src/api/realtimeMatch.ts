@@ -1423,6 +1423,10 @@ function hydrateRealtimeRatingFrame(
 ) {
   let changed = false
   const players = frame.players.map((player) => {
+    if (player.archiveRatingInputs) {
+      priorBySlot.set(player.slot, player.archiveRatingInputs)
+      return player
+    }
     if (!player.ratingInputs) return player
     try {
       const compact = decodeRealtimeRatingInputs(

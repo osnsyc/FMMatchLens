@@ -233,6 +233,7 @@ export interface Health {
   status: string
 }
 export interface Capabilities {
+  historyFormats?: string[]
   apiVersion: "v1"
   legacy: boolean
   archives: boolean

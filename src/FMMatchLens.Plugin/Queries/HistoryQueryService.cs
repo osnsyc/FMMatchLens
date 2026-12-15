@@ -41,15 +41,15 @@ internal static class HistoryQueryService
     internal readonly record struct Selected(FrameChange Change, int Next, string Key);
 
     internal static ReadPage<Selected> Select(ReadLease lease, FrameQuery query, FrozenSelection players,
-        PageCursor? cursor, string profile, CancellationToken token)
+        PageCursor? cursor, string profile, CancellationToken token, int maxFrames = 256)
     {
         var window = query.Stream == FrameStream.Window;
-        if (!Enum.IsDefined(query.Stream) || query.Limit is < 1 or > 256 ||
+        if (!Enum.IsDefined(query.Stream) || query.Limit < 1 || query.Limit > maxFrames ||
             query.FromTick < 0 || query.ToTick < query.FromTick || query.Stride is < 1 or > 1000 ||
             (!window && (query.FromTick != 0 || query.ToTick != int.MaxValue || query.Stride != 1)))
             throw new ArgumentOutOfRangeException(nameof(query));
 
-        var key = FormattableString.Invariant($"frames:{query.Stream}:{query.FromTick}:{query.ToTick}:{query.Stride}:{(ulong)query.Modules}:{players.Key}:{profile}");
+        var key = Key(query, players, profile);
         var frames = lease.Session.Frames;
         int end = lease.View.Head.Version.FrameRevision;
         if (window) end = LowerBound(frames, end, (long)query.ToTick + 1);
@@ -79,6 +79,12 @@ internal static class HistoryQueryService
 
     private static IReadOnlyList<MomentumPoint> Points(IReadOnlyList<MomentumTickData> points) =>
         Array.AsReadOnly(points.Select(p => new MomentumPoint(p.Value, p.TimeTicks, p.HomeWeight, p.AwayWeight)).ToArray());
+
+    private static string Key(FrameQuery query, FrozenSelection players, string profile) =>
+        FormattableString.Invariant($"frames:{query.Stream}:{query.FromTick}:{query.ToTick}:{query.Stride}:{(ulong)query.Modules}:{players.Key}:{profile}");
+
+    internal static PageCursor Resume(ReadLease lease, string profile, int offset) =>
+        new(lease.Token, Key(new FrameQuery(), FrozenSelection.All, profile), offset, true);
 
     private static int LowerBound(AppendIndex<FrameChange> frames, int end, long tick)
     {

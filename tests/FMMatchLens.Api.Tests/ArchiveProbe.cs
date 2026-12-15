@@ -10,6 +10,53 @@ using Xunit.Abstractions;
 
 public sealed class ArchiveProbe(ITestOutputHelper log)
 {
+    [ProbeFact]
+    public async Task ReplayBinaryHistory()
+    {
+        var file = Environment.GetEnvironmentVariable("FMML_V1_PROBE")!;
+        Assert.True(ArchiveReader.TryScan(file, 0, null, 1, int.MaxValue, true, out var scan, strict: true));
+        Assert.NotNull(scan.Metadata);
+        Assert.True(scan.Frames.Count > 1);
+        var source = new LiveReadStore();
+        source.Begin(scan.Summary.MatchId);
+        var events = new MomentumEventReconciler();
+        int count = 0;
+        foreach (var frame in scan.Frames)
+            source.Commit(frame, scan.Metadata, false, events.Apply(frame.Tick, frame.MomentumEvents), 0, ++count, 0, false);
+        using var f = new LiveFixture();
+        var queries = new MatchQueryService(source, LensAvailability.Ready, () => 0);
+        using var server = new LocalApiServer(f.Timeline, f.Store, f.Graphics, queries: queries, v1: new ApiOptions(Clock: () => 0));
+        using var http = LegacyTests.Start(server);
+        http.Timeout = TimeSpan.FromMinutes(1);
+        var path = $"v1/live/{queries.Current.Status.SessionId}/history?profile=analysis";
+        var timer = Stopwatch.StartNew();
+        using var response = await http.GetAsync(path);
+        response.EnsureSuccessStatusCode();
+        var bytes = await response.Content.ReadAsByteArrayAsync();
+        var cold = timer.ElapsedMilliseconds;
+        timer.Restart();
+        using var warm = await http.GetAsync(path);
+        var warmBytes = await warm.Content.ReadAsByteArrayAsync();
+        var cached = timer.ElapsedMilliseconds;
+        Assert.Equal(bytes, warmBytes);
+        var resume = response.Headers.GetValues("X-FMMatchLens-Resume").Single();
+        using var tail = await http.GetAsync($"v1/live/{queries.Current.Status.SessionId}/frames?profile=analysis&after={resume}");
+        tail.EnsureSuccessStatusCode();
+        var json = await tail.Content.ReadAsStringAsync();
+        using var document = JsonDocument.Parse(json);
+        Assert.Equal(scan.Frames[^1].Tick, Assert.Single(document.RootElement.GetProperty("items").EnumerateArray())
+            .GetProperty("frame").GetProperty("tick").GetInt32());
+        if (Environment.GetEnvironmentVariable("FMML_BINARY_OUTPUT") is { Length: > 0 } output)
+        {
+            File.WriteAllBytes(output, bytes);
+            File.WriteAllText(output + ".tail.json", json);
+            File.WriteAllText(output + ".info.json", JsonSerializer.Serialize(new { matchId = scan.Summary.MatchId,
+                frames = count, coldMs = cold, warmMs = cached, bytes = bytes.Length,
+                through = JsonSerializer.Deserialize<JsonElement>(response.Headers.GetValues("X-FMMatchLens-Through").Single()) }));
+        }
+        log.WriteLine($"BINARY frames={count} bytes={bytes.Length} coldMs={cold} warmMs={cached}");
+    }
+
     private sealed class ProbeFactAttribute : FactAttribute
     {
         public ProbeFactAttribute()
@@ -40,7 +87,7 @@ public sealed class ArchiveProbe(ITestOutputHelper log)
             v1: new ApiOptions(Clock: () => 0));
         using var http = LegacyTests.Start(server);
         http.DefaultRequestHeaders.AcceptEncoding.ParseAdd("gzip");
-        var prefix = $"v1/live/{queries.Current.Status.SessionId}/frames?profile=analysis&limit=256";
+        var prefix = $"v1/live/{queries.Current.Status.SessionId}/frames?profile=analysis&limit=720";
         string? cursor = null;
         int page = 0, index = 0, largest = 0;
         long raw = 0, wire = 0, baseline = 0;
@@ -65,7 +112,7 @@ public sealed class ArchiveProbe(ITestOutputHelper log)
             largest = Math.Max(largest, data.Length);
             using var doc = JsonDocument.Parse(data);
             var rows = doc.RootElement.GetProperty("items");
-            Assert.InRange(rows.GetArrayLength(), 1, 256);
+            Assert.InRange(rows.GetArrayLength(), 1, 720);
             var name = Path.Combine(output, $"{page++:D5}");
             using (var compact = new GZipStream(File.Create(name + ".page.gz"), CompressionLevel.Fastest))
                 compact.Write(data);
