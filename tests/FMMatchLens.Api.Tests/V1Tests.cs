@@ -15,8 +15,8 @@ public sealed partial class V1Tests : IDisposable
 
     public V1Tests()
     {
-        _server = new LocalApiServer(_f.Timeline, _f.Store, _f.Graphics, v1: new ApiOptions(AllowLegacy: false, Clock: () => _now));
-        _http = LegacyTests.Start(_server);
+        _server = new LocalApiServer(_f.Timeline, _f.Store, _f.Graphics, options: new ApiOptions(Clock: () => _now));
+        _http = ApiTestHost.Start(_server);
         _http.BaseAddress = new Uri(_http.BaseAddress!, "v1/");
     }
 
@@ -28,6 +28,19 @@ public sealed partial class V1Tests : IDisposable
     }
 
     private async Task<JsonElement> Get(string path) => await _http.GetFromJsonAsync<JsonElement>(path);
+
+    [Theory]
+    [InlineData("/api/health")]
+    [InlineData("/api/match/current")]
+    [InlineData("/api/match/frames")]
+    [InlineData("/api/archives")]
+    [InlineData("/api/library/status")]
+    [InlineData("/api/assets/club/1/logo")]
+    [InlineData("/ws")]
+    public async Task RemovedLegacyRoutesReturnNotFound(string path)
+    {
+        Assert.Equal(HttpStatusCode.NotFound, (await _http.GetAsync(path)).StatusCode);
+    }
 
     [Theory]
     [InlineData(null)]
@@ -61,11 +74,11 @@ public sealed partial class V1Tests : IDisposable
     public async Task CompatibilityAndIndividualFallbackFlagsMatchDiscovery()
     {
         using var server = new LocalApiServer(_f.Timeline, _f.Store, _f.Graphics,
-            v1: new ApiOptions(AllowLegacy: true, WebSockets: false, Analysis: false, Catalog: false));
-        using var http = LegacyTests.Start(server);
-        Assert.True((await http.GetAsync("match/status")).IsSuccessStatusCode);
+            options: new ApiOptions(WebSockets: false, Analysis: false, Catalog: false));
+        using var http = ApiTestHost.Start(server);
+        Assert.Equal(HttpStatusCode.NotFound, (await http.GetAsync("match/status")).StatusCode);
         var caps = await http.GetFromJsonAsync<JsonElement>("v1/capabilities");
-        Assert.True(caps.GetProperty("legacy").GetBoolean());
+        Assert.False(caps.TryGetProperty("legacy", out _));
         Assert.False(caps.GetProperty("webSocket").GetBoolean());
         Assert.False(caps.GetProperty("archives").GetBoolean());
         Assert.Empty(caps.GetProperty("topics").EnumerateArray());

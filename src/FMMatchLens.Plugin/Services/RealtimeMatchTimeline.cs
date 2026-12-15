@@ -12,17 +12,13 @@ namespace FMMatchLens.Plugin.Services;
 /// </summary>
 internal sealed class RealtimeMatchTimeline
 {
-    private const int ChunkSize = 512;
-    private const int DefaultQueryLimit = 2_400;
     private const long MetadataRefreshIntervalMilliseconds = 1_000;
     private readonly object _gate = new();
     private readonly MatchArchiveStore _archives;
     private readonly GameGraphicsResolver _graphicsAssets;
     private readonly bool _retainFrames;
     private long _appendTicks, _appendCalls, _appendMaxTicks;
-    private readonly List<RealtimeTickFrame[]> _chunks = new();
     private readonly MomentumEventReconciler _momentumEventReconciler = new(PluginLogger.Warning);
-    private int _lastChunkCount;
     private int _frameCount;
     private int _lastTick = -1;
     private long _missingTickCount;
@@ -213,19 +209,9 @@ internal sealed class RealtimeMatchTimeline
                     MomentumEventUpdates = (_current.MomentumEventUpdates ?? Array.Empty<MomentumEventUpdate>())
                         .Concat(frame.MomentumEventUpdates ?? Array.Empty<MomentumEventUpdate>()).ToArray()
                 };
-                if (_retainFrames) _chunks[^1][_lastChunkCount - 1] = frame;
             }
             else
             {
-                if (_retainFrames)
-                {
-                    if (_chunks.Count == 0 || _lastChunkCount == ChunkSize)
-                    {
-                        _chunks.Add(new RealtimeTickFrame[ChunkSize]);
-                        _lastChunkCount = 0;
-                    }
-                    _chunks[^1][_lastChunkCount++] = frame;
-                }
                 _frameCount++;
             }
             _lastTick = frame.Tick;
@@ -393,12 +379,6 @@ internal sealed class RealtimeMatchTimeline
         }
     }
 
-    public RealtimeTickFrame? GetCurrentWireFrame() => GetCurrent()?.ToWireFrame();
-
-    internal static RealtimeTickFrame ToWireFrame(
-        RealtimeTickFrame frame,
-        RealtimeTickFrame? previous) => frame.ToWireFrame(previous);
-
     public RealtimeMatchMetadata? GetMetadata()
     {
         lock (_gate)
@@ -407,77 +387,9 @@ internal sealed class RealtimeMatchTimeline
         }
     }
 
-    public MomentumEventSnapshot GetMomentumEventSnapshot()
-    {
-        lock (_gate)
-        {
-            return new MomentumEventSnapshot(
-                _matchId,
-                _momentumEventReconciler.LatestUpdateSequence,
-                _momentumEventReconciler.GetSnapshot());
-        }
-    }
-
-    public MomentumEventUpdateSlice GetMomentumEventUpdates(long after, int limit)
-    {
-        lock (_gate)
-        {
-            return new MomentumEventUpdateSlice(
-                _matchId,
-                after,
-                _momentumEventReconciler.LatestUpdateSequence,
-                _momentumEventReconciler.GetUpdatesAfter(after, limit));
-        }
-    }
-
-    public RealtimeFrameSlice GetFrames(int fromTick, int? toTick, int stride, int limit = DefaultQueryLimit)
-    {
-        stride = Math.Clamp(stride, 1, 1_000);
-        limit = Math.Clamp(limit, 1, 10_000);
-
-        RealtimeFrameSlice slice;
-        RealtimeTickFrame[] frames;
-        lock (_gate)
-        {
-            // Accepted ticks are strictly increasing, including after tail replacement.
-            var first = LowerBoundLocked(fromTick);
-            var end = toTick is { } last ? LowerBoundLocked((long)last + 1) : _frameCount;
-            var count = first >= end ? 0 : Math.Min(limit, 1 + (end - 1 - first) / stride);
-            frames = new RealtimeTickFrame[count];
-            for (var i = 0; i < count; i++)
-                frames[i] = GetFrameLocked(first + i * stride);
-            slice = new RealtimeFrameSlice(_matchId, _status, _frameCount, frames);
-        }
-
-        // The captured references are owned snapshots. Walk backwards so each
-        // delta still sees the original preceding frame, including across gaps.
-        for (var i = frames.Length - 1; i >= 0; i--)
-            frames[i] = ToWireFrame(frames[i], i == 0 ? null : frames[i - 1]);
-        return slice;
-    }
-
-    private int LowerBoundLocked(long tick)
-    {
-        int lo = 0, hi = _frameCount;
-        while (lo < hi)
-        {
-            var mid = lo + (hi - lo) / 2;
-            if (GetFrameLocked(mid).Tick < tick) lo = mid + 1;
-            else hi = mid;
-        }
-        return lo;
-    }
-
-    private RealtimeTickFrame GetFrameLocked(int frameIndex)
-    {
-        return _chunks[frameIndex / ChunkSize][frameIndex % ChunkSize];
-    }
-
     private void ResetLocked()
     {
-        _chunks.Clear();
         _appendTicks = _appendCalls = _appendMaxTicks = 0;
-        _lastChunkCount = 0;
         _frameCount = 0;
         _lastTick = -1;
         _missingTickCount = 0;
@@ -808,20 +720,3 @@ internal sealed record RealtimeTimelineStatus(
     long MomentumSequenceCollisions,
     int MomentumMaxBackfillDepth,
     long MomentumLatestUpdateSequence);
-
-internal sealed record MomentumEventSnapshot(
-    string? MatchId,
-    long LatestUpdateSequence,
-    IReadOnlyList<LogicalMomentumEvent> Events);
-
-internal sealed record MomentumEventUpdateSlice(
-    string? MatchId,
-    long AfterUpdateSequence,
-    long LatestUpdateSequence,
-    IReadOnlyList<MomentumEventUpdate> Updates);
-
-internal sealed record RealtimeFrameSlice(
-    string? MatchId,
-    string Status,
-    int TotalFrameCount,
-    IReadOnlyList<RealtimeTickFrame> Frames);

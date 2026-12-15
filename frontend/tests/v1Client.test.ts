@@ -247,9 +247,9 @@ it("accepts LAN HTTP discovery and reuses blobs from the selected backend", asyn
   ).resolves.toMatchObject({ apiVersion: "v1" })
   fetcher.mockClear()
   expect(
-    apiImage(api, "https://other.example/api/assets/club/42/logo")
+    apiImage(api, "https://other.example/api/v1/assets/club/42/logo")
   ).toBeUndefined()
-  const src = base + "/api/assets/club/42/logo"
+  const src = base + "/api/v1/assets/club/42/logo"
   await Promise.all([apiImage(api, src), apiImage(api, src)])
   expect(fetcher).toHaveBeenCalledOnce()
   expect(fetcher.mock.calls[0][0]).toBe(base + "/api/v1/assets/club/42/logo")

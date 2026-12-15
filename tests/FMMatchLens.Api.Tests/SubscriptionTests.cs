@@ -27,24 +27,24 @@ public sealed partial class V1Tests
         _f.Timeline.Append(LiveFixture.Raw(7));
         using var slow = await Connect(ct);
         using var fast = await Connect(ct);
-        var hello = await LegacyTests.Receive(fast, ct);
+        var hello = await ApiTestHost.Receive(fast, ct);
         Assert.Equal("welcome", hello.GetProperty("type").GetString());
         Assert.Equal(7, hello.GetProperty("initialFrame").GetProperty("tick").GetInt32());
         var meta = _f.Timeline.GetMetadata()!;
         _f.Timeline.SetMetadata(meta.Home, meta.Away, meta.Players, null, null, stageName: "Final");
-        var paused = await LegacyTests.Receive(fast, ct);
+        var paused = await ApiTestHost.Receive(fast, ct);
         Assert.Contains("metadataChanged", paused.GetProperty("changed").EnumerateArray().Select(x => x.GetString()));
         var frame = LiveFixture.Raw(7);
         frame.Sequence++;
         frame.FinishedByFlags = true;
         _f.Timeline.Append(frame);
         _f.Timeline.MarkEnded(1);
-        var last = (await LegacyTests.Receive(fast, ct)).GetProperty("live");
-        if (last.GetProperty("state").GetString() != "ended") last = (await LegacyTests.Receive(fast, ct)).GetProperty("live");
+        var last = (await ApiTestHost.Receive(fast, ct)).GetProperty("live");
+        if (last.GetProperty("state").GetString() != "ended") last = (await ApiTestHost.Receive(fast, ct)).GetProperty("live");
         Assert.Equal("ended", last.GetProperty("state").GetString());
         Assert.Equal("2", last.GetProperty("head").GetProperty("frameRevision").GetString());
         using var reconnected = await Connect(ct);
         Assert.Equal(last.GetProperty("revision").GetString(),
-            (await LegacyTests.Receive(reconnected, ct)).GetProperty("live").GetProperty("revision").GetString());
+            (await ApiTestHost.Receive(reconnected, ct)).GetProperty("live").GetProperty("revision").GetString());
     }
 }

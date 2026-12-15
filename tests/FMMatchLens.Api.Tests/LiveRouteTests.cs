@@ -40,8 +40,8 @@ public sealed partial class V1Tests
     public async Task StreamedFramePagesKeepByteBoundariesCursorsAndCompression(string encoding)
     {
         using var server = new LocalApiServer(_f.Timeline, _f.Store, _f.Graphics,
-            v1: new ApiOptions(PageBytes: 1024));
-        using var http = LegacyTests.Start(server);
+            options: new ApiOptions(PageBytes: 1024));
+        using var http = ApiTestHost.Start(server);
         http.DefaultRequestHeaders.AcceptEncoding.ParseAdd(encoding);
         _f.Timeline.Begin(1);
         for (int tick = 1; tick <= 3; ++tick) Assert.True(_f.Timeline.Append(LiveFixture.Raw(tick)));
@@ -198,8 +198,8 @@ public sealed partial class V1Tests
     public async Task OversizedItemIsRecoverableAndHasAContinuation()
     {
         using var server = new LocalApiServer(_f.Timeline, _f.Store, _f.Graphics,
-            v1: new ApiOptions(ItemBytes: 1024));
-        using var client = LegacyTests.Start(server);
+            options: new ApiOptions(ItemBytes: 1024));
+        using var client = ApiTestHost.Start(server);
         _f.Timeline.Begin(1);
         _f.Timeline.Append(LiveFixture.Raw(1));
         _f.Timeline.Append(LiveFixture.Raw(2));

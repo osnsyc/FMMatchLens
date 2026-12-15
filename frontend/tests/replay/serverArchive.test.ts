@@ -1,4 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
+import { V1Client } from "@/api/v1Client"
+import type { Capabilities } from "@/api/v1.types"
+const api = new V1Client("http://localhost:16726", {} as Capabilities, true)
 import { fetchServerArchive } from "@/api/serverArchive"
 import { parseLocalArchive } from "@/api/localArchive"
 import { replayFixture } from "./replayTestFixtures"
@@ -38,14 +41,13 @@ function setup() {
 describe("server archive binary loading", () => {
   it("downloads once and passes the original buffer to the local parser", async () => {
     const test = setup()
-    const result = await fetchServerArchive(
-      "http://localhost:16726",
+    const result = await fetchServerArchive(api,
       "archive-42",
       test.controller.signal
     )
     expect(test.fetchMock).toHaveBeenCalledExactlyOnceWith(
-      "http://localhost:16726/api/archives/archive-42/file",
-      { signal: test.controller.signal }
+      "http://localhost:16726/api/v1/archives/archive-42/file",
+      expect.objectContaining({ signal: test.controller.signal })
     )
     expect(test.json).not.toHaveBeenCalled()
     expect(parseLocalArchive).toHaveBeenCalledExactlyOnceWith(
@@ -62,7 +64,7 @@ describe("server archive binary loading", () => {
     const test = setup()
     test.fetchMock.mockResolvedValue({ ok: false, status: 404 })
     await expect(
-      fetchServerArchive("", "missing", test.controller.signal)
+      fetchServerArchive(api, "missing", test.controller.signal)
     ).rejects.toThrow("404")
     expect(parseLocalArchive).not.toHaveBeenCalled()
   })
@@ -74,7 +76,7 @@ describe("server archive binary loading", () => {
       return test.bytes
     })
     await expect(
-      fetchServerArchive("", "archive-42", test.controller.signal)
+      fetchServerArchive(api, "archive-42", test.controller.signal)
     ).rejects.toMatchObject({ name: "AbortError" })
     expect(parseLocalArchive).not.toHaveBeenCalled()
   })
@@ -89,7 +91,7 @@ describe("server archive binary loading", () => {
     const error = new Error("Unsupported archive structure")
     vi.mocked(parseLocalArchive).mockRejectedValue(error)
     await expect(
-      fetchServerArchive("", "archive-42", test.controller.signal)
+      fetchServerArchive(api, "archive-42", test.controller.signal)
     ).rejects.toBe(error)
     expect(parseLocalArchive).toHaveBeenCalledWith(
       test.bytes,

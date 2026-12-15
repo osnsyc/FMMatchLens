@@ -27,6 +27,10 @@ This file records the project's important changes. Version numbers follow [Seman
 
 - Deliver same-tick full-time replacements and new matches through the legacy WebSocket. Limit clip reads to their end tick and keep history syncing with approximate pitch dimensions until valid venue or frame dimensions arrive.
 
+### Removed
+
+- Remove legacy HTTP/WebSocket routes, protocol switches and compatibility settings. The dashboard connects to API v1 automatically.
+
 ### Performance
 
 - Bootstrap live history and tactical windows with cached fmlens blocks, then resume JSON changes before the mutable tail.

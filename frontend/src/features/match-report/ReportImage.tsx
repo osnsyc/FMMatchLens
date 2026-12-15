@@ -32,7 +32,7 @@ export function ReportImage({
         let url = src
         if (!src.startsWith("data:")) {
           const pending = apiImage(connection?.client, src)
-          if (!pending && connection && !connection.legacy && src.startsWith(connection.connection.base + "/api/assets/"))
+          if (!pending && connection && !connection.client && src.startsWith(connection.base + "/api/v1/assets/"))
             throw new Error("API connection unavailable")
           const blob = await (pending ?? fetch(src, { signal: controller.signal }).then(response => {
             if (!response.ok) throw new Error("Image unavailable")

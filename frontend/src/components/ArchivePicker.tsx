@@ -59,8 +59,6 @@ import { MatchLibraryDialog } from "@/components/match-library/MatchLibraryDialo
 import { createLibraryRepository } from "@/components/match-library/repository"
 
 type ArchivePickerProps = {
-  apiBase: string
-  localConnectionEnabled: boolean
   archives: ArchiveSummary[]
   page: number
   pageCount: number
@@ -85,8 +83,6 @@ type ArchivePickerProps = {
 }
 
 export function ArchivePicker({
-  apiBase,
-  localConnectionEnabled,
   archives,
   page,
   pageCount,
@@ -123,8 +119,8 @@ export function ArchivePicker({
   const api = useContext(ConnectionContext)?.client
   const catalog = api?.caps.archives ? catalogFor(api) : undefined
   const repository = useMemo(
-    () => catalog ?? createLibraryRepository(apiBase, localConnectionEnabled),
-    [apiBase, localConnectionEnabled, catalog]
+    () => catalog ?? createLibraryRepository(),
+    [catalog]
   )
   const switchView = (details: boolean) => {
     if (!details) onPageChange(selectedId && !selectedId.startsWith("local:") ? selectedArchivePage : page)

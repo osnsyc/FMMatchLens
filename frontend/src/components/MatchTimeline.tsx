@@ -22,7 +22,7 @@ import {
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
-import type { ArchivePage, ArchiveSummary } from "@/api/archiveTypes"
+import type { ArchiveSummary } from "@/api/archiveTypes"
 import type { RealtimeFrame } from "@/api/realtimeMatch"
 import { parseLocalArchive } from "@/api/localArchive"
 import type { ReplayArchive } from "@/api/replay/replayTypes"
@@ -127,7 +127,7 @@ export function MatchTimeline({
 
   const refresh = useCallback(
     async (requestedPage = 0, explicit = false) => {
-      if (!localConnectionEnabled) return
+      if (!localConnectionEnabled || !catalog) return
       const requestId = ++archivePageRequestRef.current
       archiveRequest.current?.abort()
       const controller = new AbortController()
@@ -144,28 +144,13 @@ export function MatchTimeline({
           setArchives(result.items)
           return
         }
-        const response = await fetch(
-          `${apiBase}/api/archives?page=${requestedPage}&pageSize=5`, { signal }
-        )
-        if (!response.ok) throw new Error("archive list failed")
-        const result = (await response.json()) as ArchivePage
-        if (requestId !== archivePageRequestRef.current) return
-        const summaries = result.items
-        setArchivePage({
-          page: result.page,
-          pageSize: result.pageSize,
-          totalCount: result.totalCount,
-          pageCount: result.pageCount,
-        })
-        setArchives(summaries)
-
       } catch {
         // Keep the last successful list and the active replay available.
       } finally {
         if (requestId === archivePageRequestRef.current) setRefreshing(false)
       }
     },
-    [apiBase, localConnectionEnabled, catalog]
+    [localConnectionEnabled, catalog]
   )
 
   useEffect(() => () => {
@@ -201,7 +186,7 @@ export function MatchTimeline({
     const load = async () => {
       try {
         const { parsed, summary } = await fetchServerArchive(
-          apiBase, targetId, controller.signal, catalog ? api : undefined
+          api!, targetId, controller.signal
         )
         if (cancelled) return
         const prepared = await prepareReplay({
@@ -450,8 +435,6 @@ export function MatchTimeline({
       <section className="flex h-full min-h-0 items-center gap-2 overflow-hidden py-1 md:grid md:grid-cols-[minmax(260px,1fr)_minmax(0,6fr)_minmax(260px,1fr)]">
         <div className="flex w-64 shrink-0 flex-col gap-1.5 px-2 md:w-auto">
           <ArchivePicker
-            apiBase={apiBase}
-            localConnectionEnabled={localConnectionEnabled}
             archives={archives}
             page={archivePage.page}
             pageCount={archivePage.pageCount}

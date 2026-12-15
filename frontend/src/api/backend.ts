@@ -43,10 +43,3 @@ export function saveBackendUrl(value: string): string {
   }
   return normalized
 }
-
-export function backendWebSocketUrl(baseUrl: string): string {
-  const url = new URL(baseUrl)
-  url.protocol = url.protocol === "https:" ? "wss:" : "ws:"
-  url.pathname = `${url.pathname.replace(/\/$/, "")}/ws`
-  return url.toString()
-}

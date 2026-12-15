@@ -32,6 +32,6 @@ describe("report competition metadata", () => {
       logoUrl: competition.logoPath,
     })
     const local = new ReplaySession(archive).advanceTo(0)
-    expect(local.competition?.logoUrl).toContain("/api/assets/comp/12/logo")
+    expect(local.competition?.logoUrl).toContain("/api/v1/assets/comp/12/logo")
   })
 })

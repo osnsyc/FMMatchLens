@@ -47,8 +47,8 @@ public sealed partial class V1Tests
         File.WriteAllBytes(path, [137, 80, 78, 71]);
         using var graphics = new FMMatchLens.Plugin.Services.GameGraphicsResolver(key => key == "club_42" ? path : null);
         using var server = new FMMatchLens.Plugin.Services.LocalApiServer(_f.Timeline, _f.Store, graphics,
-            v1: new());
-        using var http = LegacyTests.Start(server);
+            options: new());
+        using var http = ApiTestHost.Start(server);
         var request = http.GetAsync("v1/assets/club/42/logo");
         while (!request.IsCompleted) { graphics.Pump(); await Task.Delay(5); }
         using var result = await request;

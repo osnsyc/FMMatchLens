@@ -118,8 +118,6 @@ If these files do not appear after starting the game, BepInEx has not loaded suc
    <game root>/BepInEx/config/com.fmmatchlens.plugin.cfg
    ```
 
-To try the HTTP and WebSocket v1 preview, set `Enabled = true` under `[V1]`, restart the game and select **Try v1** in the dashboard. No pairing is required. Set `AllowLegacy = false` once all clients use v1. The plugin defaults to the legacy API.
-
 ### 4. Download and open the dashboard
 
 1. Download `FMMatchLens-dashboard-v<version>.zip` from the same release.
@@ -143,7 +141,7 @@ Check the installation in this order:
 
 1. The game starts normally and reaches the main menu.
 2. `BepInEx/LogOutput.log` contains both `FMMatchLens` and `loaded`.
-3. While the game is running, open <http://127.0.0.1:16726/api/health> in a browser:
+3. While the game is running, open <http://127.0.0.1:16726/api/v1/health> in a browser:
    - JSON output means that the plugin and local API are running.
    - A connection refused or unavailable message means the plugin did not load or the game is no longer running.
 4. Double-click the dashboard's `index.html`, then enter a match. Installation is complete when both teams and live match data appear.
@@ -190,7 +188,7 @@ Removing the `FMMatchLens` directory also removes match archives under `data/mat
 | Symptom | Check first |
 | --- | --- |
 | The game starts, but `FMMatchLens` never appears in the log | Confirm the exact DLL path, verify that BepInEx is the IL2CPP x64 build, and unblock the downloaded archive |
-| `/api/health` is unavailable | Confirm the game is still running; check the log for plugin load errors or another process using port `16726` |
+| `/api/v1/health` is unavailable | Confirm the game is still running; check the log for plugin load errors or another process using port `16726` |
 | Health check works, but no live data appears | Enter an actual match; verify FM and FMMatchLens version compatibility; check the log for Hook warnings |
 
 ## Plugin configuration
