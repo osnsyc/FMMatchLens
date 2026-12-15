@@ -23,7 +23,7 @@ afterEach(() => {
 })
 it("connects automatically with compact frames despite an old full-profile preference", async () => {
   vi.stubGlobal("localStorage", { getItem: () => "full" })
-  const fetcher = vi.fn(async (_path: string) =>
+  const fetcher = vi.fn<typeof fetch>(async () =>
     Response.json({ apiVersion: "v1", live: true, profiles: ["full", "analysis"] })
   )
   vi.stubGlobal("fetch", fetcher)
@@ -35,7 +35,7 @@ it("connects automatically with compact frames despite an old full-profile prefe
 })
 it.each(["offline", "missing route"])("connects when the plugin becomes available after %s", async (failure) => {
   vi.useFakeTimers()
-  const fetcher = vi.fn(async (_path: string) =>
+  const fetcher = vi.fn<typeof fetch>(async () =>
     Response.json({ apiVersion: "v1", live: true, profiles: ["full", "analysis"] })
   )
   if (failure === "offline") fetcher.mockRejectedValueOnce(new TypeError("Failed to fetch"))
