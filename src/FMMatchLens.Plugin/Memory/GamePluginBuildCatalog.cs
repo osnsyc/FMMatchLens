@@ -12,9 +12,9 @@ internal static class GamePluginBuildCatalog
     private static readonly GamePluginBuild[] SupportedBuilds =
     [
         new(
-            "steam-27154886",
-            "c986c4696bd672d0e78491d51fd5fb141268cfabc5fc13256879e54a1b2d95d4",
-            0x04802ED0),
+            "steam-27314995",
+            "56f41570fc37ef339e31fa95646b5247c1c3d7fe2aea69f701a43d17783eb0e5",
+            0x048032C0),
     ];
 
     public static bool TryResolve(
