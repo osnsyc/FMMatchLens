@@ -1,6 +1,7 @@
-﻿import { enUS, zhCN } from "react-day-picker/locale"
+﻿import { enUS, tr, zhCN } from "react-day-picker/locale"
 
 import englishNationNames from "./locales/en/nations.json"
+import turkishNationNames from "./locales/tr/nations.json"
 import chineseNationNames from "./locales/zh-CN/nations.json"
 
 export const languages = {
@@ -15,6 +16,12 @@ export const languages = {
     calendarLocale: enUS,
     nationNames: englishNationNames,
     load: () => import("./locales/en"),
+  },
+  tr: {
+    label: "Türkçe",
+    calendarLocale: tr,
+    nationNames: turkishNationNames,
+    load: () => import("./locales/tr"),
   },
 }
 
