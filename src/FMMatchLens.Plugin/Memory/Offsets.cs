@@ -443,9 +443,9 @@ internal static class Offsets
 
     public static class MatchPlayer
     {
-        public const int OppositionPositionKey = 0x1290;
-        public const int TacticalRosterSlot = 0x23D3;
-        public const int TacticalFormationSlot = 0x23FD;
+        public const int OppositionPositionKey = 0x1270;
+        public const int TacticalRosterSlot = 0x23B3;
+        public const int TacticalFormationSlot = 0x23DD;
         public const int Person = 0x28;
         // Pointer to an inline FM UTF-8 string instance. The byte length is at
         // +0x0 and zero-terminated text begins at +0x4.
@@ -464,29 +464,29 @@ internal static class Offsets
         public const int RatingContext290 = 0x290;
         public const int RatingContext298 = 0x298;
         public const int MatchTick = 0x2B4;
-        public const int ShirtNumber = 0x124C;
-        public const int InPossessionPosition = 0x1320;
-        public const int InPossessionRoleDuty = 0x1360;
-        public const int OutOfPossessionPosition = 0x13B0;
-        public const int OutOfPossessionRoleDuty = 0x13F0;
-        public const int Stats = 0x1E30;
+        public const int ShirtNumber = 0x122C;
+        public const int InPossessionPosition = 0x1300;
+        public const int InPossessionRoleDuty = 0x1340;
+        public const int OutOfPossessionPosition = 0x1390;
+        public const int OutOfPossessionRoleDuty = 0x13D0;
+        public const int Stats = 0x1E10;
         // Match UI inputs, distinct from ActualPlayer profile fields.
-        public const int Condition = 0x2224; // int32; UI integer percentage = raw / 10000
-        public const int Sharpness = 0x1240; // int16; verified UI Sharpness getter, raw / 100 (truncate)
-        public const int Morale = 0x1253; // int8; verified UI getter clamps signed value to 1..20
-        public const int RatingEventsBegin = 0x2058;
-        public const int RatingEventsEnd = 0x2060;
-        public const int CategoryHistoryBegin = 0x2070;
-        public const int CategoryHistoryEnd = 0x2078;
-        public const int SpecialW2C = 0x209D;
-        public const int SpecialW2E = 0x209E;
-        public const int SpecialW2D = 0x209F;
-        public const int InternalW25 = 0x216C;
-        public const int InternalW24 = 0x21F8;
-        public const int RawInternalRating = 0x2308;
-        public const int SpecialW2F = 0x23F6;
-        public const int SpecialW30 = 0x23F7;
-        public const int SpecialW31 = 0x23F8;
+        public const int Condition = 0x2204; // int32; UI integer percentage = raw / 10000
+        public const int Sharpness = 0x1220; // int16; verified UI Sharpness getter, raw / 100 (truncate)
+        public const int Morale = 0x1233; // int8; verified UI getter clamps signed value to 1..20
+        public const int RatingEventsBegin = 0x2038;
+        public const int RatingEventsEnd = 0x2040;
+        public const int CategoryHistoryBegin = 0x2050;
+        public const int CategoryHistoryEnd = 0x2058;
+        public const int SpecialW2C = 0x207D;
+        public const int SpecialW2E = 0x207E;
+        public const int SpecialW2D = 0x207F;
+        public const int InternalW25 = 0x214C;
+        public const int InternalW24 = 0x21D8;
+        public const int RawInternalRating = 0x22E8;
+        public const int SpecialW2F = 0x23D6;
+        public const int SpecialW30 = 0x23D7;
+        public const int SpecialW31 = 0x23D8;
     }
 
     public static class RatingContext
