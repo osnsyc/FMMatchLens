@@ -5,6 +5,7 @@ export type ReplayMotionSnapshot = {
   frames: readonly RealtimeFrame[]
   position: number
   playing: boolean
+  seekVersion?: number
 }
 
 /** Shares the timeline's fractional frame cursor; owns no timer or frame copies. */
@@ -34,7 +35,11 @@ export class ReplayMotionSource {
   }
   seek(position: number) {
     if (!Number.isFinite(position)) return
-    this.snapshot = { ...this.snapshot, position: this.clamp(position) }
+    this.snapshot = {
+      ...this.snapshot,
+      position: this.clamp(position),
+      seekVersion: (this.snapshot.seekVersion ?? 0) + 1,
+    }
     this.publish()
   }
   setPlaying(playing: boolean) {

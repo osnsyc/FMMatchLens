@@ -460,6 +460,9 @@ export default {
   convexHull: {
     label: "阵型凸包",
   },
+  ballRender: {
+    label: "3D足球",
+  },
   liveMotion: {
     enable: "实时",
     backToEvents: "事件",

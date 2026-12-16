@@ -214,6 +214,7 @@ export const TacticalBoard = memo(function TacticalBoard({
   const liveMode = mode === "liveMotion" && motionAvailable
   const [pitchControlEnabled, setPitchControlEnabled] = useState(false)
   const [convexHullEnabled, setConvexHullEnabled] = useState(false)
+  const [ballRenderEnabled, setBallRenderEnabled] = useState(false)
   const [showNumbers, setShowNumbers] = useState(true)
   const [selectedShotId, setSelectedShotId] = useState<string | null>(null)
   const [selectedMetrics, setSelectedMetrics] = useStoredPreference(
@@ -588,6 +589,18 @@ export const TacticalBoard = memo(function TacticalBoard({
           </Button>
         )}
         {liveMode && (
+          <Button
+            type="button"
+            variant="control"
+            size="sm"
+            aria-pressed={ballRenderEnabled}
+            className="shrink-0 px-1.5 text-[10px]"
+            onClick={() => setBallRenderEnabled((current) => !current)}
+          >
+            {t("dataMap.ballRender.label")}
+          </Button>
+        )}
+        {liveMode && (
           <div className="flex shrink-0 items-center gap-2">
             <span role="status" className="text-[10px] text-muted-foreground">
               {t(`dataMap.liveMotion.status.${liveStatus}`)}
@@ -808,6 +821,7 @@ export const TacticalBoard = memo(function TacticalBoard({
                   liveMode={liveMode}
                   pitchControlEnabled={pitchControlEnabled}
                   convexHullEnabled={convexHullEnabled}
+                  ballRenderEnabled={ballRenderEnabled}
                   liveMotionSource={liveMotionSource}
                   replayMotionSource={replayMotionSource}
                   isPanelActive={isPanelActive}

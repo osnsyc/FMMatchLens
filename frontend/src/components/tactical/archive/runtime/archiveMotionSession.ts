@@ -1,3 +1,9 @@
+import {
+  BallMotion,
+  DEFAULT_BALL_RENDER_CONFIG,
+  type BallRenderConfig,
+  type BallRotation,
+} from "../../shared/core/ballMotion"
 import { formationGoalkeeper } from "@/components/formation/formationProjection"
 import type { RealtimeFrame } from "@/api/realtimeMatch"
 import type {
@@ -17,20 +23,44 @@ import type { MatchPlayer } from "@/types/match"
 
 /** Projects only the cursor's neighboring frames, with no archive-wide copies. */
 export class ArchiveMotionSession {
+  private readonly ballMotion: BallMotion
   private projections = new Map<RealtimeFrame, TacticalMotionFrame>()
   private details?: ReadonlyMap<number, MatchPlayer>
+  private frames?: readonly RealtimeFrame[]
+  private seekVersion?: number
   get cacheSize() {
     return this.projections.size
   }
+  constructor(config: BallRenderConfig = DEFAULT_BALL_RENDER_CONFIG) {
+    this.ballMotion = new BallMotion(config)
+  }
+  setBallConfig(config: BallRenderConfig) {
+    this.ballMotion.setConfig(config)
+  }
   clear() {
     this.projections.clear()
+    this.ballMotion.reset()
     this.details = undefined
+    this.frames = undefined
+    this.seekVersion = undefined
   }
   sample(
     snapshot: ReplayMotionSnapshot,
     details: ReadonlyMap<number, MatchPlayer>,
     reduced = false
-  ): { frame?: TacticalMotionFrame; status: ReplayMotionStatus } {
+  ): {
+    frame?: TacticalMotionFrame
+    ballRotation?: BallRotation
+    status: ReplayMotionStatus
+  } {
+    if (
+      snapshot.frames !== this.frames ||
+      snapshot.seekVersion !== this.seekVersion
+    ) {
+      this.clear()
+      this.frames = snapshot.frames
+      this.seekVersion = snapshot.seekVersion
+    }
     if (this.details !== details) {
       this.projections.clear()
       this.details = details
@@ -66,6 +96,13 @@ export class ArchiveMotionSession {
         : from
     return {
       frame,
+      ballRotation: frame?.ball
+        ? this.ballMotion.cursor(
+            snapshot.frames,
+            index,
+            continuous && !reduced ? snapshot.position - index : 0
+          )
+        : undefined,
       status: !frame
         ? "buffering"
         : snapshot.position >= snapshot.frames.length - 1

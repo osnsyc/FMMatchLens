@@ -38,6 +38,7 @@ export function sampleLiveClock(
     target = now - delayMs
   if (!first || !last || anchors.length < 2 || target < first.receivedAtMs)
     return {
+      anchors,
       status: "buffering" as const,
       current: first ?? samples.at(-1),
       next: first,
@@ -46,6 +47,7 @@ export function sampleLiveClock(
   // The filtered tail reaches the final position within delayMs + filter radius.
   if (target - CLOCK_FILTER_RADIUS_MS >= last.receivedAtMs)
     return {
+      anchors,
       status: "waiting" as const,
       current: last,
       next: last,
@@ -63,6 +65,7 @@ export function sampleLiveClock(
       current = anchors[i - 1]
     if (tick <= next.tick)
       return {
+        anchors,
         status: "playing" as const,
         current,
         next,
@@ -72,5 +75,11 @@ export function sampleLiveClock(
         ),
       }
   }
-  return { status: "playing" as const, current: last, next: last, progress: 0 }
+  return {
+    anchors,
+    status: "playing" as const,
+    current: last,
+    next: last,
+    progress: 0,
+  }
 }

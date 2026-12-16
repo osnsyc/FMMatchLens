@@ -6,6 +6,10 @@ import {
   type MotionPlayerDetails,
 } from "@/components/tactical/live/runtime/liveMotionSession"
 import type { MatchPlayer } from "@/types/match"
+import {
+  DEFAULT_BALL_RENDER_CONFIG,
+  type BallRenderConfig,
+} from "@/components/tactical/shared/core/ballMotion"
 
 export function useDocumentVisible() {
   const [visible, setVisible] = useState(() => !document.hidden)
@@ -21,13 +25,20 @@ export function useLiveTacticalMotion(
   source: LiveMotionSource | undefined,
   enabled: boolean,
   players: ReadonlyMap<number, MatchPlayer>,
-  onStatus?: (status: LiveMotionStatus) => void
+  onStatus?: (status: LiveMotionStatus) => void,
+  ballConfig: BallRenderConfig = DEFAULT_BALL_RENDER_CONFIG
 ) {
   const details = useRef(new Map<number, MotionPlayerDetails>())
   const notify = useRef(onStatus)
+  const ballConfigRef = useRef(ballConfig)
+  const sessionRef = useRef<LiveMotionSession | undefined>(undefined)
   useEffect(() => {
     notify.current = onStatus
   }, [onStatus])
+  useEffect(() => {
+    ballConfigRef.current = ballConfig
+    sessionRef.current?.setBallConfig(ballConfig)
+  }, [ballConfig])
   useEffect(() => {
     details.current = new Map(
       [...players].slice(0, 64).map(([id, p]) => [
@@ -52,7 +63,8 @@ export function useLiveTacticalMotion(
       notify.current?.("suspended")
       return
     }
-    const session = new LiveMotionSession()
+    const session = new LiveMotionSession(ballConfigRef.current)
+    sessionRef.current = session
     const media = window.matchMedia("(prefers-reduced-motion: reduce)")
     let waitingTimer: ReturnType<typeof setTimeout> | undefined
     let disposed = false,
@@ -72,7 +84,8 @@ export function useLiveTacticalMotion(
     const advance = (now: number) => {
       if (disposed) return false
       const result = session.sample(now, details.current, media.matches)
-      if (result.frame) renderer.renderMotionFrame(result.frame)
+      if (result.frame)
+        renderer.renderMotionFrame(result.frame, result.ballRotation)
       report(result.status)
       return result.animate
     }
@@ -108,7 +121,8 @@ export function useLiveTacticalMotion(
               details.current,
               true
             )
-            if (result.frame) renderer.renderMotionFrame(result.frame)
+            if (result.frame)
+              renderer.renderMotionFrame(result.frame, result.ballRotation)
           }
           unsubscribe()
           subscribed = false
@@ -149,6 +163,7 @@ export function useLiveTacticalMotion(
       unsubscribe = () => {}
       unsubscribeStatus()
       media.removeEventListener("change", preferenceChanged)
+      if (sessionRef.current === session) sessionRef.current = undefined
       session.dispose()
       renderer.clearMotion()
     }

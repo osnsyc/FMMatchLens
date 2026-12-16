@@ -1,3 +1,9 @@
+import {
+  BallMotion,
+  DEFAULT_BALL_RENDER_CONFIG,
+  type BallRenderConfig,
+  type BallRotation,
+} from "../../shared/core/ballMotion"
 import type { MotionSample, LiveMotionStatus } from "@/api/liveMotionSource"
 import { continuity } from "@/components/tactical/live/core/continuity"
 import {
@@ -18,6 +24,7 @@ export type MotionPlayerDetails = {
   isGoalkeeper?: boolean
 }
 export class LiveMotionSession {
+  private readonly ballMotion: BallMotion
   private buffer = new LiveMotionBuffer()
   private projections = new Map<MotionSample, TacticalMotionFrame>()
   private playerDetails?: ReadonlyMap<number, MotionPlayerDetails>
@@ -31,6 +38,12 @@ export class LiveMotionSession {
   get bufferCount() {
     return this.buffer.samples.length + (this.pending ? 1 : 0)
   }
+  constructor(config: BallRenderConfig = DEFAULT_BALL_RENDER_CONFIG) {
+    this.ballMotion = new BallMotion(config)
+  }
+  setBallConfig(config: BallRenderConfig) {
+    this.ballMotion.setConfig(config)
+  }
   reset() {
     this.resetWindow()
     this.pending = undefined
@@ -38,6 +51,7 @@ export class LiveMotionSession {
   }
   private resetWindow() {
     this.buffer.clear()
+    this.ballMotion.reset()
     this.projections.clear()
     this.playerDetails = undefined
   }
@@ -118,6 +132,7 @@ export class LiveMotionSession {
   ): {
     status: LiveMotionStatus
     frame?: TacticalMotionFrame
+    ballRotation?: BallRotation
     animate: boolean
   } {
     if (
@@ -226,13 +241,27 @@ export class LiveMotionSession {
       !reduced &&
       (this.pending != null ||
         sampled.status === "playing" ||
-        (sampled.status === "buffering" &&
-          this.buffer.samples.filter((s) => s.anchor).length >= 2))
+        (sampled.status === "buffering" && sampled.anchors.length >= 2))
     if (sampled.status === "waiting") {
       this.buffer.clear()
       this.projections.clear()
       this.buffer.append(current)
     }
-    return { frame, status: reduced ? "playing" : sampled.status, animate }
+    // Use the exact observations used by the clock, excluding HTTP seeds.
+    const samples = reduced ? this.buffer.samples : sampled.anchors
+    const index = samples.indexOf(current)
+    return {
+      frame,
+      ballRotation:
+        frame.ball && index >= 0
+          ? this.ballMotion.cursor(
+              samples,
+              index,
+              reduced ? 0 : sampled.progress
+            )
+          : undefined,
+      status: reduced ? "playing" : sampled.status,
+      animate,
+    }
   }
 }

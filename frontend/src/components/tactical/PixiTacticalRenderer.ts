@@ -1,6 +1,12 @@
 import { readThemeFont } from "@/theme/readThemeFont"
 import { readThemeLength } from "@/theme/readThemeLength"
 import { TacticalRenderScheduler } from "@/components/tactical/shared/runtime/tacticalRenderScheduler"
+import {
+  DEFAULT_BALL_RENDER_CONFIG,
+  sameBallRenderConfig,
+  type BallRenderConfig,
+  type BallRotation,
+} from "./shared/core/ballMotion"
 import type { TacticalMotionFrame } from "@/components/tactical/shared/core/types"
 import { PitchControlRenderer } from "@/components/tactical/shared/renderer/PitchControlRenderer"
 import { ConvexHullRenderer } from "@/components/tactical/shared/renderer/ConvexHullRenderer"
@@ -64,6 +70,7 @@ type ResolvedAppearance = {
   contrast: number
   foreground: number
   nameColor: number
+  ballShadowColor: number
 }
 
 type MarkerRecord = {
@@ -112,6 +119,8 @@ export class PixiTacticalRenderer {
   private pitchControlEnabled = false
   private readonly convexHullRenderer: ConvexHullRenderer
   private convexHullEnabled = false
+  private ballRenderEnabled = false
+  private ballRenderConfig: BallRenderConfig = DEFAULT_BALL_RENDER_CONFIG
   private readonly motionRenderer: MotionRenderer
   private readonly markerByEventId = new Map<string, MarkerRecord>()
   private readonly trajectoryByEventId = new Map<string, Graphics>()
@@ -409,11 +418,22 @@ export class PixiTacticalRenderer {
     this.syncLiveOverlays()
     this.renderOnce()
   }
-  renderMotionFrame(frame: TacticalMotionFrame) {
+  setBallRenderEnabled(enabled: boolean) {
+    this.ballRenderEnabled = enabled
+    this.syncLiveOverlays()
+    this.renderOnce()
+  }
+  setBallRenderConfig(config: BallRenderConfig) {
+    if (sameBallRenderConfig(config, this.ballRenderConfig)) return
+    this.ballRenderConfig = config
+    this.motionRenderer.setBallRenderConfig(config)
+    this.renderOnce()
+  }
+  renderMotionFrame(frame: TacticalMotionFrame, ballRotation?: BallRotation) {
     this.pitchControlRenderer.renderFrame(frame)
     this.convexHullRenderer.renderFrame(frame)
     this.motionRenderer.container.visible = true
-    this.motionRenderer.renderFrame(frame)
+    this.motionRenderer.renderFrame(frame, undefined, ballRotation)
     this.renderOnce()
   }
   clearMotion() {
@@ -984,6 +1004,9 @@ export class PixiTacticalRenderer {
       negative: this.resolveCssColor("var(--status-negative)", 0xff7188),
       contrast: this.resolveCssColor(appearance.tokens.eventContrast, 0xf4f0ff),
       nameColor: this.resolveCssColor("var(--text-muted)", 0x94a3b8),
+      ballShadowColor: appearance.tokens.scheme === "dark"
+        ? this.resolveCssColor(appearance.tokens.textPrimary, 0xe6e6fa)
+        : 0x010708,
       foreground: this.resolveCssColor(
         appearance.tokens.eventMarkerForeground,
         0x0a0f1e
@@ -996,6 +1019,7 @@ export class PixiTacticalRenderer {
       this.liveMode && this.panelActive && !this.playbackRenderer.active
     this.pitchControlRenderer.setEnabled(active && this.pitchControlEnabled)
     this.convexHullRenderer.setEnabled(active && this.convexHullEnabled)
+    this.motionRenderer.setBallRenderEnabled(active && this.ballRenderEnabled)
   }
 
   private convexHullAppearance() {
@@ -1015,6 +1039,7 @@ export class PixiTacticalRenderer {
       awayGoalkeeperColor: this.appearance.awayGoalkeeperColor,
       foreground: this.resolvedAppearance.foreground,
       nameColor: this.resolvedAppearance.nameColor,
+      ballShadowColor: this.resolvedAppearance.ballShadowColor,
       important: this.resolvedAppearance.important,
       negative: this.resolvedAppearance.negative,
       neutral: this.resolvedAppearance.background,

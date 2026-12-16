@@ -4,6 +4,7 @@ import { interpolateMotionFrame } from "@/components/tactical/shared/core/interp
 import { MotionRenderer } from "@/components/tactical/shared/renderer/MotionRenderer"
 import { PixiTacticalRenderer } from "@/components/tactical/PixiTacticalRenderer"
 import type { TacticalPlayback } from "@/components/tactical/playback/core/types"
+import { DEFAULT_BALL_RENDER_CONFIG } from "@/components/tactical/shared/core/ballMotion"
 
 function motionRenderer() {
   return new MotionRenderer(100, 100, Texture.EMPTY, {
@@ -159,10 +160,17 @@ describe("motion renderer resource lifecycle with real Pixi objects", () => {
       }
       renderer.renderFrame(frame)
       const ball = renderer.container.children[1] as Sprite
-      expect(ball.width).toBeCloseTo(18 * 0.6 * (1 + 300 / 900))
+      const ratio = DEFAULT_BALL_RENDER_CONFIG.ballSizeRatio
+      expect(ball.width).toBeCloseTo(18 * ratio * (1 + 300 / 900))
+      renderer.setBallRenderConfig({
+        ...DEFAULT_BALL_RENDER_CONFIG,
+        ballSizeRatio: 0.5,
+      })
+      expect(ball.width).toBeCloseTo(18 * 0.5 * (1 + 300 / 900))
+      renderer.setBallRenderConfig(DEFAULT_BALL_RENDER_CONFIG)
       renderer.resize(600, 300)
       relativeNameSize(15).forEach((ratio) => expect(ratio).toBeCloseTo(0.6))
-      expect(ball.width).toBeCloseTo(15 * 0.6 * (1 + 300 / 900))
+      expect(ball.width).toBeCloseTo(15 * ratio * (1 + 300 / 900))
       const next = addPlayer(renderer, 2).marker
       expect(next.scale.x).toBeCloseTo(15 / 20)
     } finally {
@@ -258,6 +266,8 @@ describe("parallel live overlays", () => {
     })
     const pitchControl = layer()
     const convexHull = layer()
+    const setBallRenderEnabled = vi.fn()
+    const setBallRenderConfig = vi.fn()
     const playback = {
       active: false,
       updatePlayback: (value: TacticalPlayback | null) => {
@@ -273,10 +283,14 @@ describe("parallel live overlays", () => {
         panelActive: true,
         pitchControlEnabled: false,
         convexHullEnabled: false,
+        ballRenderConfig: DEFAULT_BALL_RENDER_CONFIG,
         pitchControlRenderer: pitchControl,
         convexHullRenderer: convexHull,
         playbackRenderer: playback,
+        renderOnce: vi.fn(),
         motionRenderer: {
+          setBallRenderEnabled,
+          setBallRenderConfig,
           container: { visible: false },
           clear: vi.fn(),
           renderFrame: vi.fn(),
@@ -291,17 +305,25 @@ describe("parallel live overlays", () => {
         scheduleAnimationFrame: vi.fn(),
       }
     )
-    const expectEnabled = (pitch: boolean, hull: boolean) => {
+    const expectEnabled = (pitch: boolean, hull: boolean, ball: boolean) => {
+      expect(setBallRenderEnabled).toHaveBeenLastCalledWith(ball)
       expect(pitchControl.setEnabled).toHaveBeenLastCalledWith(pitch)
       expect(convexHull.setEnabled).toHaveBeenLastCalledWith(hull)
     }
+    renderer.setBallRenderEnabled(true)
     renderer.setPitchControlEnabled(true)
     renderer.setConvexHullEnabled(true)
-    expectEnabled(false, false)
+    expectEnabled(false, false, false)
     renderer.setLiveMode(true)
-    expectEnabled(true, true)
+    expectEnabled(true, true, true)
     renderer.setPitchControlEnabled(false)
-    expectEnabled(false, true)
+    expectEnabled(false, true, true)
+    renderer.setConvexHullEnabled(false)
+    expectEnabled(false, false, true)
+    renderer.setConvexHullEnabled(true)
+    renderer.setBallRenderEnabled(false)
+    expectEnabled(false, true, false)
+    renderer.setBallRenderEnabled(true)
     renderer.setPitchControlEnabled(true)
     renderer.updatePlayback({
       id: "test",
@@ -310,12 +332,12 @@ describe("parallel live overlays", () => {
       frames: [{ tick: 0, players: [] }],
       overlays: [],
     })
-    expectEnabled(false, false)
+    expectEnabled(false, false, false)
     renderer.setConvexHullEnabled(false)
     renderer.setConvexHullEnabled(true)
-    expectEnabled(false, false)
+    expectEnabled(false, false, false)
     renderer.updatePlayback(null)
-    expectEnabled(true, true)
+    expectEnabled(true, true, true)
     const frame = { tick: 1, players: [] }
     renderer.renderMotionFrame(frame)
     expect(pitchControl.renderFrame).toHaveBeenLastCalledWith(frame)
@@ -324,15 +346,23 @@ describe("parallel live overlays", () => {
     expect(pitchControl.clear).toHaveBeenCalledTimes(1)
     expect(convexHull.clear).toHaveBeenCalledTimes(1)
     renderer.setPanelActive(false)
-    expectEnabled(false, false)
+    expectEnabled(false, false, false)
     expect(pitchControl.clear).toHaveBeenCalledTimes(2)
     expect(convexHull.clear).toHaveBeenCalledTimes(2)
     renderer.setPanelActive(true)
-    expectEnabled(true, true)
+    expectEnabled(true, true, true)
     renderer.setLiveMode(false)
-    expectEnabled(false, false)
+    expectEnabled(false, false, false)
     expect(pitchControl.clear).toHaveBeenCalledTimes(3)
     expect(convexHull.clear).toHaveBeenCalledTimes(3)
+    renderer.setBallRenderConfig(DEFAULT_BALL_RENDER_CONFIG)
+    expect(setBallRenderConfig).not.toHaveBeenCalled()
+    const ballConfig = {
+      ...DEFAULT_BALL_RENDER_CONFIG,
+      rollPixelsPerRadian: 14,
+    }
+    renderer.setBallRenderConfig(ballConfig)
+    expect(setBallRenderConfig).toHaveBeenLastCalledWith(ballConfig)
   })
 })
 

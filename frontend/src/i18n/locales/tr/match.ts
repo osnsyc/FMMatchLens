@@ -468,6 +468,9 @@ export default {
     convexHull: {
       label: "Dışbükey zarf",
     },
+    ballRender: {
+      label: "3B top",
+    },
     liveMotion: {
       enable: "Canlı",
       backToEvents: "Olaylar",

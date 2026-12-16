@@ -12,6 +12,13 @@ import type {
   TacticalMotionFrame,
   TacticalMotionPlayer,
 } from "@/components/tactical/shared/core/types"
+import {
+  DEFAULT_BALL_RENDER_CONFIG,
+  sameBallRenderConfig,
+  type BallRenderConfig,
+  type BallRotation,
+} from "../core/ballMotion"
+import { BallRenderer } from "./BallRenderer"
 import type { TeamSide } from "@/types/match"
 export type MotionRendererAppearance = {
   home: number
@@ -19,6 +26,7 @@ export type MotionRendererAppearance = {
   fontFamily?: string[]
   foreground: number
   nameColor?: number
+  ballShadowColor?: number
   homeGoalkeeperColor?: number
   awayGoalkeeperColor?: number
 }
@@ -26,8 +34,6 @@ const MOTION_MARKER_RADIUS = 10
 const MOTION_MARKER_DIAMETER_HEIGHT_RATIO = 1 / 20
 const MOTION_MARKER_MIN_DIAMETER = 14
 const MOTION_MARKER_MAX_DIAMETER = 18
-// Preserve the original 12:20 ball-to-player diameter ratio.
-const MOTION_BALL_PLAYER_DIAMETER_RATIO = 12 / 20
 const MOTION_NAME_PLAYER_DIAMETER_RATIO = 0.6
 const HOLDER_MISSING_GRACE_MS = 350
 type MotionMarkerGeometry = {
@@ -51,6 +57,10 @@ export class MotionRenderer {
   readonly container = new Container()
   private readonly playerLayer = new Container()
   private readonly ball: Sprite
+  private ballRenderer?: BallRenderer
+  private ballRenderEnabled = false
+  private ballConfig: BallRenderConfig = DEFAULT_BALL_RENDER_CONFIG
+  private ballRotation?: BallRotation
   private readonly holderNames: {
     label: Text
     playerId?: number
@@ -96,7 +106,26 @@ export class MotionRenderer {
     }
     this.updateSizes()
   }
-  renderFrame(frame: TacticalMotionFrame, now = performance.now()) {
+  setBallRenderEnabled(enabled: boolean) {
+    if (enabled === this.ballRenderEnabled) return
+    this.ballRenderEnabled = enabled
+    if (this.frame?.ball) this.positionBall(this.frame.ball)
+  }
+  setBallRenderConfig(config: BallRenderConfig) {
+    if (sameBallRenderConfig(config, this.ballConfig)) return
+    const previousRatio = this.ballConfig.ballSizeRatio
+    this.ballConfig = config
+    this.ballRenderer?.setConfig(config)
+    if (previousRatio !== config.ballSizeRatio) this.updateSizes()
+    if (this.frame?.ball) this.positionBall(this.frame.ball)
+  }
+
+  renderFrame(
+    frame: TacticalMotionFrame,
+    now = performance.now(),
+    ballRotation?: BallRotation
+  ) {
+    this.ballRotation = ballRotation
     if (this.frame && frame.tick < this.frame.tick) {
       this.clearHolderNames()
     }
@@ -116,7 +145,7 @@ export class MotionRenderer {
       }
     }
     if (frame.ball) this.positionBall(frame.ball)
-    else this.ball.visible = false
+    else this.hideBall()
     const holder =
       frame.ballHolderPlayerId != null && visible.has(frame.ballHolderPlayerId)
         ? frame.players.find(
@@ -159,10 +188,12 @@ export class MotionRenderer {
     this.width = width
     this.height = height
     this.updateSizes()
-    if (this.frame) this.renderFrame(this.frame, this.frameTime)
+    if (this.frame)
+      this.renderFrame(this.frame, this.frameTime, this.ballRotation)
   }
   updateAppearance(appearance: MotionRendererAppearance) {
     this.appearance = appearance
+    this.ballRenderer?.setShadowColor(appearance.ballShadowColor)
     for (const { label } of this.holderNames) {
       label.style.fontFamily = appearance.fontFamily ?? ["sans-serif"]
       label.style.fill = appearance.nameColor ?? appearance.foreground
@@ -172,7 +203,7 @@ export class MotionRenderer {
   clear() {
     this.frame = undefined
     this.clearMarkers()
-    this.ball.visible = false
+    this.hideBall()
     this.clearHolderNames()
   }
   private clearHolderNames() {
@@ -185,14 +216,42 @@ export class MotionRenderer {
   }
   destroy() {
     this.clear()
+    this.ballRenderer?.destroy()
     this.container.destroy({ children: true })
   }
+  private hideBall() {
+    this.ballRotation = undefined
+    this.ball.visible = false
+    this.ballRenderer?.hide()
+  }
+
   private positionBall(ball: TacticalMotionBall) {
-    this.ball.visible = true
-    this.ball.position.set(
-      (ball.x / 100) * this.width,
-      (ball.y / 100) * this.height
-    )
+    const x = (ball.x / 100) * this.width
+    const y = (ball.y / 100) * this.height
+    this.ball.visible = !this.ballRenderEnabled
+    if (this.ballRenderEnabled) {
+      this.ballRenderer ??= new BallRenderer(
+        this.container,
+        this.ball,
+        this.appearance.ballShadowColor,
+        this.ballConfig
+      )
+      const pitch = this.frame?.pitchDimensions
+      this.ballRenderer.draw(
+        x,
+        y,
+        ball.zCentimeters,
+        Math.min(
+          this.width / (pitch?.length ?? 105),
+          this.height / (pitch?.width ?? 68)
+        ),
+        this.ballBaseSize,
+        this.ballRotation?.(this.width, this.height)
+      )
+      return
+    }
+    this.ballRenderer?.hide()
+    this.ball.position.set(x, y)
     const elevationScale = 1 + clamp(ball.zCentimeters, 0, 300) / 900
     const size = this.ballBaseSize * elevationScale
     this.ball.width = size
@@ -322,7 +381,7 @@ export class MotionRenderer {
       MOTION_MARKER_MAX_DIAMETER
     )
     this.markerScale = diameter / (MOTION_MARKER_RADIUS * 2)
-    this.ballBaseSize = diameter * MOTION_BALL_PLAYER_DIAMETER_RATIO
+    this.ballBaseSize = diameter * this.ballConfig.ballSizeRatio
     for (const { label } of this.holderNames) {
       label.scale.set(this.markerScale)
     }

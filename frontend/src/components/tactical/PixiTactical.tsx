@@ -22,6 +22,10 @@ import type {
   TacticalScene,
 } from "@/components/tactical/tacticalScene"
 import type { MatchPlayer } from "@/types/match"
+import {
+  DEFAULT_BALL_RENDER_CONFIG,
+  type BallRenderConfig,
+} from "@/components/tactical/shared/core/ballMotion"
 import type {
   PlaybackTextResolver,
   TacticalPlayback,
@@ -30,6 +34,8 @@ import type {
 type PixiTacticalProps = {
   pitchControlEnabled?: boolean
   convexHullEnabled?: boolean
+  ballRenderEnabled?: boolean
+  ballRenderConfig?: BallRenderConfig
   liveMode?: boolean
   isPanelActive?: boolean
   liveMotionSource?: LiveMotionSource
@@ -50,6 +56,8 @@ type PixiTacticalProps = {
 export function PixiTactical({
   pitchControlEnabled = false,
   convexHullEnabled = false,
+  ballRenderEnabled = false,
+  ballRenderConfig = DEFAULT_BALL_RENDER_CONFIG,
   liveMode = false,
   isPanelActive = true,
   liveMotionSource,
@@ -74,14 +82,16 @@ export function PixiTactical({
     liveMotionSource,
     liveMode && active && !playback && !replayMotionSource,
     players,
-    onLiveStatus
+    onLiveStatus,
+    ballRenderConfig
   )
   useArchiveTacticalMotion(
     renderer,
     replayMotionSource,
     liveMode && active && !playback,
     players,
-    onLiveStatus
+    onLiveStatus,
+    ballRenderConfig
   )
   useEffect(() => {
     renderer?.setPitchControlEnabled(pitchControlEnabled)
@@ -89,6 +99,12 @@ export function PixiTactical({
   useEffect(() => {
     renderer?.setConvexHullEnabled(convexHullEnabled)
   }, [renderer, convexHullEnabled])
+  useEffect(() => {
+    renderer?.setBallRenderEnabled(ballRenderEnabled)
+  }, [renderer, ballRenderEnabled])
+  useEffect(() => {
+    renderer?.setBallRenderConfig(ballRenderConfig)
+  }, [renderer, ballRenderConfig])
   const hostRef = useRef<HTMLDivElement | null>(null)
   const rendererRef = useRef<PixiTacticalRenderer | null>(null)
   const latestRef = useRef({

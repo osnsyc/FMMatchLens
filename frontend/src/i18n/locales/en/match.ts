@@ -467,6 +467,9 @@ export default {
   convexHull: {
     label: "Convex Hull",
   },
+  ballRender: {
+    label: "3D Ball",
+  },
   liveMotion: {
     enable: "Live",
     backToEvents: "Events",
