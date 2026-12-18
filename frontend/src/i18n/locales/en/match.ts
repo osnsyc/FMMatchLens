@@ -228,7 +228,7 @@ export default {
     Tackling: "Tackling", // FM27 text ID 227902
     Technique: "Technique", // FM27 text ID 227904
     Corners: "Corners", // FM27 text ID 227896
-    "Free Kicks": "Free Kicks", // FM27 text ID 227892
+    "Free Kicks": "Free Kick Taking", // FM27 text ID 227892
     "Long Throws": "Long Throws", // FM27 text ID 227836
     Aggression: "Aggression", // FM27 text ID 227772
     Anticipation: "Anticipation", // FM27 text ID 227776
@@ -259,9 +259,9 @@ export default {
     Handling: "Handling", // FM27 text ID 227816
     Kicking: "Kicking", // FM27 text ID 227832
     "One On Ones": "One On Ones", // FM27 text ID 227861
-    Punching: "Punching", // FM27 text ID 227908
+    Punching: "Punching (Tendency)", // FM27 text ID 227908
     Reflexes: "Reflexes", // FM27 text ID 227888
-    "Rushing Out": "Rushing Out", // FM27 text ID 227890
+    "Rushing Out": "Rushing Out (Tendency)", // FM27 text ID 227890
     Throwing: "Throwing", // FM27 text ID 227906
   },
   radarAxes: {

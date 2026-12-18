@@ -744,7 +744,8 @@ const PlayerProfileHover = memo(function PlayerProfileHover({
   const isGoalkeeper = playerIsGoalkeeper(player)
   const { dataCompleteness } = useAppSettings()
   const exactAttributes = dataCompleteness === "all" ? player.attributes : undefined
-  const attributeColumns = buildAttributeColumns(isGoalkeeper).map((column) => ({
+  const language = i18n.resolvedLanguage ?? i18n.language
+  const attributeColumns = buildAttributeColumns(isGoalkeeper, language).map((column) => ({
     ...column,
     rows: column.names.flatMap((name) => {
       const bounds = visiblePlayerAttribute(player, name, dataCompleteness)
@@ -1034,13 +1035,14 @@ export function PlayerComparisonPopup({
   leftColor: string
   rightColor: string
 }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { dataCompleteness } = useAppSettings()
   const isGoalkeeper = playerIsGoalkeeper(leftPlayer)
   const showExact = dataCompleteness === "all"
   const leftAttributes = showExact ? leftPlayer.attributes : undefined
   const rightAttributes = showExact ? rightPlayer.attributes : undefined
-  const attributeColumns = buildAttributeColumns(isGoalkeeper).map((column) => ({
+  const language = i18n.resolvedLanguage ?? i18n.language
+  const attributeColumns = buildAttributeColumns(isGoalkeeper, language).map((column) => ({
     ...column,
     rows: column.names.flatMap((name) => {
       const left = visiblePlayerAttribute(leftPlayer, name, dataCompleteness)
@@ -1597,14 +1599,64 @@ const physicalOrder = [
   "Acceleration", "Jumping Reach", "Agility", "Stamina", "Balance", "Strength", "Pace", "Natural Fitness",
 ]
 
-function buildAttributeColumns(isGoalkeeper: boolean): AttributeColumn[] {
+const attributeOrders = {
+  "zh-CN": {
+    technical: outfieldTechnicalOrder,
+    goalkeeping: goalkeeperOrder,
+    mental: mentalOrder,
+    physical: physicalOrder,
+  },
+  en: {
+    technical: [
+      "Crossing", "Dribbling", "Finishing", "First Touch", "Heading", "Long Shots",
+      "Marking", "Passing", "Tackling", "Technique", "Corners", "Free Kicks",
+      "Long Throws", "Penalty Taking",
+    ],
+    mental: [
+      "Aggression", "Anticipation", "Bravery", "Composure", "Concentration", "Decisions",
+      "Determination", "Flair", "Leadership", "Off The Ball", "Positioning", "Teamwork",
+      "Vision", "Work Rate",
+    ],
+    physical: [
+      "Acceleration", "Agility", "Balance", "Jumping Reach", "Natural Fitness", "Pace",
+      "Stamina", "Strength",
+    ],
+    goalkeeping: [
+      "Aerial Reach", "Command Of Area", "Communication", "Eccentricity", "First Touch", "Handling",
+      "Kicking", "One On Ones", "Passing", "Punching", "Reflexes", "Rushing Out",
+      "Throwing",
+    ],
+  },
+  tr: {
+    technical: [
+      "Finishing", "Dribbling", "First Touch", "Heading", "Marking", "Crossing",
+      "Passing", "Technique", "Tackling", "Long Shots", "Corners", "Penalty Taking",
+      "Free Kicks", "Long Throws",
+    ],
+    mental: [
+      "Aggression", "Bravery", "Work Rate", "Decisions", "Determination", "Concentration",
+      "Leadership", "Anticipation", "Flair", "Positioning", "Composure", "Teamwork",
+      "Off The Ball", "Vision",
+    ],
+    physical: [
+      "Agility", "Stamina", "Balance", "Strength", "Jumping Reach", "Pace",
+      "Acceleration", "Natural Fitness",
+    ],
+    goalkeeping: [
+      "Rushing Out", "One On Ones", "Command Of Area", "Kicking", "Eccentricity", "Handling",
+      "Throwing", "Aerial Reach", "Communication", "First Touch", "Passing", "Reflexes",
+      "Punching",
+    ],
+  },
+}
+
+function buildAttributeColumns(isGoalkeeper: boolean, language: string): AttributeColumn[] {
+  const firstColumn = isGoalkeeper ? "goalkeeping" : "technical"
+  const order = attributeOrders[language === "tr" || language === "zh-CN" ? language : "en"]
   return [
-    {
-      title: isGoalkeeper ? "goalkeeping" : "technical",
-      names: isGoalkeeper ? goalkeeperOrder : outfieldTechnicalOrder,
-    },
-    { title: "mental", names: mentalOrder },
-    { title: "physical", names: physicalOrder },
+    { title: firstColumn, names: order[firstColumn] },
+    { title: "mental", names: order.mental },
+    { title: "physical", names: order.physical },
   ]
 }
 
