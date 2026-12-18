@@ -874,10 +874,10 @@ const PlayerProfileHover = memo(function PlayerProfileHover({
                               {t(`playerProfile.attributes.${name}`, { defaultValue: name })}
                             </span>
                             <span
-                              className={`shrink-0 text-right text-xs font-bold tabular-nums ${attributeValueClass(bounds?.max ?? 0)}`}
+                              className="shrink-0 text-right"
                               title={dataCompleteness === "game" ? t("playerProfile.scoutingRange") : undefined}
                             >
-                              {formatAttributeBounds(bounds)}
+                              <AttributeValue bounds={bounds} />
                             </span>
                           </div>
                         ))}
@@ -1283,7 +1283,7 @@ function ComparisonAttributeRow({
       ? "grid-cols-[minmax(0,1fr)_2.6rem_minmax(2.5rem,0.85fr)_2.6rem]"
       : "grid-cols-[minmax(0,1fr)_1.5rem_minmax(3.5rem,0.85fr)_1.5rem]"}`}>
       <div className="truncate text-[11px] text-muted-foreground">{name}</div>
-      <span className={`text-right text-xs font-bold tabular-nums ${attributeValueClass(left?.max ?? 0)}`}>{formatAttributeBounds(left)}</span>
+      <span className="text-right"><AttributeValue bounds={left} /></span>
       <div aria-hidden="true" className="relative h-1.5 overflow-hidden rounded-full bg-muted">
         {sides?.filter(({ possible }) => possible > 0).map(({ anchor, color, certain, possible }) => (
           <div key={anchor}>
@@ -1303,7 +1303,7 @@ function ComparisonAttributeRow({
         ))}
         <span className="absolute left-1/2 top-0 h-full w-px bg-border" />
       </div>
-      <span className={`text-left text-xs font-bold tabular-nums ${attributeValueClass(right?.max ?? 0)}`}>{formatAttributeBounds(right)}</span>
+      <span className="text-left"><AttributeValue bounds={right} /></span>
     </div>
   )
 }
@@ -1364,10 +1364,19 @@ function formatWage(value?: number) {
 }
 
 function attributeValueClass(value: number) {
-  if (value >= 16) return "text-status-positive"
-  if (value >= 11) return "text-status-warning"
-  if (value >= 6) return "text-foreground"
+  if (value >= 15) return "text-status-positive"
+  if (value >= 10) return "text-status-warning"
+  if (value >= 7) return "text-foreground"
   return "text-muted-foreground/65"
+}
+
+function AttributeValue({ bounds }: { bounds?: AttributeBounds }) {
+  const isMaximum = bounds?.min === 20 && bounds.max === 20
+  return (
+    <span className={`text-xs font-bold tabular-nums ${attributeValueClass(bounds?.min ?? 0)}`}>
+      {isMaximum ? <span className="rounded-sm px-0.5 ring-1 ring-current">20</span> : formatAttributeBounds(bounds)}
+    </span>
+  )
 }
 
 function PlayerFootAbility({
