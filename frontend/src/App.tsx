@@ -74,6 +74,7 @@ import { useExploreTour } from "@/features/explore-tour/useExploreTour"
 import { exploreTourCloseOverlaysEventName } from "@/features/explore-tour/exploreTourEvents"
 import { FMMatchLensLogo } from "@/components/fmmatchlens-logo"
 import { UpdateBadge } from "@/components/UpdateBadge"
+import { StartupStatus } from "@/components/StartupStatus"
 import type { SpatialMapView } from "@/components/map/MapPanelControls"
 
 type PlayerDetailsOverlayState = {
@@ -204,6 +205,12 @@ export function App() {
   const [archiveError, setArchiveError] = useState("")
   const [draggingArchive, setDraggingArchive] = useState(false)
   const [isDemoLoading, setIsDemoLoading] = useState(false)
+  const [startupChecklistExpanded, setStartupChecklistExpanded] =
+    useStoredPreference(
+      "startupChecklist.expanded",
+      true,
+      (value) => (typeof value === "boolean" ? value : true)
+    )
   const [focusedPanel, setFocusedPanel] = useState<DashboardFocusPanel | null>(
     null
   )
@@ -545,8 +552,13 @@ export function App() {
       <ConnectionContext.Provider value={connection}>
       <main className="relative flex min-h-svh w-full items-center justify-center overflow-auto bg-background p-6">
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_25%,color-mix(in_oklch,var(--primary)_18%,transparent),transparent_38%)]" />
-        <div className="relative flex w-full max-w-lg flex-col items-center">
-          <Card className="w-full overflow-hidden border-border/70 bg-card/90 p-0 shadow-2xl backdrop-blur-xl">
+        <div className="relative flex w-full max-w-lg flex-col items-center [--startup-checklist-gap:3rem] [--startup-checklist-highlight:color-mix(in_oklch,var(--primary)_75%,var(--foreground))]">
+          <StartupStatus
+            expanded={startupChecklistExpanded}
+            onToggle={() => setStartupChecklistExpanded((expanded) => !expanded)}
+            backendUrl={backendUrl}
+            liveEnabled={liveConnectionEnabled && replayMatch === null}
+          >
             <div className="flex flex-col items-center px-8 py-10 text-center sm:px-12">
               <div className="relative mb-5 size-20">
                 <FMMatchLensLogo
@@ -715,7 +727,7 @@ export function App() {
                 <LanguageSelect size="sm" className="h-8 w-28" />
               </div>
             </div>
-          </Card>
+          </StartupStatus>
 
           <div className="mt-4 flex w-full flex-col items-center">
             <p className="text-[11px] text-muted-foreground">

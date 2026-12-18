@@ -27,6 +27,9 @@ internal sealed partial class MatchArchiveStore : IDisposable
     internal Queries.ArchiveCatalog Catalog => LazyInitializer.EnsureInitialized(ref _catalog, () => new Queries.ArchiveCatalog(this));
     internal ArchiveDatabase? Database => _databaseHost?.Database;
     internal object DatabaseStatus => _databaseHost?.Status ?? new { enabled = false };
+    internal IReadOnlyDictionary<string, FMMatchLens.Plugin.Diagnostics.StartupCheck>? DatabaseStartupDetails => _databaseHost?.StartupDetails;
+    internal FMMatchLens.Plugin.Diagnostics.StartupCheck DatabaseStartupStatus => _databaseHost?.StartupStatus
+        ?? new(FMMatchLens.Plugin.Diagnostics.StartupStatus.Skipped, FMMatchLens.Plugin.Diagnostics.StartupReason.DatabaseDisabled);
     internal void StartDatabase() => _databaseHost?.Start();
     private bool _ownsDatabase;
     private readonly Dictionary<string, CachedArchiveSummary> _summaryCache = new(StringComparer.OrdinalIgnoreCase);

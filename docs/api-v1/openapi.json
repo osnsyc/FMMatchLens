@@ -67,6 +67,23 @@
         }
       }
     },
+    "/startup": {
+      "get": {
+        "tags": ["Discovery"],
+        "operationId": "getStartup",
+        "summary": "Read plugin startup diagnostics",
+        "responses": {
+          "200": {
+            "description": "Current startup checks.",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/StartupSnapshot"}}}
+          },
+          "400": {"$ref":"#/components/responses/Problem"},
+          "404": {"$ref":"#/components/responses/Problem"},
+          "503": {"$ref":"#/components/responses/Busy"},
+          "default": {"$ref":"#/components/responses/Problem"}
+        }
+      }
+    },
     "/live": {
       "get": {
         "tags": ["Live"],
@@ -1098,6 +1115,41 @@
   },
   "components": {
     "schemas": {
+      "StartupCheck": {
+        "type": "object",
+        "required": ["status"],
+        "properties": {
+          "status": {"enum":["pending","passed","failed","skipped","warning","blocked"]},
+          "reason": {"type":["string","null"]}
+        }
+      },
+      "StartupSnapshot": {
+        "type": "object",
+        "required": ["configuration","hook","stages","portraits","database","databaseDetails","settings"],
+        "properties": {
+          "configuration": {"$ref":"#/components/schemas/StartupCheck"},
+          "hook": {"$ref":"#/components/schemas/StartupCheck"},
+          "stages": {"$ref":"#/components/schemas/StartupCheck"},
+          "portraits": {"$ref":"#/components/schemas/StartupCheck"},
+          "database": {"$ref":"#/components/schemas/StartupCheck"},
+          "databaseDetails": {
+            "type": ["object","null"],
+            "required": ["open","backup","migration","indexing","cleanup"],
+            "additionalProperties": {"$ref":"#/components/schemas/StartupCheck"}
+          },
+          "settings": {
+            "type": ["object","null"],
+            "required": ["logMode","captureNonLiveMatches","captureNonFirstTeams","captureDetailedMatches","enableSqliteDatabase"],
+            "properties": {
+              "logMode": {"enum":["release","debug"]},
+              "captureNonLiveMatches": {"type":"boolean"},
+              "captureNonFirstTeams": {"type":"boolean"},
+              "captureDetailedMatches": {"type":"boolean"},
+              "enableSqliteDatabase": {"type":"boolean"}
+            }
+          }
+        }
+      },
       "Int64": {
         "type": "string",
         "pattern": "^-?[0-9]+$",

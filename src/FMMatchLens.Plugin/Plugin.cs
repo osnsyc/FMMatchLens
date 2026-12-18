@@ -21,6 +21,7 @@ public sealed class Plugin : BasePlugin
     private LensProvider? _provider;
     private SdkUpdatePump? _sdkPump;
     private readonly object _hookGate = new();
+    private readonly StartupDiagnostics _startup = new();
     private LocalApiServer? _apiServer;
     private GameMatchTickHook? _gameMatchTickHook;
     private MatchArchiveStore? _archiveStore;
@@ -36,7 +37,15 @@ public sealed class Plugin : BasePlugin
     {
         PluginLog = Log;
         var options = new PluginOptions(Config);
-        if (!PluginLogger.Configure(options.LogMode.Value))
+        var logModeValid = PluginLogger.Configure(options.LogMode.Value);
+        var captureOptions = options.GetCaptureOptions();
+        _startup.SetConfiguration(new(
+            PluginLogger.Mode,
+            captureOptions.CaptureNonLiveMatches,
+            captureOptions.CaptureNonFirstTeams,
+            captureOptions.CaptureDetailedMatches,
+            options.EnableSqliteDatabase.Value), logModeValid);
+        if (!logModeValid)
         {
             PluginLogger.Warning(
                 $"Unknown logging mode '{options.LogMode.Value}'; falling back to release. " +
@@ -60,15 +69,33 @@ public sealed class Plugin : BasePlugin
             options.EnableHttp.Value);
         if (realtimeTimeline.Reads is { } source) _queries = new(source, LensAvailability.Pending);
         long nextGraphicsRefresh = 0;
+        long nextPortraitCheck = 0;
+        var portraitCheckComplete = false;
         GraphicsPump.Step = () =>
         {
+            var now = Environment.TickCount64;
+            if (!portraitCheckComplete && now >= nextPortraitCheck)
+            {
+                nextPortraitCheck = now + 1_000;
+                portraitCheckComplete = GameGraphicsLookup.CheckPortraitAvailability(_startup);
+            }
+
             _graphicsAssets.Pump();
             AttributeRangeCapture.Pump();
             if (Environment.TickCount64 < nextGraphicsRefresh) return;
             nextGraphicsRefresh = Environment.TickCount64 + 500;
             realtimeTimeline.RefreshAssetPaths();
         };
-        _graphicsPump = AddComponent<GraphicsPump>();
+        try
+        {
+            _graphicsPump = AddComponent<GraphicsPump>();
+        }
+        catch (Exception ex)
+        {
+            GraphicsPump.Step = null;
+            _startup.SetPortraits(StartupStatus.Failed, StartupReason.PortraitApiUnavailable);
+            PluginLogger.Warning($"Unable to start the graphics lookup pump: {ex}");
+        }
 
         if (options.EnableSdk.Value && realtimeTimeline.Reads is { } reads)
         {
@@ -96,7 +123,7 @@ public sealed class Plugin : BasePlugin
         {
             _apiServer = new LocalApiServer(realtimeTimeline, _archiveStore, _graphicsAssets,
                 PluginLogger.Info, PluginLogger.Warning,
-                queries: _queries);
+                queries: _queries, startup: _startup);
             try { _apiServer.Start(); }
             catch (Exception ex)
             {
@@ -105,8 +132,8 @@ public sealed class Plugin : BasePlugin
                 PluginLogger.Warning($"Dashboard listener unavailable. Capture will continue: {ex.Message}");
             }
         }
-        _gameMatchTickHook = new GameMatchTickHook(realtimeTimeline, options.GetCaptureOptions());
-        PluginLogger.Info($"Match capture options: {options.GetCaptureOptions()}; realtime dashboard uses live paired instances.");
+        _gameMatchTickHook = new GameMatchTickHook(realtimeTimeline, _startup, captureOptions);
+        PluginLogger.Info($"Match capture options: {captureOptions}; realtime dashboard uses live paired instances.");
         if (_gameMatchTickHook.Start())
         {
             _queries?.SetAvailability(LensAvailability.Ready);

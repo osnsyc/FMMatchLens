@@ -12,20 +12,21 @@ internal sealed class ArchiveDatabase : IDisposable
     private readonly ArchiveIndexCoordinator _indexing;
     private readonly MatchLibraryQueries _queries;
     private readonly LibraryPreferencesStore _preferences;
-    public ArchiveDatabase(string root, DateTime? startupTimeUtc = null)
+    public ArchiveDatabase(string root, DateTime? startupTimeUtc = null, DatabaseStartupProgress? progress = null)
     {
         var startup = startupTimeUtc ?? DateTime.UtcNow;
         var started = Stopwatch.GetTimestamp();
         var allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
         var diagnostics = new DatabaseDiagnostics();
         var connections = new SqliteConnectionFactory(new DatabaseOptions(root));
-        new DatabaseInitializer(connections).Initialize();
+        new DatabaseInitializer(connections).Initialize(progress);
         _queries = new MatchLibraryQueries(connections);
         _preferences = new LibraryPreferencesStore(connections);
         diagnostics.Initialized(started, allocatedBefore);
-        _indexing = new ArchiveIndexCoordinator(connections, diagnostics, startup);
+        _indexing = new ArchiveIndexCoordinator(connections, diagnostics, startup, progress);
     }
     public object Status => _indexing.Status;
+    internal FMMatchLens.Plugin.Diagnostics.StartupCheck StartupStatus => _indexing.StartupStatus;
     public long RequestScan() => _indexing.RequestScan();
     public void Notify(string path, ArchiveEventSnapshot? events = null) => _indexing.Notify(path, events);
     internal FMMatchLens.Plugin.Services.MatchArchiveSummary? Get(string id) => _queries.Get(id);

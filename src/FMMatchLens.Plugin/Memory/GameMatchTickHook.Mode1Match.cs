@@ -35,11 +35,13 @@ internal sealed partial class GameMatchTickHook
     {
         if (!_captureOptions.CaptureDetailedMatches)
         {
+            _startup.SetStages(StartupStatus.Skipped, StartupReason.DetailedCaptureDisabled);
             PluginLogger.Info("GAME_MATCH mode1 stages disabled: CaptureDetailedMatches=false.");
             return;
         }
         if (MacNative.IsMacOS)
         {
+            _startup.SetStages(StartupStatus.Skipped, StartupReason.StagesWindowsOnly);
             PluginLogger.Warning("GAME_MATCH mode1 stages not installed: stage dispatcher resolver supports Windows x64 only; mode0 remains available.");
             return;
         }
@@ -49,6 +51,7 @@ internal sealed partial class GameMatchTickHook
             // Resolve all targets before creating any stage detour; never guess an RVA.
             if (!GameMatchStageResolver.TryResolve(module, modulePath, build.MatchTickHookRva, out var resolved, out var failure))
             {
+                _startup.SetStages(StartupStatus.Failed, StartupReason.StageResolutionFailed);
                 PluginLogger.Warning($"GAME_MATCH mode1 stages not installed: method={GameMatchStageResolution.Method}, advanceRva=0x{build.MatchTickHookRva:X}, sha256={build.Sha256}, reason={failure}; mode0 remains available.");
                 return;
             }
@@ -84,6 +87,7 @@ internal sealed partial class GameMatchTickHook
                 PluginLogger.Info($"GAME_MATCH mode1 stage hook installed: stage={i + 1}, rva=0x{_mode1MatchStageRvas[i]:X}, trampoline={FormatPointer(detour.TrampolinePtr)}.");
             }
             _mode1MatchHooksEnabled = true;
+            _startup.SetStages(StartupStatus.Passed);
             PluginLogger.Info("GAME_MATCH mode1 capture enabled: post-stage 1-4, motion every observed tick, nonMotionIntervalTicks=40, preLockThroughTick=1024, shared competition archive catalog; realtime remains live-only.");
         }
         catch (Exception ex)
@@ -91,6 +95,7 @@ internal sealed partial class GameMatchTickHook
             // Installed callbacks still forward through their original trampoline.
             // Avoid automatic reinstallation after an uncertain provider failure.
             _mode1MatchHooksEnabled = false;
+            _startup.SetStages(StartupStatus.Failed, StartupReason.StageInstallFailed);
             PluginLogger.Warning($"GAME_MATCH mode1 stage installation failed; capture disabled, installed callbacks forward only; restart required. {ex}");
         }
     }

@@ -116,12 +116,14 @@ internal sealed partial class GameMatchTickHook : IDisposable
     private int _activeHookCalls;
 
     private readonly MatchCaptureOptions _captureOptions;
+    private readonly StartupDiagnostics _startup;
     [ThreadStatic] private static HookPerformanceSample _hookPerformance;
 
-    public GameMatchTickHook(RealtimeMatchTimeline timeline, MatchCaptureOptions? captureOptions = null)
+    public GameMatchTickHook(RealtimeMatchTimeline timeline, StartupDiagnostics startup, MatchCaptureOptions? captureOptions = null)
     {
         _timeline = timeline;
         _captureOptions = captureOptions ?? new();
+        _startup = startup;
         _hookDelegate = MatchUpdateHook;
     }
 
@@ -137,10 +139,11 @@ internal sealed partial class GameMatchTickHook : IDisposable
 
         if (_buildRejected) return false;
 
-        if (IntPtr.Size != 8)
+        if (IntPtr.Size != 8 || (!OperatingSystem.IsWindows() && !MacNative.IsMacOS))
         {
             _buildRejected = true;
-            PluginLogger.Warning("GAME_MATCH Advance hook requires a 64-bit process.");
+            _startup.SetHook(StartupStatus.Failed, StartupReason.UnsupportedPlatform);
+            PluginLogger.Warning("GAME_MATCH Advance hook requires a supported 64-bit Windows or macOS process.");
             return false;
         }
 
@@ -157,6 +160,7 @@ internal sealed partial class GameMatchTickHook : IDisposable
             return false;
         }
 
+        _startup.SetHook(StartupStatus.Pending);
         GamePluginBuild build;
         string modulePath;
         string sha256;
@@ -178,6 +182,7 @@ internal sealed partial class GameMatchTickHook : IDisposable
                         moduleBase, modulePath, sha256, out build, out var failure))
                 {
                     _buildRejected = true;
+                    _startup.SetHook(StartupStatus.Failed, StartupReason.UnsupportedGame);
                     PluginLogger.Warning(
                         $"Unrecognized game_plugin.dll build; match capture is disabled because {failure} " +
                         $"for sha256={sha256}.");
@@ -192,6 +197,7 @@ internal sealed partial class GameMatchTickHook : IDisposable
         catch (Exception ex)
         {
             _buildRejected = true;
+            _startup.SetHook(StartupStatus.Failed, StartupReason.GameBuildReadFailed);
             PluginLogger.Warning($"Unable to identify game_plugin.dll build (aob={resolvingAob}, hresult=0x{ex.HResult:X8}); automatic retry stopped: {ex}");
 
             return false;
@@ -237,6 +243,7 @@ internal sealed partial class GameMatchTickHook : IDisposable
             _started = true;
             StartCaptureWorkers();
             LogStage("capture_started");
+            _startup.SetHook(StartupStatus.Passed);
             PluginLogger.Debug(
                 $"GAME_MATCH Advance post hook installed with permanent native trampoline at " +
                 $"game_plugin.dll+0x{_instructionOffset:X} ({FormatPointer(_targetAddress)}), " +
@@ -249,6 +256,7 @@ internal sealed partial class GameMatchTickHook : IDisposable
         catch (Exception ex)
         {
             _buildRejected = true;
+            _startup.SetHook(StartupStatus.Failed, StartupReason.HookInstallFailed);
             PluginLogger.Warning($"hook_failed_detour: stage={stage}, elapsed_ms={installTimer.ElapsedMilliseconds}, " +
                 $"hresult=0x{ex.HResult:X8}, trampoline={FormatPointer(_detour?.TrampolinePtr ?? 0)}. " +
                 $"Automatic retry stopped; restart the game and collect this log. {ex}");

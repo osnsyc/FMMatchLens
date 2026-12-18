@@ -1,6 +1,7 @@
 using System.Net;
 using FMMatchLens.Contracts;
 using FMMatchLens.Plugin.Api.V1;
+using FMMatchLens.Plugin.Diagnostics;
 using FMMatchLens.Plugin.Queries;
 
 namespace FMMatchLens.Plugin.Services;
@@ -17,11 +18,11 @@ internal sealed class LocalApiServer : IDisposable
 
     public LocalApiServer(RealtimeMatchTimeline timeline, MatchArchiveStore archives, GameGraphicsResolver graphicsAssets,
         Action<string>? info = null, Action<string>? warning = null, bool compression = true,
-        ApiOptions? options = null, MatchQueryService? queries = null)
+        ApiOptions? options = null, MatchQueryService? queries = null, StartupDiagnostics? startup = null)
     {
         options ??= new();
         _api = new ApiServer(options, compression,
-            queries ?? new MatchQueryService(timeline.Reads!, LensAvailability.Ready, options.Clock), archives, graphicsAssets);
+            queries ?? new MatchQueryService(timeline.Reads!, LensAvailability.Ready, options.Clock), archives, graphicsAssets, startup);
         _info = info;
         _warning = warning;
     }

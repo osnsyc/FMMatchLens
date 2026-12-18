@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using FMMatchLens.Plugin.Api.V1;
+using FMMatchLens.Plugin.Diagnostics;
 using FMMatchLens.Plugin.Services;
 using Xunit;
 
@@ -31,6 +32,7 @@ public sealed partial class V1Tests : IDisposable
 
     [Theory]
     [InlineData("/api/health")]
+    [InlineData("/api/startup")]
     [InlineData("/api/match/current")]
     [InlineData("/api/match/frames")]
     [InlineData("/api/archives")]
@@ -68,6 +70,34 @@ public sealed partial class V1Tests : IDisposable
         Assert.Equal(HttpStatusCode.NotFound, (await _http.PostAsJsonAsync("pair", new { code = "unused" })).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await _http.DeleteAsync("pair")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await _http.GetAsync("../health")).StatusCode);
+    }
+
+    [Fact]
+    public async Task StartupReportsDiagnosticsBeforeAMatchIsAvailable()
+    {
+        var startup = new StartupDiagnostics();
+        startup.SetConfiguration(new("release", false, false, true, true), logModeValid: false);
+        using var fixture = new LiveFixture(database: true);
+        using var server = new LocalApiServer(fixture.Timeline, fixture.Store, fixture.Graphics, startup: startup);
+        using var http = ApiTestHost.Start(server);
+
+        using var response = await http.GetAsync("v1/startup");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.True(response.Headers.CacheControl?.NoStore);
+        var snapshot = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("warning", snapshot.GetProperty("configuration").GetProperty("status").GetString());
+        Assert.Equal("waitingForGame", snapshot.GetProperty("hook").GetProperty("reason").GetString());
+        Assert.Equal("pending", snapshot.GetProperty("database").GetProperty("status").GetString());
+        Assert.True(snapshot.GetProperty("settings").GetProperty("enableSqliteDatabase").GetBoolean());
+
+        startup.SetHook(StartupStatus.Failed, StartupReason.UnsupportedGame);
+        var blocked = await http.GetFromJsonAsync<JsonElement>("v1/startup");
+        Assert.Equal("unsupportedGame", blocked.GetProperty("hook").GetProperty("reason").GetString());
+        Assert.Equal("blocked", blocked.GetProperty("database").GetProperty("status").GetString());
+        Assert.Equal("blocked", blocked.GetProperty("databaseDetails").GetProperty("open").GetProperty("status").GetString());
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await http.GetAsync("v1/startup?unexpected=value")).StatusCode);
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, (await http.PostAsJsonAsync("v1/startup", new { })).StatusCode);
     }
 
     [Fact]

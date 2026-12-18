@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using FMMatchLens.Contracts;
+using FMMatchLens.Plugin.Diagnostics;
 using FMMatchLens.Plugin.Services;
 using FMMatchLens.Plugin.Queries;
 
@@ -18,12 +19,16 @@ internal sealed partial class ApiServer : IDisposable
     private readonly bool _compression;
     private readonly ArchiveCatalog? _catalog;
     private readonly GameGraphicsResolver _graphics;
+    private readonly MatchArchiveStore _store;
+    private readonly StartupDiagnostics? _startup;
     private long Now => _options.Clock?.Invoke() ?? Environment.TickCount64;
 
-    public ApiServer(ApiOptions options, bool compression, MatchQueryService queries, MatchArchiveStore store, GameGraphicsResolver graphics)
+    public ApiServer(ApiOptions options, bool compression, MatchQueryService queries, MatchArchiveStore store, GameGraphicsResolver graphics, StartupDiagnostics? startup)
     {
         _queries = queries;
         _graphics = graphics;
+        _store = store;
+        _startup = startup;
         _catalog = options.Catalog ? store.Catalog : null;
         _options = options;
         _compression = compression;
@@ -41,9 +46,26 @@ internal sealed partial class ApiServer : IDisposable
         historyFormats = new[] { "fmlens" }
     };
 
+    private StartupSnapshot ReadStartup()
+    {
+        if (_startup is null) throw new ApiFault(404, "not_found");
+
+        var snapshot = _startup.Snapshot;
+        var database = _store.DatabaseStartupStatus;
+        var details = _store.DatabaseStartupDetails;
+        if (database.Reason == StartupReason.RequiresHook && snapshot.Hook.Status == StartupStatus.Failed)
+        {
+            database = new(StartupStatus.Blocked, StartupReason.RequiresHook);
+            details = details?.ToDictionary(pair => pair.Key, pair => pair.Value.Status == StartupStatus.Pending
+                ? new StartupCheck(StartupStatus.Blocked, StartupReason.RequiresHook) : pair.Value);
+        }
+
+        return snapshot with { Database = database, DatabaseDetails = details };
+    }
+
     private static string[] Methods(string[] route) => route switch
     {
-        ["health"] or ["capabilities"] or ["ws"] => new[] { "GET" },
+        ["health"] or ["capabilities"] or ["startup"] or ["ws"] => new[] { "GET" },
         ["library", "status"] => new[] { "GET" },
         ["library", "refresh"] => new[] { "POST" },
         ["library", "preferences"] => new[] { "PATCH" },
@@ -87,11 +109,14 @@ internal sealed partial class ApiServer : IDisposable
                 throw new ApiFault(405, "method_not_allowed");
             }
             if (method == "GET" && request.HasEntityBody) throw new ApiFault(400, "unexpected_body");
-            if (route is ["health"] or ["capabilities"]) Only(c);
+            if (route is ["health"] or ["capabilities"] or ["startup"]) Only(c);
             switch (route)
             {
                 case ["health"]:
                     await Send(c, new { status = "ok", apiVersion = "v1" }, ct);
+                    return;
+                case ["startup"]:
+                    await Send(c, ReadStartup(), ct);
                     return;
                 case ["capabilities"]:
                     await Send(c, Capabilities(), ct);

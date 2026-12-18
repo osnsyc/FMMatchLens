@@ -46,6 +46,15 @@ async function send(base: string, path: string, init: RequestInit) {
   throw new V1Error(response.status)
 }
 
+export async function readStartup(base: string, signal: AbortSignal): Promise<unknown> {
+  try {
+    return await (await send(base, "startup", { signal })).json()
+  } catch (error) {
+    if (error instanceof V1Error && error.status === 404) return undefined
+    throw error
+  }
+}
+
 export async function discover(
   base: string,
   signal: AbortSignal

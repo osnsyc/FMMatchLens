@@ -38,13 +38,16 @@ internal sealed class ArchiveIndexCoordinator : IDisposable
     private readonly DatabaseDiagnostics _diagnostics;
     private readonly IncompleteArchiveCleanup _startupCleanup;
     private bool _startupCleanupComplete;
-    internal ArchiveIndexCoordinator(SqliteConnectionFactory connections, DatabaseDiagnostics diagnostics, DateTime startupTimeUtc)
+    private readonly DatabaseStartupProgress? _startupProgress;
+    internal ArchiveIndexCoordinator(SqliteConnectionFactory connections, DatabaseDiagnostics diagnostics, DateTime startupTimeUtc, DatabaseStartupProgress? progress = null)
     {
+        _startupProgress = progress;
         _diagnostics = diagnostics;
         _connections = connections;
         _writer = new ArchiveIndexWriter(connections.Options.ArchiveRoot);
         _reconciler = new ArchiveReconciler(connections.Options.ArchiveRoot, _writer);
         _startupCleanup = new IncompleteArchiveCleanup(connections.Options.ArchiveRoot, startupTimeUtc);
+        _startupProgress?.Begin("indexing");
         using (var db = Open()) _ready = Convert.ToInt64(Scalar(db, "SELECT COUNT(*) FROM archives")) > 0;
         _worker = Task.Run(RunAsync);
         RequestScan();
@@ -56,6 +59,20 @@ internal sealed class ArchiveIndexCoordinator : IDisposable
         get { lock (_scanGate) return new { enabled = true, indexing = _indexing, ready = _ready, lastError = _lastError,
             requestedScanId = _requestedScanId, completedScanId = _completedScanId, failedScanId = _failedScanId,
             scanError = _scanError, diagnostics = _diagnostics.Snapshot() }; }
+    }
+    internal StartupCheck StartupStatus
+    {
+        get
+        {
+            lock (_scanGate)
+            {
+                // Startup completes after a full scan and cleanup, even for an empty library.
+                // Later periodic scans do not reset the startup result.
+                if (_completedScanId > 0) return new(FMMatchLens.Plugin.Diagnostics.StartupStatus.Passed);
+                if (_failedScanId > 0 && !_indexing) return new(FMMatchLens.Plugin.Diagnostics.StartupStatus.Failed, StartupReason.DatabaseFailed);
+                return new(FMMatchLens.Plugin.Diagnostics.StartupStatus.Pending, StartupReason.DatabaseProcessing);
+            }
+        }
     }
     public long RequestScan()
     {
@@ -94,6 +111,7 @@ internal sealed class ArchiveIndexCoordinator : IDisposable
                 if (work.Path is null) { lock (_scanGate) _queuedScanId = 0; }
                 try
                 {
+                    if (work.Path is null && !_startupCleanupComplete) _startupProgress?.Begin("indexing");
                     using var db = Open();
                     if (work.Path is null)
                     {
@@ -103,7 +121,10 @@ internal sealed class ArchiveIndexCoordinator : IDisposable
                         _reconciler.Reconcile(db, _stop.Token);
                         if (!_startupCleanupComplete)
                         {
+                            _startupProgress?.Complete("indexing");
+                            _startupProgress?.Begin("cleanup");
                             _startupCleanup.Run(db, _stop.Token);
+                            _startupProgress?.Complete("cleanup");
                             _startupCleanupComplete = true;
                         }
                         _diagnostics.Reconciled(started, allocatedBefore);
@@ -121,6 +142,7 @@ internal sealed class ArchiveIndexCoordinator : IDisposable
                 catch (OperationCanceledException) when (_stop.IsCancellationRequested) { throw; }
                 catch (Exception ex)
                 {
+                    if (work.Path is null && !_startupCleanupComplete) _startupProgress?.Fail();
                     lock (_scanGate)
                     {
                         if (work.Path is null) { _failedScanId = work.ScanId; _scanError = ex.Message; }
