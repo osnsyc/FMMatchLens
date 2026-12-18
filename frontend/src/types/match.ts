@@ -526,6 +526,8 @@ export type MatchPlayer = {
   profile?: PlayerProfile
   attributes?: PlayerAttributes
   attributeRanges?: PlayerAttributeRanges
+  transferValueText?: string
+  weeklyWageText?: string
   stats: PlayerStats
 }
 

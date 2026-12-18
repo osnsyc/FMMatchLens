@@ -97,6 +97,8 @@ function sameSquadPlayer(left: MatchPlayer, right: MatchPlayer) {
     left.profile === right.profile &&
     left.attributes === right.attributes &&
     left.attributeRanges === right.attributeRanges &&
+    left.transferValueText === right.transferValueText &&
+    left.weeklyWageText === right.weeklyWageText &&
     sameOptionalRecord(left.status, right.status) &&
     sameOptionalRecord(left.stats, right.stats)
   )

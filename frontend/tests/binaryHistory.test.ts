@@ -1,3 +1,4 @@
+import { crc32 } from "node:zlib"
 import { afterEach, expect, it, vi } from "vitest"
 import { V1Client, type Batch } from "@/api/v1Client"
 import { LiveTail } from "@/api/liveClient"
@@ -46,6 +47,47 @@ function response(overrides: Record<string, string> = {}) {
   })
 }
 afterEach(() => vi.unstubAllGlobals())
+
+it("reads legacy 2.15 and preserves game-formatted value and wage text in 2.16 scouting metadata", async () => {
+  const legacy = await parseLocalArchive(bytes.slice().buffer, "legacy.fmlens")
+  const player = legacy.metadata!.players.find((entry) => entry.uid != null)!
+  expect(player.transferValueText).toBeUndefined()
+  expect(player.weeklyWageText).toBeUndefined()
+
+  const text = "40K\u00a0€ - 55K\u00a0€"
+  const weeklyWageText = "€950\u00a0–\u00a0€1.2K p/w"
+  const encoder = new TextEncoder()
+  const encodedValue = encoder.encode(text)
+  const encodedWage = encoder.encode(weeklyWageText)
+  const payload = new Uint8Array(8 + encodedValue.length + encodedWage.length)
+  const record = new DataView(payload.buffer)
+  record.setUint8(0, 1)
+  record.setUint32(1, player.uid!, true)
+  record.setUint8(5, encodedValue.length)
+  payload.set(encodedValue, 6)
+  const wageOffset = 6 + encodedValue.length
+  record.setUint8(wageOffset, encodedWage.length)
+  payload.set(encodedWage, wageOffset + 1)
+  record.setUint8(payload.length - 1, 0)
+
+  const archive = new Uint8Array(bytes.length + 9 + payload.length)
+  archive.set(bytes)
+  const view = new DataView(archive.buffer)
+  const headerCrcOffset = view.getUint32(12, true) - 4
+  view.setUint16(10, 16, true)
+  view.setUint32(headerCrcOffset, crc32(archive.subarray(0, headerCrcOffset)), true)
+  view.setUint8(bytes.length, 8)
+  view.setUint32(bytes.length + 1, payload.length, true)
+  view.setUint32(bytes.length + 5, crc32(payload), true)
+  archive.set(payload, bytes.length + 9)
+
+  const parsed = await parseLocalArchive(archive.buffer, "scouting.fmlens")
+  expect(parsed.metadata!.players.find((entry) => entry.uid === player.uid)).toMatchObject({
+    transferValueText: text,
+    weeklyWageText,
+  })
+  expect(parsed.frames.map((frame) => frame.tick)).toEqual([1, 2])
+})
 
 it("decodes the C# snapshot and bridges into JSON changes without duplicating the tail", async () => {
   const parsed = await parseLocalArchive(bytes.slice().buffer, "fixture.fmlens")

@@ -3,7 +3,7 @@ using FMMatchLens.Plugin.Diagnostics;
 using FMMatchLens.Plugin.Memory;
 using FMMatchLens.Plugin.Queries;
 using System.Diagnostics;
-using ScoutingRanges = System.Collections.Generic.Dictionary<uint, System.Collections.Generic.Dictionary<string, FMMatchLens.Contracts.PlayerAttributeRange>>;
+using ScoutingPlayers = System.Collections.Generic.Dictionary<uint, FMMatchLens.Plugin.Services.PlayerScouting>;
 
 namespace FMMatchLens.Plugin.Services;
 
@@ -309,7 +309,7 @@ internal sealed class RealtimeMatchTimeline
                 competition, StageName: stageName, RoundName: roundName, LegName: legName));
             var candidate = _metadata is null ? incoming : MergeMetadata(_metadata, incoming);
             if (_liveScouting is { } scouting)
-                candidate = ArchivePlayerScouting.Apply(candidate, scouting.Ranges);
+                candidate = ArchivePlayerScouting.Apply(candidate, scouting.Players);
             if (_metadata is null || !MetadataContentEquals(_metadata, candidate))
             {
                 _metadata = candidate;
@@ -359,19 +359,19 @@ internal sealed class RealtimeMatchTimeline
         scouting.Pending--;
         scouting.Requested.ExceptWith(newPlayers.Keys);
 
-        void Receive(ScoutingRanges? ranges)
+        void Receive(ScoutingPlayers? players)
         {
-            Action<ScoutingRanges?>? archiveReady = null;
+            Action<ScoutingPlayers?>? archiveReady = null;
             lock (_gate)
             {
-                if (ranges is not null)
+                if (players is not null)
                 {
-                    foreach (var (uid, attributes) in ranges)
-                        if (attributes.Count > 0) scouting.Ranges.Add(uid, attributes);
+                    foreach (var (uid, data) in players)
+                        if (data.HasData) scouting.Players.Add(uid, data);
 
                     if (ReferenceEquals(_liveScouting, scouting) && _status != "interrupted" && _metadata is { } metadata)
                     {
-                        var updated = ArchivePlayerScouting.Apply(metadata, scouting.Ranges);
+                        var updated = ArchivePlayerScouting.Apply(metadata, scouting.Players);
                         if (!ReferenceEquals(updated, metadata))
                         {
                             _metadata = updated;
@@ -385,18 +385,18 @@ internal sealed class RealtimeMatchTimeline
                     scouting.ArchiveReady = null;
                 }
             }
-            archiveReady?.Invoke(scouting.Ranges);
+            archiveReady?.Invoke(scouting.Players);
         }
     }
 
-    private Action<Action<ScoutingRanges?>>? FinishScouting(IReadOnlyDictionary<uint, int>? personIndices)
+    private Action<Action<ScoutingPlayers?>>? FinishScouting(IReadOnlyDictionary<uint, int>? personIndices)
     {
         if (_liveScouting is { } scouting)
         {
             if (personIndices is { Count: > 0 }) QueueLiveScouting(scouting, personIndices);
             return archiveReady =>
             {
-                if (scouting.Pending == 0) archiveReady(scouting.Ranges);
+                if (scouting.Pending == 0) archiveReady(scouting.Players);
                 else scouting.ArchiveReady = archiveReady;
             };
         }
@@ -410,9 +410,9 @@ internal sealed class RealtimeMatchTimeline
     private sealed class LiveScouting
     {
         public readonly HashSet<uint> Requested = new();
-        public readonly ScoutingRanges Ranges = new();
+        public readonly ScoutingPlayers Players = new();
         public int Pending;
-        public Action<ScoutingRanges?>? ArchiveReady;
+        public Action<ScoutingPlayers?>? ArchiveReady;
     }
 
     public void MarkInterrupted(nint sourceMatchAddress)
@@ -521,6 +521,8 @@ internal sealed class RealtimeMatchTimeline
                 Profile = MergeProfile(existing.Profile, player.Profile),
                 Attributes = MergeAttributes(existing.Attributes, player.Attributes),
                 AttributeRanges = player.Uid is null || player.Uid == existing.Uid ? existing.AttributeRanges : null,
+                TransferValueText = player.Uid is null || player.Uid == existing.Uid ? existing.TransferValueText : null,
+                WeeklyWageText = player.Uid is null || player.Uid == existing.Uid ? existing.WeeklyWageText : null,
                 InPossession = player.InPossession ?? existing.InPossession,
                 OutOfPossession = player.OutOfPossession ?? existing.OutOfPossession
             };

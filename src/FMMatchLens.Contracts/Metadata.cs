@@ -53,6 +53,10 @@ public sealed class PlayerMetadataSnapshot
     public TacticalAssignmentSnapshot? OutOfPossession { get; }
     public IReadOnlyDictionary<string, int>? PositionFamiliarities { get; }
     public IReadOnlyDictionary<string, PlayerAttributeRange>? AttributeRanges { get; }
+    /// <summary>The transfer value text displayed by the game for the current viewer.</summary>
+    public string? TransferValueText { get; init; }
+    /// <summary>The contractual wage text displayed by the game for the current viewer.</summary>
+    public string? WeeklyWageText { get; init; }
 
     public PlayerMetadataSnapshot(string? firstName, string? secondName, string? commonName,
         string? shirtName, int? squadNumber, string? position, AssetReference? portrait,

@@ -536,7 +536,9 @@ internal readonly record struct RealtimePlayerMetadata(
     IReadOnlyDictionary<string, int>? PositionFamiliarities = null,
     string? ShirtName = null,
     int? SquadNumber = null,
-    IReadOnlyDictionary<string, FMMatchLens.Contracts.PlayerAttributeRange>? AttributeRanges = null);
+    IReadOnlyDictionary<string, FMMatchLens.Contracts.PlayerAttributeRange>? AttributeRanges = null,
+    string? TransferValueText = null,
+    string? WeeklyWageText = null);
 
 internal static class PlayerPositionFamiliarity
 {

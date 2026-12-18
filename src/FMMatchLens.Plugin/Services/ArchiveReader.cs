@@ -42,7 +42,7 @@ internal static partial class ArchiveReader
             var metadataTimeline = new List<RealtimeMatchMetadata>();
             RealtimeMatchMetadata? metadata = null;
             RatingModelMetadata? ratingModelMetadata = null;
-            Dictionary<uint, IReadOnlyDictionary<string, FMMatchLens.Contracts.PlayerAttributeRange>>? scouting = null;
+            Dictionary<uint, PlayerScouting>? scouting = null;
             uint metadataRevision = 0;
             FinalSummary? finalSummary = null;
             long? completionOffset = null;

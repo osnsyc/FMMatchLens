@@ -13,7 +13,7 @@ public sealed class ArchiveMetadataTests
     public async Task LiveScoutingPublishesWithoutANewFrameAndReusesResultsForTheArchive()
     {
         var requests = new List<(IReadOnlyDictionary<uint, int> Players,
-            Action<Dictionary<uint, Dictionary<string, PlayerAttributeRange>>?> Complete)>();
+            Action<Dictionary<uint, PlayerScouting>?> Complete)>();
         using var f = new LiveFixture(captureScouting: (indices, complete, prioritize) =>
         {
             Assert.True(prioritize);
@@ -31,7 +31,12 @@ public sealed class ArchiveMetadataTests
         var reads = f.Timeline.Reads!;
         var before = reads.Current.Version;
         var range = new PlayerAttributeRange(12, 16, true, true);
-        requests[0].Complete(new() { [42] = new() { ["Passing"] = range } });
+        const string transferRange = "40K\u00a0€ - 55K\u00a0€";
+        const string wageRange = "€950\u00a0–\u00a0€1.2K p/w";
+        requests[0].Complete(new()
+        {
+            [42] = new(new Dictionary<string, PlayerAttributeRange> { ["Passing"] = range }, transferRange, wageRange)
+        });
         Assert.Equal("live", reads.Current.Version.State);
         Assert.Equal(before.FrameRevision, reads.Current.Version.FrameRevision);
         Assert.Equal(before.MetadataRevision + 1, reads.Current.Version.MetadataRevision);
@@ -42,11 +47,19 @@ public sealed class ArchiveMetadataTests
             $"v1/live/{before.SessionId}/metadata?include=roster,attributes");
         var livePlayer = response.GetProperty("metadata").GetProperty("players")[0];
         Assert.Equal(12, livePlayer.GetProperty("attributeRanges").GetProperty("Passing").GetProperty("min").GetInt32());
+        Assert.Equal(transferRange, livePlayer.GetProperty("transferValueText").GetString());
+        Assert.Equal(wageRange, livePlayer.GetProperty("weeklyWageText").GetString());
+        var roster = await http.GetFromJsonAsync<JsonElement>($"v1/live/{before.SessionId}/metadata?include=roster");
+        var rosterPlayer = roster.GetProperty("metadata").GetProperty("players")[0];
+        Assert.False(rosterPlayer.TryGetProperty("transferValueText", out var value) && value.ValueKind != JsonValueKind.Null);
+        Assert.False(rosterPlayer.TryGetProperty("weeklyWageText", out var wage) && wage.ValueKind != JsonValueKind.Null);
 
         var substitute = starter with { PlayerId = 43, Uid = 43, Slot = 1, Team = FMMatchLens.Plugin.Domain.TeamSide.Away };
         indices.Add(43, 201);
         f.Timeline.SetMetadata(metadata.Home, metadata.Away, [starter, substitute], null, null, newScoutingIndices: indices);
         Assert.Equal(range, f.Timeline.GetMetadata()!.Players[0].AttributeRanges!["Passing"]);
+        Assert.Equal(transferRange, f.Timeline.GetMetadata()!.Players[0].TransferValueText);
+        Assert.Equal(wageRange, f.Timeline.GetMetadata()!.Players[0].WeeklyWageText);
         Assert.Equal(2, requests.Count);
         Assert.Equal(201, Assert.Single(requests[1].Players).Value);
         Assert.True(requests[1].Players.ContainsKey(43));
@@ -58,22 +71,31 @@ public sealed class ArchiveMetadataTests
 
         f.Timeline.Begin(1);
         f.Timeline.Append(LiveFixture.Raw(1, 2));
-        requests[1].Complete(new() { [43] = new() { ["Marking"] = range } });
-        Assert.All(reads.Current.Metadata!.Players, player => Assert.Null(player.AttributeRanges));
+        requests[1].Complete(new() { [43] = new(new Dictionary<string, PlayerAttributeRange>(), WeeklyWageText: "N/A") });
+        Assert.All(reads.Current.Metadata!.Players, player =>
+        {
+            Assert.Null(player.AttributeRanges);
+            Assert.Null(player.TransferValueText);
+            Assert.Null(player.WeeklyWageText);
+        });
 
         Assert.True(ArchiveReader.TryScan(Assert.IsType<string>(completedPath), 0, null, 1, 10, true,
             out var scan, strict: true));
         Assert.True(scan.Summary.Ended);
         Assert.Equal(metadata.MatchId, scan.Summary.MatchId);
         Assert.Equal(range, scan.Metadata!.Players[0].AttributeRanges!["Passing"]);
-        Assert.Equal(range, scan.Metadata.Players[1].AttributeRanges!["Marking"]);
+        Assert.Equal(transferRange, scan.Metadata.Players[0].TransferValueText);
+        Assert.Equal(wageRange, scan.Metadata.Players[0].WeeklyWageText);
+        Assert.Null(scan.Metadata.Players[1].AttributeRanges);
+        Assert.Null(scan.Metadata.Players[1].TransferValueText);
+        Assert.Equal("N/A", scan.Metadata.Players[1].WeeklyWageText);
         Assert.Equal(2, requests.Count);
     }
 
     [Fact]
     public void ArchiveRetainsLatePlayerAttributesAndMergesScoutingIntoReplayMetadata()
     {
-        Action<Dictionary<uint, Dictionary<string, PlayerAttributeRange>>?>? finishScouting = null;
+        Action<Dictionary<uint, PlayerScouting>?>? finishScouting = null;
         using var _f = new LiveFixture(captureScouting: (indices, finish, prioritize) =>
         {
             Assert.False(prioritize);
@@ -113,7 +135,7 @@ public sealed class ArchiveMetadataTests
         Assert.NotNull(finishScouting);
         finishScouting(new()
         {
-            [42] = new() { ["Passing"] = range, ["Marking"] = partial }
+            [42] = new(new Dictionary<string, PlayerAttributeRange> { ["Passing"] = range, ["Marking"] = partial })
         });
         var path = Assert.IsType<string>(_f.Store.LastCompletedPath);
         Assert.False(File.Exists(pending));

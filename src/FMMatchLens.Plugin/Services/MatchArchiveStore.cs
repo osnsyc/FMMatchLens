@@ -9,7 +9,7 @@ using System.Diagnostics;
 namespace FMMatchLens.Plugin.Services;
 
 internal delegate bool EnqueueScoutingCapture(IReadOnlyDictionary<uint, int>? personIndices,
-    Action<Dictionary<uint, Dictionary<string, PlayerAttributeRange>>?> completed, bool prioritize);
+    Action<Dictionary<uint, PlayerScouting>?> completed, bool prioritize);
 
 /// <summary>
 /// Owns the single supported append-only archive writer and reader.
@@ -152,11 +152,11 @@ internal sealed partial class MatchArchiveStore : IDisposable
     internal bool CanCaptureScouting => _captureScouting is not null;
 
     internal bool TryQueueScouting(IReadOnlyDictionary<uint, int> personIndices,
-        Action<Dictionary<uint, Dictionary<string, PlayerAttributeRange>>?> completed, bool prioritize) =>
+        Action<Dictionary<uint, PlayerScouting>?> completed, bool prioritize) =>
         _captureScouting?.Invoke(personIndices, completed, prioritize) == true;
 
     public void Complete(string matchId,
-        Action<Action<Dictionary<uint, Dictionary<string, PlayerAttributeRange>>?>>? collectScouting = null,
+        Action<Action<Dictionary<uint, PlayerScouting>?>>? collectScouting = null,
         Action<string>? onCompleted = null)
     {
         lock (_gate)
@@ -197,12 +197,12 @@ internal sealed partial class MatchArchiveStore : IDisposable
             if (collectScouting is null) FinishArchive(null);
             else collectScouting(FinishArchive);
 
-            void FinishArchive(Dictionary<uint, Dictionary<string, PlayerAttributeRange>>? ranges)
+            void FinishArchive(Dictionary<uint, PlayerScouting>? players)
             {
                 if (deferEndRecord)
                 {
                     byte[]? scouting = null;
-                    try { scouting = ArchivePlayerScouting.Encode(ranges); }
+                    try { scouting = ArchivePlayerScouting.Encode(players); }
                     catch (Exception ex)
                     {
                         ArchiveDiagnostics.Warning($"Unable to encode player metadata for {path}: {ex.Message}");

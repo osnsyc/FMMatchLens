@@ -18,7 +18,7 @@ internal static partial class AttributeRangeCapture
     ];
 
     private static Capture? _current;
-    private static IEnumerator<BindingBatch>? _work;
+    private static IEnumerator<Func<bool>>? _work;
     private static long _deadline;
     private static nint _bindingSubsystem;
     private static nint _humanReference;
@@ -65,7 +65,7 @@ internal static partial class AttributeRangeCapture
                 Finish(discard: true);
                 return;
             }
-            else if (!_work.Current.Complete)
+            else if (!_work.Current())
             {
                 return;
             }
@@ -100,7 +100,7 @@ internal static partial class AttributeRangeCapture
         capture?.Complete(discard ? null : capture.Players);
     }
 
-    private static IEnumerable<BindingBatch> Collect(Capture capture, GameScoutingBindings game,
+    private static IEnumerable<Func<bool>> Collect(Capture capture, GameScoutingBindings game,
         Il2CppObjectBase bindings, Il2CppObjectBase human)
     {
         using var values = new CapturedValues(game);
@@ -111,12 +111,13 @@ internal static partial class AttributeRangeCapture
         {
             batch.Bind(manager, "Team", value => CopyTeam(value, out viewerTeam));
             batch.Bind(manager, "Club.MainTeam", value => CopyTeam(value, out mainTeam));
-            yield return batch;
+            yield return batch.Complete;
         }
         viewerTeam ??= mainTeam;
         if (viewerTeam is null) yield break;
 
         var contexts = new[] { ("human", manager), ("team", viewerTeam) };
+        using var playerBatches = new PlayerBindingBatches();
         foreach (var page in capture.PersonIndices.Chunk(12))
         {
             using var references = new CapturedValues(game);
@@ -135,24 +136,48 @@ internal static partial class AttributeRangeCapture
                         return true;
                     });
                 }
-                yield return batch;
+                yield return () =>
+                {
+                    playerBatches.ReleaseCompleted();
+                    return batch.Complete();
+                };
             }
 
-            // Issue one player's attribute requests per batch to bound the work per frame.
+            // Advance on the attribute deadline. Texts still pending stay bound while the next player is read.
             foreach (var (uid, source) in verified)
             {
-                using var batch = new BindingBatch(game, bindings, contexts);
+                var batch = new BindingBatch(game, bindings, contexts);
+                playerBatches.Add(batch);
                 var result = new Dictionary<string, PlayerAttributeRange>();
-                capture.Players.Add(uid, result);
+                capture.Players.Add(uid, new PlayerScouting(result));
+                batch.Bind(source, "TransferValueRange.TransferValueRangeString", value =>
+                {
+                    var text = game.ReadText(value);
+                    if (string.IsNullOrEmpty(text)) return false;
+                    capture.Players[uid] = capture.Players[uid] with { TransferValueText = text };
+                    return true;
+                }, batch.CreateResponseGroup());
+                batch.Bind(source, "ContextContractWeeklyWage.DisplayValue", value =>
+                {
+                    var text = game.ReadText(value);
+                    if (string.IsNullOrEmpty(text)) return false;
+                    capture.Players[uid] = capture.Players[uid] with { WeeklyWageText = text };
+                    return true;
+                }, batch.CreateResponseGroup());
                 foreach (var attribute in AttributeNames)
                 {
                     var prefix = $"Attribute{attribute}.Attribute";
                     batch.Bind(source, prefix + "MinValue", value => AcceptBound(game, result, attribute, value, lower: true));
                     batch.Bind(source, prefix + "MaxValue", value => AcceptBound(game, result, attribute, value, lower: false));
                 }
-                yield return batch;
+                yield return () =>
+                {
+                    playerBatches.ReleaseCompleted();
+                    return batch.AttributesComplete;
+                };
             }
         }
+        yield return playerBatches.ReleaseCompleted;
 
         bool CopyTeam(Il2CppObjectBase value, out Il2CppObjectBase? team)
         {
@@ -188,6 +213,29 @@ internal static partial class AttributeRangeCapture
         }
     }
 
+    private sealed class PlayerBindingBatches : IDisposable
+    {
+        private readonly List<BindingBatch> _pending = new();
+
+        public void Add(BindingBatch batch) => _pending.Add(batch);
+
+        public bool ReleaseCompleted()
+        {
+            _pending.RemoveAll(batch =>
+            {
+                if (!batch.Complete()) return false;
+                batch.Dispose();
+                return true;
+            });
+            return _pending.Count == 0;
+        }
+
+        public void Dispose()
+        {
+            foreach (var batch in _pending) batch.Dispose();
+        }
+    }
+
     private sealed class BindingBatch : IDisposable
     {
         private readonly GameScoutingBindings _game;
@@ -195,10 +243,8 @@ internal static partial class AttributeRangeCapture
         private readonly (string Name, Il2CppObjectBase Value)[] _contexts;
         private readonly object _container, _owner;
         private readonly List<(object Key, object Callback)> _requests = new();
-        private readonly long _started = Environment.TickCount64;
-        private int _answered;
-        private long _lastAnswer;
-        private Exception? _callbackError;
+        private readonly ScoutingBindingResponses _defaultResponses;
+        private readonly List<ScoutingBindingResponses> _responseGroups = new();
         private bool _disposed;
 
         public BindingBatch(GameScoutingBindings game, Il2CppObjectBase bindings, (string, Il2CppObjectBase)[]? contexts = null)
@@ -208,49 +254,95 @@ internal static partial class AttributeRangeCapture
             _contexts = contexts ?? [];
             _owner = game.CreateOwner();
             _container = game.CreateContainer(bindings);
+            _defaultResponses = CreateResponseGroup();
         }
 
-        public bool Complete
+        public bool AttributesComplete => _defaultResponses.Closed;
+
+        public bool Complete()
         {
-            get
-            {
-                if (_callbackError is not null) throw new InvalidOperationException("Game binding response could not be read.", _callbackError);
-                var now = Environment.TickCount64;
-                return _answered == _requests.Count || now - _started >= 2_500 ||
-                    (_lastAnswer > 0 && now - _lastAnswer >= 400);
-            }
+            var now = Environment.TickCount64;
+            var complete = true;
+            foreach (var group in _responseGroups)
+                complete &= group.Complete(now);
+            return complete;
         }
 
-        public void Bind(Il2CppObjectBase source, string path, Func<Il2CppObjectBase, bool> receive)
+        public ScoutingBindingResponses CreateResponseGroup()
         {
-            var answered = false;
-            var callback = _game.CreateCallback(value =>
+            var group = new ScoutingBindingResponses(Environment.TickCount64);
+            _responseGroups.Add(group);
+            return group;
+        }
+
+        public void Bind(Il2CppObjectBase source, string path, Func<Il2CppObjectBase, bool> receive,
+            ScoutingBindingResponses? responses = null)
+        {
+            var group = responses ?? _defaultResponses;
+            var settled = false;
+            group.StartRequest();
+            try
             {
-                if (_disposed || answered || value is null) return;
-                try
+                var callback = _game.CreateCallback(value =>
                 {
-                    if (!receive(value)) return;
-                }
-                catch (Exception ex) { _callbackError ??= ex; }
-                answered = true;
-                _answered++;
-                _lastAnswer = Environment.TickCount64;
-            });
-            var key = _game.Bind(_bindings, _container, source, path, _contexts, _owner, callback);
-            _requests.Add((key, callback));
+                    if (_disposed || settled || value is null || group.Closed) return;
+                    try
+                    {
+                        if (receive(value)) Settle(received: true);
+                    }
+                    catch (Exception ex) { Failed(ex); }
+                });
+                var key = _game.Bind(_bindings, _container, source, path, _contexts, _owner, callback);
+                _requests.Add((key, callback));
+            }
+            catch (Exception ex) { Failed(ex); }
+
+            void Failed(Exception ex)
+            {
+                Settle(received: false);
+                PluginLogger.Debug($"Unable to read scouting binding {path}: {ex.GetBaseException().Message}");
+            }
+
+            void Settle(bool received)
+            {
+                if (settled) return;
+                settled = true;
+                group.FinishRequest(Environment.TickCount64, received);
+            }
         }
 
         public void Dispose()
         {
             _disposed = true;
-            try
+            foreach (var (key, callback) in _requests)
             {
-                foreach (var (key, callback) in _requests) _game.Unbind(_bindings, key, callback);
+                try { _game.Unbind(_bindings, key, callback); }
+                catch (Exception ex) { PluginLogger.Debug($"Unable to unbind scouting request: {ex.GetBaseException().Message}"); }
             }
-            finally
-            {
-                _game.Remove(_bindings, _container);
-            }
+            try { _game.Remove(_bindings, _container); }
+            catch (Exception ex) { PluginLogger.Debug($"Unable to remove scouting binding batch: {ex.GetBaseException().Message}"); }
         }
+    }
+}
+
+internal sealed class ScoutingBindingResponses(long started)
+{
+    private int _pending;
+    private long? _lastResponse;
+    public bool Closed { get; private set; }
+
+    public bool Complete(long now)
+    {
+        Closed = Closed || _pending == 0 || now - started >= 2_500 ||
+            (_lastResponse is { } response && now - response >= 400);
+        return Closed;
+    }
+
+    public void StartRequest() => _pending++;
+
+    public void FinishRequest(long now, bool received)
+    {
+        _pending--;
+        if (received) _lastResponse = now;
     }
 }

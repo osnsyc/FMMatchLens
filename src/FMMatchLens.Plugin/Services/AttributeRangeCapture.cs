@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using FMMatchLens.Contracts;
 
 namespace FMMatchLens.Plugin.Services;
 
@@ -9,7 +8,7 @@ internal static partial class AttributeRangeCapture
     private static readonly ConcurrentQueue<Capture> Pending = new();
 
     internal static bool TryEnqueue(IReadOnlyDictionary<uint, int>? personIndices,
-        Action<Dictionary<uint, Dictionary<string, PlayerAttributeRange>>?> complete, bool prioritize)
+        Action<Dictionary<uint, PlayerScouting>?> complete, bool prioritize)
     {
         if (!_bindingsUnavailable && personIndices is { Count: > 0 })
         {
@@ -33,11 +32,11 @@ internal static partial class AttributeRangeCapture
     }
 
     private sealed class Capture(KeyValuePair<uint, int>[] personIndices,
-        Action<Dictionary<uint, Dictionary<string, PlayerAttributeRange>>?> complete)
+        Action<Dictionary<uint, PlayerScouting>?> complete)
     {
         public KeyValuePair<uint, int>[] PersonIndices { get; } = personIndices;
         public long QueuedAt { get; } = Environment.TickCount64;
-        public Action<Dictionary<uint, Dictionary<string, PlayerAttributeRange>>?> Complete { get; } = complete;
-        public Dictionary<uint, Dictionary<string, PlayerAttributeRange>> Players { get; } = new();
+        public Action<Dictionary<uint, PlayerScouting>?> Complete { get; } = complete;
+        public Dictionary<uint, PlayerScouting> Players { get; } = new();
     }
 }

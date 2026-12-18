@@ -14,6 +14,7 @@ internal sealed class GameScoutingBindings
     private readonly FieldInfo _keyValue;
     private readonly ConstructorInfo _person, _owner;
     private readonly MethodInfo _get, _createValue, _copyValue, _disposeValue, _asSpan, _createChild;
+    private readonly Lazy<MethodInfo?> _getContent;
     private readonly MethodInfo _buildRequest, _addContext, _bind, _unbind, _remove, _convertCallback;
     private readonly Func<Il2CppObjectBase, Il2CppObjectBase?> _asReference, _asNumber;
     private readonly Func<Action<Il2CppObjectBase?>, Delegate> _createCallback;
@@ -54,6 +55,8 @@ internal sealed class GameScoutingBindings
         _owner = Constructor(gameObject);
         _get = bindings.GetMethods().Single(method => method.Name == "Get" && method.ReturnType == typedValue &&
             method.GetParameters() is [{ ParameterType: var parameter }] && parameter == key.MakeByRefType());
+        _getContent = new(() => typedValue.GetMethods().FirstOrDefault(method => method.Name == "Get" &&
+            !method.IsGenericMethod && method.GetParameters().Length == 0));
         _createValue = typedValue.GetMethods().Single(method => method.Name == "Create" && method.IsGenericMethodDefinition)
             .MakeGenericMethod(gameObject);
         _copyValue = Method(typedValue, "CreateCopyFrom", typedValue);
@@ -105,6 +108,19 @@ internal sealed class GameScoutingBindings
             ? target.Pointer : IntPtr.Zero;
 
     internal bool IsNull(Il2CppObjectBase value) => (bool)_isNull.GetValue(value)!;
+
+    internal string? ReadText(Il2CppObjectBase value)
+    {
+        if (IsNull(value) || _asNumber(value) is not null) return null;
+        var content = (_asReference(value) is { } reference
+            ? _referenceValue.GetValue(reference) : _getContent.Value?.Invoke(value, null)) as Il2CppObjectBase;
+        if (content is null) return null;
+        var klass = IL2CPP.il2cpp_object_get_class(content.Pointer);
+        return Marshal.PtrToStringAnsi(IL2CPP.il2cpp_class_get_name(klass)) == "String" &&
+            Marshal.PtrToStringAnsi(IL2CPP.il2cpp_class_get_namespace(klass)) == "System"
+            ? IL2CPP.Il2CppStringToManaged(content.Pointer)
+            : null;
+    }
 
     internal Il2CppObjectBase PersonValue(int index) =>
         (Il2CppObjectBase)_createValue.Invoke(null, [_person.Invoke([index])])!;

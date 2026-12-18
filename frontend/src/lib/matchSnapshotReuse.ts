@@ -74,6 +74,8 @@ function samePlayer(left: MatchPlayer, right: MatchPlayer) {
     left.profile === right.profile &&
     left.attributes === right.attributes &&
     left.attributeRanges === right.attributeRanges &&
+    left.transferValueText === right.transferValueText &&
+    left.weeklyWageText === right.weeklyWageText &&
     sameFlatObject(left.coordinate, right.coordinate) &&
     sameFlatObject(left.status, right.status) &&
     sameFlatObject(left.stats, right.stats)

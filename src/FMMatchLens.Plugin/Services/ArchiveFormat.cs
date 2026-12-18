@@ -64,7 +64,7 @@ internal static class ArchiveWireFormat
     // 2.13 adds nullable fixture stage/round/leg names and match-context deltas.
     // 2.14 stores venue dimensions only in match metadata, never in frame blocks.
     // 2.15 expands team/player statistics masks and season metadata.
-    // 2.16 adds player scouting metadata.
+    // 2.16 adds player scouting metadata with UI transfer value and wage text, and attribute bounds.
     internal const ushort StructureMinor = 16;
     internal const byte Legacy21BlockStructure = 1;
     internal const byte Legacy21FramePayloadMarker = 1;

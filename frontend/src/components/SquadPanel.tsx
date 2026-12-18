@@ -51,6 +51,7 @@ import { findNearestPositionPlayerIds } from "@/lib/playerPositionMatch"
 import { decodePlayerTraits } from "@/lib/playerTraits"
 import { sameSquadPlayers } from "@/lib/matchRenderEquality"
 import { setPlayerProfileBackdrop } from "@/lib/playerProfileBackdrop"
+import { visiblePlayerFinances } from "@/lib/playerFinances"
 import { exploreTourCloseOverlaysEventName } from "@/features/explore-tour/exploreTourEvents"
 import { useAppSettings } from "@/lib/appSettings"
 import {
@@ -825,24 +826,23 @@ const PlayerProfileHover = memo(function PlayerProfileHover({
         data-player-profile-popup
         className="max-w-none bg-transparent p-0 text-card-foreground shadow-none [animation:none]"
       >
-        <Card className="w-[38rem] max-w-[min(38rem,calc(100vw-2rem))] gap-0 border border-border/80 py-0 shadow-2xl">
-          <CardHeader className="grid h-28 grid-cols-[7rem_minmax(0,1fr)] gap-0 overflow-hidden bg-muted/35 p-0">
+        <Card className="w-[42rem] max-w-[calc(100vw-2rem)] gap-0 border border-border/80 py-0 shadow-2xl">
+          <CardHeader className="grid min-h-28 grid-cols-[7rem_minmax(0,1fr)] gap-0 overflow-hidden bg-muted/35 p-0">
             <Avatar className="h-28 w-28 rounded-none after:hidden">
               {player.portraitUrl && <AvatarImage src={player.portraitUrl} alt={player.name} className="rounded-none object-cover" />}
               <AvatarFallback className="rounded-none bg-transparent text-lg font-bold" style={{ color: teamColor }}>{initials(player.name)}</AvatarFallback>
             </Avatar>
             <div className="grid min-w-0 grid-rows-[auto_1fr]">
-              <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_15.5rem] items-center gap-3 px-3 pb-2 pt-3">
+              <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_min(20rem,68%)] items-center gap-3 px-3 pb-2 pt-3">
                 <div className="flex min-w-0 items-center gap-2">
                   <div className="min-w-0">
                     <h3 className="truncate text-lg font-bold" title={player.fullName ?? player.name}>{player.name}</h3>
                     <div className="mt-1 text-xs text-muted-foreground">{familiarPosition(player)}</div>
                   </div>
                 </div>
-                <div className="grid min-w-0 grid-cols-[7rem_minmax(0,1fr)] gap-x-2 border-l border-border/70 pl-3 text-[10px]">
+                <div className="grid min-w-0 grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)] gap-x-2 border-l border-border/70 pl-3 text-[10px]">
                   <div className="min-w-0 space-y-1">
-                    <CompactProfileFact label={t("playerProfile.guideValue")} value={formatGuideValue(player.profile?.guideValueGbp)} />
-                    <CompactProfileFact label={t("playerProfile.weeklyWage")} value={formatWage(player.profile?.weeklyWage)} />
+                    <PlayerFinanceFacts player={player} />
                   </div>
                   <div className="min-w-0 space-y-1">
                     <ProfileValue value={nation ? <span className="inline-flex items-center gap-1"><span aria-hidden="true">{nation.flag}</span>{nation.name}</span> : "-"} />
@@ -934,7 +934,9 @@ const PlayerProfileHover = memo(function PlayerProfileHover({
   previous.player.stats.morale === next.player.stats.morale &&
   previous.player.profile === next.player.profile &&
   previous.player.attributes === next.player.attributes &&
-  previous.player.attributeRanges === next.player.attributeRanges
+  previous.player.attributeRanges === next.player.attributeRanges &&
+  previous.player.transferValueText === next.player.transferValueText &&
+  previous.player.weeklyWageText === next.player.weeklyWageText
 )
 
 function PlayerDetailsTrigger({
@@ -1061,10 +1063,10 @@ export function PlayerComparisonPopup({
   return (
     <div
       data-player-comparison-popup
-      className="pointer-events-auto absolute left-1/2 top-1/2 z-50 w-[57rem] max-w-[calc(100%-1rem)] -translate-x-1/2 -translate-y-1/2"
+      className="pointer-events-auto absolute left-1/2 top-1/2 z-50 w-[65rem] max-w-[calc(100%-1rem)] -translate-x-1/2 -translate-y-1/2"
     >
       <Card className="w-full gap-0 border border-border/80 py-0 shadow-2xl">
-        <CardHeader className="relative grid h-28 grid-cols-2 gap-0 overflow-hidden bg-muted/35 p-0">
+        <CardHeader className="relative grid min-h-28 grid-cols-2 gap-0 overflow-hidden bg-muted/35 p-0">
           <ComparisonPlayerHeader player={leftPlayer} color={leftColor} side="left" />
           <ComparisonPlayerHeader player={rightPlayer} color={rightColor} side="right" />
           <ComparisonProfileFacts
@@ -1151,7 +1153,7 @@ function ComparisonPlayerHeader({
   )
   const details = (
     <div className={`grid min-w-0 pb-12 ${side === "right" ? "order-1 border-r text-right" : "order-2 border-l"} border-border/70`}>
-      <div className={`grid min-w-0 items-center gap-2 px-3 pb-2 pt-3 ${side === "right" ? "grid-cols-[7rem_minmax(0,1fr)]" : "grid-cols-[minmax(0,1fr)_7rem]"}`}>
+      <div className={`grid min-w-0 items-center gap-2 px-3 pb-2 pt-3 ${side === "right" ? "grid-cols-[min(11.5rem,56%)_minmax(0,1fr)]" : "grid-cols-[minmax(0,1fr)_min(11.5rem,56%)]"}`}>
         <div
           className={`min-w-0 ${
             side === "right"
@@ -1173,8 +1175,7 @@ function ComparisonPlayerHeader({
           </div>
         </div>
         <div className={`min-w-0 space-y-1 text-[10px] ${side === "right" ? "order-1" : ""}`}>
-          <CompactProfileFact mirrored={side === "right"} label={t("playerProfile.guideValue")} value={formatGuideValue(player.profile?.guideValueGbp)} />
-          <CompactProfileFact mirrored={side === "right"} label={t("playerProfile.weeklyWage")} value={formatWage(player.profile?.weeklyWage)} />
+          <PlayerFinanceFacts player={player} mirrored={side === "right"} />
           <ProfileValue value={formatInternationalRecord(player.profile, t)} />
         </div>
       </div>
@@ -1317,8 +1318,27 @@ function ProfileFact({ label, value }: { label: string; value: React.ReactNode }
   return <div className="flex min-w-0 flex-col leading-tight"><span className="truncate text-muted-foreground">{label}</span><span className="mt-0.5 truncate font-medium tabular-nums">{value}</span></div>
 }
 
-function CompactProfileFact({ label, value, mirrored = false }: { label: string; value: React.ReactNode; mirrored?: boolean }) {
-  return <div className={`flex min-w-0 items-center gap-1 leading-tight ${mirrored ? "flex-row-reverse" : ""}`}><span className="shrink-0 text-muted-foreground">{label}</span><span className="truncate font-medium tabular-nums">{value}</span></div>
+function PlayerFinanceFacts({ player, mirrored = false }: { player: MatchPlayer; mirrored?: boolean }) {
+  const { t, i18n } = useTranslation()
+  const { dataCompleteness } = useAppSettings()
+  const { transferValue, wage } = visiblePlayerFinances(player, dataCompleteness, i18n.resolvedLanguage ?? i18n.language)
+  return (
+    <>
+      <CompactProfileFact label={t("playerProfile.guideValue")} value={transferValue} mirrored={mirrored} />
+      <CompactProfileFact label={t("playerProfile.weeklyWage")} value={wage} mirrored={mirrored} />
+    </>
+  )
+}
+
+function CompactProfileFact({ label, value, mirrored }: { label: string; value?: string; mirrored: boolean }) {
+  return (
+    <div className={`flex min-w-0 gap-1 leading-tight ${mirrored ? "flex-row-reverse" : ""}`}>
+      <span className="shrink-0 text-muted-foreground">{label}</span>
+      <span title={value} className="min-w-0 wrap-anywhere whitespace-pre-wrap font-medium tabular-nums">
+        {value ?? "-"}
+      </span>
+    </div>
+  )
 }
 
 function ProfileValue({ value }: { value: React.ReactNode }) {
@@ -1353,14 +1373,6 @@ function formatInternationalRecord(profile: MatchPlayer["profile"], t: ReturnTyp
     return t("playerProfile.noInternationalRecord")
   }
   return "-"
-}
-
-function formatGuideValue(value?: number) {
-  return value && value > 0 ? `£${(value / 1_000_000).toFixed(1)}M` : "-"
-}
-
-function formatWage(value?: number) {
-  return value && value > 0 ? `£${Math.round(value).toLocaleString()}` : "-"
 }
 
 function attributeValueClass(value: number) {

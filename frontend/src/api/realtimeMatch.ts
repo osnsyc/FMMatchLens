@@ -372,6 +372,8 @@ export type RealtimePlayerMetadata = {
   profile?: PlayerProfile
   attributes?: PlayerAttributes
   attributeRanges?: PlayerAttributeRanges
+  transferValueText?: string
+  weeklyWageText?: string
 }
 
 export type RealtimeTeamMetadata = {
@@ -1516,6 +1518,8 @@ function toPlayerProfile(
     profile: metadata?.profile,
     attributes: metadata?.attributes,
     attributeRanges: metadata?.attributeRanges,
+    transferValueText: metadata?.transferValueText,
+    weeklyWageText: metadata?.weeklyWageText,
   }
 }
 

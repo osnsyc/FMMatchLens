@@ -74,6 +74,8 @@ type FinalSummary = {
   awayGoals: number
 }
 
+type PlayerScouting = Pick<RealtimePlayerMetadata, "attributeRanges" | "transferValueText" | "weeklyWageText">
+
 export async function parseArchiveFile(buffer: ArrayBuffer, fileName: string): Promise<ParsedLocalArchive> {
   const reader = new ArchiveBufferReader(new Uint8Array(buffer))
   const header = readHeader(reader)
@@ -84,7 +86,7 @@ export async function parseArchiveFile(buffer: ArrayBuffer, fileName: string): P
   let finalSummary: FinalSummary | undefined
   let endedUnixMilliseconds: number | undefined
   let ratingModelMetadata: RatingModelMetadata | undefined
-  let scouting: Map<number, PlayerAttributeRanges> | undefined
+  let scouting: Map<number, PlayerScouting> | undefined
 
   while (!reader.atEnd) {
     const recordStart = reader.offset
@@ -134,14 +136,14 @@ export async function parseArchiveFile(buffer: ArrayBuffer, fileName: string): P
   }
 
   if (scouting && metadata) {
-    const rangesByUid = scouting
+    const scoutingByUid = scouting
     for (let i = 0; i < metadataTimeline.length; i++) {
       const entry = metadataTimeline[i]
       metadataTimeline[i] = {
         ...entry,
         players: entry.players.map((player) => {
-          const attributeRanges = player.uid == null ? undefined : rangesByUid.get(player.uid)
-          return attributeRanges ? { ...player, attributeRanges } : player
+          const data = player.uid == null ? undefined : scoutingByUid.get(player.uid)
+          return data ? { ...player, ...data } : player
         }),
       }
     }
@@ -201,14 +203,18 @@ export async function parseArchiveFile(buffer: ArrayBuffer, fileName: string): P
   }
 }
 
-function readPlayerScouting(payload: Uint8Array): Map<number, PlayerAttributeRanges> {
+function readPlayerScouting(payload: Uint8Array): Map<number, PlayerScouting> {
   const reader = new ArchiveBufferReader(payload)
-  const players = new Map<number, PlayerAttributeRanges>()
+  const players = new Map<number, PlayerScouting>()
   const playerCount = reader.readByte()
   for (let player = 0; player < playerCount; player++) {
     const uid = reader.readUint32()
+    const transferValueText = reader.readString() || undefined
+    const weeklyWageText = reader.readString() || undefined
     const attributeCount = reader.readByte()
-    if (!uid || !attributeCount || players.has(uid)) throw new ArchiveError("Invalid or duplicate scouting player")
+    if (!uid || (!attributeCount && !transferValueText && !weeklyWageText) || players.has(uid)) {
+      throw new ArchiveError("Invalid or duplicate scouting player")
+    }
     const attributes: PlayerAttributeRanges = Object.create(null)
     for (let attribute = 0; attribute < attributeCount; attribute++) {
       const name = reader.readString()
@@ -223,7 +229,7 @@ function readPlayerScouting(payload: Uint8Array): Map<number, PlayerAttributeRan
         upperReceived: upper !== 0,
       }
     }
-    players.set(uid, attributes)
+    players.set(uid, { attributeRanges: attributeCount ? attributes : undefined, transferValueText, weeklyWageText })
   }
   if (!reader.atEnd) throw new ArchiveError("Scouting metadata contains trailing bytes")
   return players

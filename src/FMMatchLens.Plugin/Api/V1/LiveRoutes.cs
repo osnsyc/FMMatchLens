@@ -200,6 +200,8 @@ internal sealed partial class ApiServer
                 PortraitPath = Asset("person", p.Uid, p.PortraitPath),
                 Attributes = Has("attributes") ? p.Attributes : null,
                 AttributeRanges = Has("attributes") ? p.AttributeRanges : null,
+                TransferValueText = Has("attributes") ? p.TransferValueText : null,
+                WeeklyWageText = Has("attributes") ? p.WeeklyWageText : null,
                 Profile = Has("profiles") || Has("seasonStats") ? p.Profile == null || Has("seasonStats")
                     ? p.Profile : p.Profile with { SeasonStats = null } : null
             }).ToArray()
