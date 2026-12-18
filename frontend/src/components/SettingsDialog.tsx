@@ -187,7 +187,7 @@ export function SettingsDialog() {
           <Dialog.Description className="sr-only">
             {t("settings.description")}
           </Dialog.Description>
-          <div className="grid min-h-0 gap-4 overflow-y-auto px-6 pb-5 lg:grid-cols-[280px_minmax(0,1fr)]">
+          <div className="grid min-h-0 gap-4 overflow-y-auto px-6 pb-5 lg:grid-cols-[300px_minmax(0,1fr)]">
             <div className="grid content-start gap-4">
               <section className="space-y-4 rounded-2xl border border-border/60 bg-background/45 p-4">
                 <h2 className="font-heading text-sm font-semibold text-foreground">
@@ -247,7 +247,7 @@ export function SettingsDialog() {
                 </div>
                 <div className="bg-muted/50 px-2 py-1.5">
                   <div
-                    className="flex min-h-7 items-center justify-center gap-1 overflow-x-auto"
+                    className="flex min-h-7 flex-wrap items-center justify-center gap-1"
                     aria-label={t("settings.toolbarPreview")}
                   >
                     {settings.toolbar.report &&
