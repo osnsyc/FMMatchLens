@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Text.Json.Serialization;
 
 namespace FMMatchLens.Contracts;
 
@@ -33,6 +34,9 @@ public sealed record TeamMetadataSnapshot(uint? ClubUid, uint? BackgroundColour,
 public sealed record TacticalAssignmentSnapshot(uint PositionMask, string Position, ulong RoleDuty,
     string Role, string RoleAbbreviation, string? Duty);
 
+/// <summary>Scouting bounds use the game's 1–20 scale. A received null represents a hidden bound.</summary>
+public sealed record PlayerAttributeRange(int? Min, int? Max, bool LowerReceived, bool UpperReceived);
+
 /// <summary>Session metadata, cached separately from per-tick statistics. Unavailable entries stay null.</summary>
 public sealed class PlayerMetadataSnapshot
 {
@@ -48,17 +52,32 @@ public sealed class PlayerMetadataSnapshot
     public TacticalAssignmentSnapshot? InPossession { get; }
     public TacticalAssignmentSnapshot? OutOfPossession { get; }
     public IReadOnlyDictionary<string, int>? PositionFamiliarities { get; }
+    public IReadOnlyDictionary<string, PlayerAttributeRange>? AttributeRanges { get; }
 
     public PlayerMetadataSnapshot(string? firstName, string? secondName, string? commonName,
         string? shirtName, int? squadNumber, string? position, AssetReference? portrait,
         PlayerProfileSnapshot? profile, PlayerAttributesSnapshot? attributes,
         TacticalAssignmentSnapshot? inPossession, TacticalAssignmentSnapshot? outOfPossession,
         IReadOnlyDictionary<string, int>? positionFamiliarities)
+        : this(firstName, secondName, commonName, shirtName, squadNumber, position, portrait, profile,
+            attributes, inPossession, outOfPossession, positionFamiliarities, null)
+    {
+    }
+
+    [JsonConstructor]
+    public PlayerMetadataSnapshot(string? firstName, string? secondName, string? commonName,
+        string? shirtName, int? squadNumber, string? position, AssetReference? portrait,
+        PlayerProfileSnapshot? profile, PlayerAttributesSnapshot? attributes,
+        TacticalAssignmentSnapshot? inPossession, TacticalAssignmentSnapshot? outOfPossession,
+        IReadOnlyDictionary<string, int>? positionFamiliarities,
+        IReadOnlyDictionary<string, PlayerAttributeRange>? attributeRanges)
     {
         FirstName = firstName; SecondName = secondName; CommonName = commonName;
         ShirtName = shirtName; SquadNumber = squadNumber; Position = position; Portrait = portrait;
         Profile = profile; Attributes = attributes; InPossession = inPossession; OutOfPossession = outOfPossession;
         PositionFamiliarities = positionFamiliarities is null ? null : Freeze(positionFamiliarities);
+        AttributeRanges = attributeRanges is null ? null : new ReadOnlyDictionary<string, PlayerAttributeRange>(
+            attributeRanges.ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal));
     }
 
     internal static IReadOnlyDictionary<string, int> Freeze(IReadOnlyDictionary<string, int> source) =>

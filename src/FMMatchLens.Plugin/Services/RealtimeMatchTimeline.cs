@@ -3,6 +3,7 @@ using FMMatchLens.Plugin.Diagnostics;
 using FMMatchLens.Plugin.Memory;
 using FMMatchLens.Plugin.Queries;
 using System.Diagnostics;
+using ScoutingRanges = System.Collections.Generic.Dictionary<uint, System.Collections.Generic.Dictionary<string, FMMatchLens.Contracts.PlayerAttributeRange>>;
 
 namespace FMMatchLens.Plugin.Services;
 
@@ -32,6 +33,7 @@ internal sealed class RealtimeMatchTimeline
     private long _startedUnixMilliseconds;
     private RealtimeTickFrame? _current;
     private RealtimeMatchMetadata? _metadata;
+    private LiveScouting? _liveScouting;
     private bool _hasCompleteMetadata;
     private bool _pomRecorded;
     private long _lastMetadataRefreshTimestamp;
@@ -282,11 +284,13 @@ internal sealed class RealtimeMatchTimeline
         RealtimeCompetitionMetadata? competition,
         string? stageName = null,
         string? roundName = null,
-        string? legName = null)
+        string? legName = null,
+        IReadOnlyDictionary<uint, int>? newScoutingIndices = null,
+        string? sourceMatchId = null)
     {
         lock (_gate)
         {
-            if (_matchId is null)
+            if (_matchId is null || _status != "live" || (sourceMatchId is not null && sourceMatchId != _matchId))
             {
                 return;
             }
@@ -304,19 +308,23 @@ internal sealed class RealtimeMatchTimeline
                 ValidPitchHalf(_current?.HalfPitchLength),
                 competition, StageName: stageName, RoundName: roundName, LegName: legName));
             var candidate = _metadata is null ? incoming : MergeMetadata(_metadata, incoming);
-            if (_metadata is not null && MetadataContentEquals(_metadata, candidate))
+            if (_liveScouting is { } scouting)
+                candidate = ArchivePlayerScouting.Apply(candidate, scouting.Ranges);
+            if (_metadata is null || !MetadataContentEquals(_metadata, candidate))
             {
-                return;
+                _metadata = candidate;
+                _hasCompleteMetadata = IsMetadataComplete(candidate);
+                Reads?.Metadata(candidate);
+                _archives.WriteMetadata(candidate);
             }
 
-            _metadata = candidate;
-            _hasCompleteMetadata = IsMetadataComplete(candidate);
-            Reads?.Metadata(candidate);
-            _archives.WriteMetadata(_metadata);
+            if (Reads is not null && _archives.CanCaptureScouting && newScoutingIndices is { Count: > 0 })
+                QueueLiveScouting(_liveScouting ??= new(), newScoutingIndices);
         }
     }
 
-    public void MarkEnded(nint sourceMatchAddress)
+    public void MarkEnded(nint sourceMatchAddress, IReadOnlyDictionary<uint, int>? scoutingPersonIndices = null,
+        Action<string>? onArchiveCompleted = null)
     {
         lock (_gate)
         {
@@ -328,11 +336,83 @@ internal sealed class RealtimeMatchTimeline
                 Reads?.Finish(_status);
                 if (_matchId is not null)
                 {
-                    _archives.Complete(_matchId);
-                    if (PluginLogger.IsDebugEnabled) _archives.SaveLiveTimelinePerformance(AppendPerformance);
+                    var performance = PluginLogger.IsDebugEnabled ? AppendPerformance : null;
+                    _archives.Complete(_matchId, FinishScouting(scoutingPersonIndices), path =>
+                    {
+                        if (performance is not null) _archives.SaveLiveTimelinePerformance(path, performance);
+                        onArchiveCompleted?.Invoke(path);
+                    });
                 }
             }
         }
+    }
+
+    private void QueueLiveScouting(LiveScouting scouting, IReadOnlyDictionary<uint, int> personIndices)
+    {
+        var newPlayers = new Dictionary<uint, int>();
+        foreach (var (uid, index) in personIndices)
+            if (scouting.Requested.Add(uid)) newPlayers.Add(uid, index);
+        if (newPlayers.Count == 0) return;
+
+        scouting.Pending++;
+        if (_archives.TryQueueScouting(newPlayers, Receive, prioritize: true)) return;
+        scouting.Pending--;
+        scouting.Requested.ExceptWith(newPlayers.Keys);
+
+        void Receive(ScoutingRanges? ranges)
+        {
+            Action<ScoutingRanges?>? archiveReady = null;
+            lock (_gate)
+            {
+                if (ranges is not null)
+                {
+                    foreach (var (uid, attributes) in ranges)
+                        if (attributes.Count > 0) scouting.Ranges.Add(uid, attributes);
+
+                    if (ReferenceEquals(_liveScouting, scouting) && _status != "interrupted" && _metadata is { } metadata)
+                    {
+                        var updated = ArchivePlayerScouting.Apply(metadata, scouting.Ranges);
+                        if (!ReferenceEquals(updated, metadata))
+                        {
+                            _metadata = updated;
+                            Reads?.Metadata(updated);
+                        }
+                    }
+                }
+                if (--scouting.Pending == 0)
+                {
+                    archiveReady = scouting.ArchiveReady;
+                    scouting.ArchiveReady = null;
+                }
+            }
+            archiveReady?.Invoke(scouting.Ranges);
+        }
+    }
+
+    private Action<Action<ScoutingRanges?>>? FinishScouting(IReadOnlyDictionary<uint, int>? personIndices)
+    {
+        if (_liveScouting is { } scouting)
+        {
+            if (personIndices is { Count: > 0 }) QueueLiveScouting(scouting, personIndices);
+            return archiveReady =>
+            {
+                if (scouting.Pending == 0) archiveReady(scouting.Ranges);
+                else scouting.ArchiveReady = archiveReady;
+            };
+        }
+        if (!_archives.CanCaptureScouting || personIndices is not { Count: > 0 }) return null;
+        return archiveReady =>
+        {
+            if (!_archives.TryQueueScouting(personIndices, archiveReady, prioritize: false)) archiveReady(null);
+        };
+    }
+
+    private sealed class LiveScouting
+    {
+        public readonly HashSet<uint> Requested = new();
+        public readonly ScoutingRanges Ranges = new();
+        public int Pending;
+        public Action<ScoutingRanges?>? ArchiveReady;
     }
 
     public void MarkInterrupted(nint sourceMatchAddress)
@@ -402,6 +482,7 @@ internal sealed class RealtimeMatchTimeline
         _matchId = null;
         _current = null;
         _metadata = null;
+        _liveScouting = null;
         _hasCompleteMetadata = false;
         _pomRecorded = false;
         _lastMetadataRefreshTimestamp = 0;
@@ -439,6 +520,7 @@ internal sealed class RealtimeMatchTimeline
                 PortraitPath = player.PortraitPath ?? existing.PortraitPath,
                 Profile = MergeProfile(existing.Profile, player.Profile),
                 Attributes = MergeAttributes(existing.Attributes, player.Attributes),
+                AttributeRanges = player.Uid is null || player.Uid == existing.Uid ? existing.AttributeRanges : null,
                 InPossession = player.InPossession ?? existing.InPossession,
                 OutOfPossession = player.OutOfPossession ?? existing.OutOfPossession
             };
@@ -689,7 +771,7 @@ internal sealed class RealtimeMatchTimeline
         ReferenceEquals(left, right) ||
         left is not null && right is not null && AttributeGroupEqual(left, right);
 
-    private static bool AttributesEqual(PlayerAttributes? left, PlayerAttributes? right) =>
+    internal static bool AttributesEqual(PlayerAttributes? left, PlayerAttributes? right) =>
         ReferenceEquals(left, right) ||
         left is not null && right is not null &&
         left.Traits == right.Traits &&

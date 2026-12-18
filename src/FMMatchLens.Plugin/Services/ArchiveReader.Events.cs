@@ -12,7 +12,7 @@ internal static partial class ArchiveReader
     {
         float? width = null, length = null;
         RealtimeMatchMetadata? metadata = null;
-        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         var header = ReadHeader(stream);
         if (header.StructureMinor < 2) throw new InvalidDataException("Event indexing requires archive 2.2 or later.");
         using var reader = new BinaryReader(stream, Encoding.UTF8, true);

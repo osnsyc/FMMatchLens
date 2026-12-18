@@ -54,7 +54,7 @@ internal sealed partial class ArchiveCatalog
     }
 
     internal Task<FileStream> Open(string id, CancellationToken ct) => Read(id, (row, _) =>
-        new FileStream(row.Path, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, true), ct);
+        new FileStream(row.Path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 65536, true), ct);
 
     public Task<ArchivePreview> Preview(string id, CancellationToken ct) => Read(id, (row, db) =>
     {

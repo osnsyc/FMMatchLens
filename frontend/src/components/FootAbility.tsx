@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next"
 import { FootIcon } from "@/components/FootIcon"
 import { IconHint } from "@/components/ui/icon-hint"
+import { displayAttributeValue } from "@/lib/playerAttributes"
 import type { MatchPlayer } from "@/types/match"
 
 export function FootAbilityIcon({
@@ -56,12 +57,6 @@ export function FootAbilityPair({
       })}
     </span>
   )
-}
-
-// eslint-disable-next-line react-refresh/only-export-components -- Shared attribute helpers intentionally live with their display components.
-export function displayAttributeValue(rawValue: number) {
-  if (!Number.isFinite(rawValue) || rawValue <= 0) return 0
-  return Math.min(20, Math.max(1, Math.round(rawValue / 5)))
 }
 
 // eslint-disable-next-line react-refresh/only-export-components -- Shared attribute helpers intentionally live with their display components.

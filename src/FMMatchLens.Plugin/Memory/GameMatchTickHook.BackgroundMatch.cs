@@ -157,9 +157,10 @@ internal sealed partial class GameMatchTickHook
             if (session is null) return;
             if (completed)
             {
-                session.Timeline.MarkEnded(session.Animated);
-                var path = session.Timeline.CompletedArchivePath;
-                if (path is not null)
+                var identity = state.Identity;
+                var policy = state.Policy;
+                var sampler = state.Sampler;
+                session.CompleteArchive(path =>
                 {
                     if (PluginLogger.IsDebugEnabled)
                     {
@@ -169,22 +170,22 @@ internal sealed partial class GameMatchTickHook
                             CaptureOptions = _captureOptions,
                             Sampling = new { NonMotionIntervalTicks = BackgroundMatchFrameSampler.IntervalTicks,
                                 FullPrecisionPreLockThroughTick = PreLockCaptureMaxTick,
-                                state.Sampler.Frames, state.Sampler.SlowSamples, FinalSnapshotForced = true },
+                                sampler.Frames, sampler.SlowSamples, FinalSnapshotForced = true },
                             MatchId = session.Timeline.GetStatus().MatchId,
-                            session.Generation, Identity = state.Identity,
+                            session.Generation, Identity = identity,
                             Timing = GetAdvanceTiming(session.Animated, session.Generation),
                             ArchivePerformance = session.Timeline.CompletedArchivePerformance,
                             TimelinePerformance = session.Timeline.AppendPerformance,
                             ArchiveCompletedAtUtc = DateTimeOffset.UtcNow,
-                            state.Policy.FirstTick, state.Policy.LastTick, state.Policy.HasGaps,
+                            policy.FirstTick, policy.LastTick, policy.HasGaps,
                             TeamTypeLabelsAreHeuristic = true,
-                            HomeTeamType = Mode0CapturePolicy.TeamTypeLabel(state.Identity?.HomeTeamType),
-                            AwayTeamType = Mode0CapturePolicy.TeamTypeLabel(state.Identity?.AwayTeamType)
+                            HomeTeamType = Mode0CapturePolicy.TeamTypeLabel(identity?.HomeTeamType),
+                            AwayTeamType = Mode0CapturePolicy.TeamTypeLabel(identity?.AwayTeamType)
                         }));
                         RegisterCaptureSidecar(session.Animated, session.Generation, path);
                     }
                     QueueDiagnostic(DiagnosticSeverity.Info, $"GAME_MATCH mode0 background archived: generation={session.Generation}, path={path}.");
-                }
+                });
                 session.Timeline.CloseBackgroundMatch();
             }
             else session.Timeline.DiscardBackgroundMatch();

@@ -10,7 +10,7 @@ import { StatusGlyph } from "@/components/PlayerMatchStatus"
 import { getPlayerMatchStatuses, type PlayerStatus } from "@/lib/playerMatchStatus"
 import { PlayerProfileStatusIcon } from "@/components/PlayerProfileStatusIcon"
 import { PlayerStatColumnEditor } from "@/components/PlayerStatColumnEditor"
-import { FootAbilityIcon, displayAttributeValue, footAbilityTier } from "@/components/FootAbility"
+import { FootAbilityIcon, footAbilityTier } from "@/components/FootAbility"
 import { Avatar, AvatarBadge, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -52,6 +52,16 @@ import { decodePlayerTraits } from "@/lib/playerTraits"
 import { sameSquadPlayers } from "@/lib/matchRenderEquality"
 import { setPlayerProfileBackdrop } from "@/lib/playerProfileBackdrop"
 import { exploreTourCloseOverlaysEventName } from "@/features/explore-tour/exploreTourEvents"
+import { useAppSettings } from "@/lib/appSettings"
+import {
+  attributeDifference,
+  displayAttributeValue,
+  findAttributeValue,
+  formatAttributeBounds,
+  scoutingBounds,
+  visiblePlayerAttribute,
+  type AttributeBounds,
+} from "@/lib/playerAttributes"
 
 type KeyStatPreferencesProps = {
   keyStatSelection: Record<string, boolean>
@@ -287,7 +297,7 @@ export const SquadPanel = memo(function SquadPanel({
     () =>
       players.filter(
         (player) =>
-          player.isStarter
+          player.isStarter !== false
       ),
     [players]
   )
@@ -296,7 +306,7 @@ export const SquadPanel = memo(function SquadPanel({
     () =>
       players.filter(
         (player) =>
-          !player.isStarter
+          player.isStarter === false
       ),
     [players]
   )
@@ -623,7 +633,7 @@ export const SquadPanel = memo(function SquadPanel({
             )}
 
             {/* Substitutes separator */}
-            <li className="relative my-3 flex min-w-0 items-center px-1">
+            {substitutes.length > 0 && <li className="relative my-3 flex min-w-0 items-center px-1">
               <Separator className="opacity-60" />
 
               <span
@@ -644,7 +654,7 @@ export const SquadPanel = memo(function SquadPanel({
                   "squad.substitutes"
                 )}
               </span>
-            </li>
+            </li>}
 
             {substitutes.map(
               renderPlayer
@@ -732,9 +742,16 @@ const PlayerProfileHover = memo(function PlayerProfileHover({
   const pinRequestedRef = useRef(false)
   const open = !popupSuppressed && (pinned || (hoverEnabled && hoverOpen))
   const isGoalkeeper = playerIsGoalkeeper(player)
-  const attributeColumns = player.attributes
-    ? buildAttributeColumns(isGoalkeeper)
-    : []
+  const { dataCompleteness } = useAppSettings()
+  const exactAttributes = dataCompleteness === "all" ? player.attributes : undefined
+  const attributeColumns = buildAttributeColumns(isGoalkeeper).map((column) => ({
+    ...column,
+    rows: column.names.flatMap((name) => {
+      const bounds = visiblePlayerAttribute(player, name, dataCompleteness)
+      return bounds || dataCompleteness === "game" ? [{ name, bounds }] : []
+    }),
+  }))
+  const hasAttributes = exactAttributes != null || attributeColumns.some((column) => column.rows.length > 0)
   const nation = nationDisplay(player.profile?.nationUid, i18n.resolvedLanguage ?? i18n.language)
 
   useLayoutEffect(() => {
@@ -844,33 +861,36 @@ const PlayerProfileHover = memo(function PlayerProfileHover({
           </CardHeader>
 
           <CardContent className="grid grid-cols-3 gap-x-6 p-3">
-            {attributeColumns.length > 0 ? attributeColumns.map((column, columnIndex) => (
+            {hasAttributes ? attributeColumns.map((column, columnIndex) => (
                 <section key={column.title} className="flex min-w-0 flex-col">
                   <h3 className="mb-1.5 border-b pb-1 text-xs font-bold uppercase tracking-wide" style={{ color: teamColor }}>
                     {t(`playerProfile.attributeGroups.${column.title}`)}
                   </h3>
                   <div className="space-y-0.5">
-                    {column.names
-                      .map((name) => ({ name, value: displayAttributeValue(findAttributeValue(player.attributes!, name)) }))
-                      .filter(({ value }) => value > 0)
-                      .map(({ name, value }) => (
+                    {column.rows.map(({ name, bounds }) => (
                           <div key={name} className="flex items-center justify-between gap-2 leading-5">
                             <span className="truncate text-[11px] text-muted-foreground">
                               {t(`playerProfile.attributes.${name}`, { defaultValue: name })}
                             </span>
-                            <span className={`w-5 text-right text-xs font-bold tabular-nums ${attributeValueClass(value)}`}>{value}</span>
+                            <span
+                              className={`shrink-0 text-right text-xs font-bold tabular-nums ${attributeValueClass(bounds?.max ?? 0)}`}
+                              title={dataCompleteness === "game" ? t("playerProfile.scoutingRange") : undefined}
+                            >
+                              {formatAttributeBounds(bounds)}
+                            </span>
                           </div>
                         ))}
                   </div>
-                  {columnIndex === 0 && player.attributes && (
+                  {columnIndex === 0 && (
                     <PlayerFootAbility attributes={player.attributes} />
                   )}
-                  {columnIndex === 1 && player.attributes && (
-                    <PlayerTraitList traits={player.attributes.traits} />
+                  {columnIndex === 1 && (
+                    <PlayerTraitList traits={player.attributes?.traits} scoutingRequired={dataCompleteness === "game" && !traitsScouted(player)} />
                   )}
-                  {columnIndex === 2 && player.attributes && (
+                  {columnIndex === 2 && (
                     <PlayerAttributeRadar
-                      attributes={player.attributes}
+                      player={player}
+                      showRanges={dataCompleteness === "game"}
                       isGoalkeeper={isGoalkeeper}
                       color={teamColor}
                     />
@@ -879,6 +899,7 @@ const PlayerProfileHover = memo(function PlayerProfileHover({
               )) : (
               <div className="col-span-3 py-8 text-center text-muted-foreground">
                 {t("playerProfile.noAttributes")}
+                <PlayerFootAbility attributes={player.attributes} />
               </div>
             )}
           </CardContent>
@@ -911,7 +932,8 @@ const PlayerProfileHover = memo(function PlayerProfileHover({
   previous.player.stats.matchSharpness === next.player.stats.matchSharpness &&
   previous.player.stats.morale === next.player.stats.morale &&
   previous.player.profile === next.player.profile &&
-  previous.player.attributes === next.player.attributes
+  previous.player.attributes === next.player.attributes &&
+  previous.player.attributeRanges === next.player.attributeRanges
 )
 
 function PlayerDetailsTrigger({
@@ -1013,10 +1035,21 @@ export function PlayerComparisonPopup({
   rightColor: string
 }) {
   const { t } = useTranslation()
+  const { dataCompleteness } = useAppSettings()
   const isGoalkeeper = playerIsGoalkeeper(leftPlayer)
-  const attributeColumns = leftPlayer.attributes || rightPlayer.attributes
-    ? buildAttributeColumns(isGoalkeeper)
-    : []
+  const showExact = dataCompleteness === "all"
+  const leftAttributes = showExact ? leftPlayer.attributes : undefined
+  const rightAttributes = showExact ? rightPlayer.attributes : undefined
+  const attributeColumns = buildAttributeColumns(isGoalkeeper).map((column) => ({
+    ...column,
+    rows: column.names.flatMap((name) => {
+      const left = visiblePlayerAttribute(leftPlayer, name, dataCompleteness)
+      const right = visiblePlayerAttribute(rightPlayer, name, dataCompleteness)
+      return left || right || !showExact ? [{ name, left, right }] : []
+    }),
+  }))
+  const hasAttributes = leftAttributes != null || rightAttributes != null ||
+    attributeColumns.some((column) => column.rows.length > 0)
 
   useLayoutEffect(() => {
     setPlayerProfileBackdrop(true)
@@ -1040,20 +1073,13 @@ export function PlayerComparisonPopup({
           />
         </CardHeader>
         <CardContent className="grid grid-cols-3 gap-x-6 p-3">
-          {attributeColumns.length > 0 ? attributeColumns.map((column, columnIndex) => (
+          {hasAttributes ? attributeColumns.map((column, columnIndex) => (
             <section key={column.title} className="flex min-w-0 flex-col">
               <h3 className="mb-1.5 border-b pb-1 text-center text-xs font-bold uppercase tracking-wide">
                 {t(`playerProfile.attributeGroups.${column.title}`)}
               </h3>
               <div className="space-y-0.5">
-                {column.names
-                  .map((name) => ({
-                    name,
-                    left: displayAttributeValue(findAttributeValue(leftPlayer.attributes, name)),
-                    right: displayAttributeValue(findAttributeValue(rightPlayer.attributes, name)),
-                  }))
-                  .filter(({ left, right }) => left > 0 || right > 0)
-                  .map(({ name, left, right }) => (
+                {column.rows.map(({ name, left, right }) => (
                     <ComparisonAttributeRow
                       key={name}
                       name={t(`playerProfile.attributes.${name}`, { defaultValue: name })}
@@ -1061,6 +1087,7 @@ export function PlayerComparisonPopup({
                       right={right}
                       leftColor={leftColor}
                       rightColor={rightColor}
+                      showRanges={!showExact}
                     />
                   ))}
               </div>
@@ -1074,14 +1101,17 @@ export function PlayerComparisonPopup({
                 <ComparisonTraitList
                   leftTraits={leftPlayer.attributes?.traits}
                   rightTraits={rightPlayer.attributes?.traits}
+                  leftScoutingRequired={!showExact && !traitsScouted(leftPlayer)}
+                  rightScoutingRequired={!showExact && !traitsScouted(rightPlayer)}
                   leftColor={leftColor}
                   rightColor={rightColor}
                 />
               )}
               {columnIndex === 2 && (
                 <PlayerComparisonRadar
-                  leftAttributes={leftPlayer.attributes}
-                  rightAttributes={rightPlayer.attributes}
+                  leftPlayer={leftPlayer}
+                  rightPlayer={rightPlayer}
+                  showRanges={!showExact}
                   isGoalkeeper={isGoalkeeper}
                   leftColor={leftColor}
                   rightColor={rightColor}
@@ -1091,6 +1121,7 @@ export function PlayerComparisonPopup({
           )) : (
             <div className="col-span-3 py-8 text-center text-muted-foreground">
               {t("playerProfile.noAttributes")}
+              <ComparisonFootAbility leftAttributes={leftPlayer.attributes} rightAttributes={rightPlayer.attributes} />
             </div>
           )}
         </CardContent>
@@ -1225,37 +1256,54 @@ function ComparisonAttributeRow({
   right,
   leftColor,
   rightColor,
+  showRanges,
 }: {
   name: string
-  left: number
-  right: number
+  left?: AttributeBounds
+  right?: AttributeBounds
   leftColor: string
   rightColor: string
+  showRanges: boolean
 }) {
-  const difference = left - right
-  const width = `${Math.min(Math.abs(difference), 10) / 10 * 50}%`
+  const difference = showRanges
+    ? attributeDifference(scoutingBounds(left), scoutingBounds(right))
+    : attributeDifference(left, right)
+  const sides = difference && [
+    { ...difference.left, anchor: "right" as const, color: leftColor },
+    { ...difference.right, anchor: "left" as const, color: rightColor },
+  ]
+  const maxDifference = showRanges && difference
+    ? Math.max(10, difference.left.possible, difference.right.possible)
+    : 10
+  const width = (value: number) => `${Math.min(value, maxDifference) / maxDifference * 50}%`
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)_1.5rem_minmax(3.5rem,0.85fr)_1.5rem] items-center gap-1 leading-5">
+    <div className={`grid items-center gap-1 leading-5 ${showRanges
+      ? "grid-cols-[minmax(0,1fr)_2.6rem_minmax(2.5rem,0.85fr)_2.6rem]"
+      : "grid-cols-[minmax(0,1fr)_1.5rem_minmax(3.5rem,0.85fr)_1.5rem]"}`}>
       <div className="truncate text-[11px] text-muted-foreground">{name}</div>
-      <span className={`text-right text-xs font-bold tabular-nums ${attributeValueClass(left)}`}>{left || "-"}</span>
-      <div className="relative h-1.5 overflow-hidden rounded-full bg-muted">
+      <span className={`text-right text-xs font-bold tabular-nums ${attributeValueClass(left?.max ?? 0)}`}>{formatAttributeBounds(left)}</span>
+      <div aria-hidden="true" className="relative h-1.5 overflow-hidden rounded-full bg-muted">
+        {sides?.filter(({ possible }) => possible > 0).map(({ anchor, color, certain, possible }) => (
+          <div key={anchor}>
+            {possible > certain && (
+              <span
+                className="absolute top-0 h-full"
+                style={{ [anchor]: "50%", width: width(possible), backgroundColor: `color-mix(in srgb, ${color} 45%, var(--muted))` }}
+              />
+            )}
+            {certain > 0 && (
+              <span
+                className={`absolute top-0 h-full ${possible === certain ? "rounded-full" : ""}`}
+                style={{ [anchor]: "50%", width: width(certain), backgroundColor: color }}
+              />
+            )}
+          </div>
+        ))}
         <span className="absolute left-1/2 top-0 h-full w-px bg-border" />
-        {difference !== 0 && (
-          <span
-            className="absolute top-0 h-full rounded-full"
-            style={difference > 0
-              ? { right: "50%", width, backgroundColor: leftColor }
-              : { left: "50%", width, backgroundColor: rightColor }}
-          />
-        )}
       </div>
-      <span className={`text-left text-xs font-bold tabular-nums ${attributeValueClass(right)}`}>{right || "-"}</span>
+      <span className={`text-left text-xs font-bold tabular-nums ${attributeValueClass(right?.max ?? 0)}`}>{formatAttributeBounds(right)}</span>
     </div>
   )
-}
-
-function findAttributeValue(attributes: MatchPlayer["attributes"], name: string) {
-  return attributes?.technical[name] ?? attributes?.mental[name] ?? attributes?.physical[name] ?? attributes?.goalkeeping[name] ?? 0
 }
 
 function playerIsGoalkeeper(player: MatchPlayer) {
@@ -1323,39 +1371,37 @@ function attributeValueClass(value: number) {
 function PlayerFootAbility({
   attributes,
 }: {
-  attributes: NonNullable<MatchPlayer["attributes"]>
+  attributes?: MatchPlayer["attributes"]
 }) {
   const { t } = useTranslation()
-  const rawLeftFoot = attributes.technical["Left Foot"]
-  const rawRightFoot = attributes.technical["Right Foot"]
-  if (rawLeftFoot == null && rawRightFoot == null) return null
-
-  const leftFoot = footAbilityTier(displayAttributeValue(rawLeftFoot ?? 0))
-  const rightFoot = footAbilityTier(displayAttributeValue(rawRightFoot ?? 0))
+  const rawLeftFoot = displayAttributeValue(attributes?.technical["Left Foot"] ?? 0)
+  const rawRightFoot = displayAttributeValue(attributes?.technical["Right Foot"] ?? 0)
+  const leftFoot = rawLeftFoot ? footAbilityTier(rawLeftFoot) : undefined
+  const rightFoot = rawRightFoot ? footAbilityTier(rawRightFoot) : undefined
 
   return (
     <div className="mt-auto grid h-16 w-full grid-cols-[minmax(0,1fr)_1.75rem_1.75rem_minmax(0,1fr)] items-center gap-0 border-t pt-2">
       <span className="min-w-0 text-right text-[10px] leading-tight">
         <span className="block truncate font-medium text-muted-foreground">{t("playerProfile.leftFoot")}</span>
-        <span className={`block truncate font-semibold ${leftFoot.className}`}>
-          {t(`playerProfile.footStrength.${leftFoot.description}`)}
+        <span className={`block truncate font-semibold ${leftFoot?.className ?? "text-muted-foreground"}`}>
+          {leftFoot ? t(`playerProfile.footStrength.${leftFoot.description}`) : "-"}
         </span>
       </span>
-      <FootAbilityIcon mirrored className={leftFoot.className} />
-      <FootAbilityIcon className={rightFoot.className} />
+      <FootAbilityIcon mirrored className={leftFoot?.className ?? "text-muted-foreground/35"} />
+      <FootAbilityIcon className={rightFoot?.className ?? "text-muted-foreground/35"} />
       <span className="min-w-0 text-left text-[10px] leading-tight">
         <span className="block truncate font-medium text-muted-foreground">{t("playerProfile.rightFoot")}</span>
-        <span className={`block truncate font-semibold ${rightFoot.className}`}>
-          {t(`playerProfile.footStrength.${rightFoot.description}`)}
+        <span className={`block truncate font-semibold ${rightFoot?.className ?? "text-muted-foreground"}`}>
+          {rightFoot ? t(`playerProfile.footStrength.${rightFoot.description}`) : "-"}
         </span>
       </span>
     </div>
   )
 }
 
-function PlayerTraitList({ traits: rawTraits }: { traits?: string }) {
+function PlayerTraitList({ traits: rawTraits, scoutingRequired }: { traits?: string; scoutingRequired: boolean }) {
   const { t } = useTranslation()
-  const traits = decodePlayerTraits(rawTraits)
+  const traits = scoutingRequired ? [] : decodePlayerTraits(rawTraits)
 
   return (
     <div className="mt-auto h-16 border-t pt-2" aria-label={t("playerProfile.playerTraits")}>
@@ -1367,7 +1413,7 @@ function PlayerTraitList({ traits: rawTraits }: { traits?: string }) {
             ))}
           </ul>
         ) : (
-          <span>{t("playerProfile.noPlayerTraits")}</span>
+          <span>{t(scoutingRequired ? "playerProfile.scoutingRequired" : "playerProfile.noPlayerTraits")}</span>
         )}
       </div>
     </div>
@@ -1404,12 +1450,13 @@ function ComparisonPlayerFeet({
   return (
     <div className={`grid grid-cols-2 gap-1 px-1 ${mirrored ? "border-l" : ""} border-border/70`}>
       {feet.map((foot) => {
-        const tier = footAbilityTier(displayAttributeValue(foot.raw))
+        const value = displayAttributeValue(foot.raw)
+        const tier = value ? footAbilityTier(value) : undefined
         return (
           <div key={foot.label} className="flex min-w-0 flex-col items-center justify-center">
-            <FootAbilityIcon mirrored={foot.mirrored} className={tier.className} />
-            <span className={`mt-0.5 truncate text-[9px] font-semibold leading-none ${tier.className}`}>
-              {t(`playerProfile.footStrength.${tier.description}`)}
+            <FootAbilityIcon mirrored={foot.mirrored} className={tier?.className ?? "text-muted-foreground/35"} />
+            <span className={`mt-0.5 truncate text-[9px] font-semibold leading-none ${tier?.className ?? "text-muted-foreground"}`}>
+              {tier ? t(`playerProfile.footStrength.${tier.description}`) : "-"}
             </span>
           </div>
         )
@@ -1421,18 +1468,22 @@ function ComparisonPlayerFeet({
 function ComparisonTraitList({
   leftTraits,
   rightTraits,
+  leftScoutingRequired,
+  rightScoutingRequired,
   leftColor,
   rightColor,
 }: {
   leftTraits?: string
   rightTraits?: string
+  leftScoutingRequired: boolean
+  rightScoutingRequired: boolean
   leftColor: string
   rightColor: string
 }) {
   const { t } = useTranslation()
   const sides = [
-    { color: leftColor, traits: decodePlayerTraits(leftTraits) },
-    { color: rightColor, traits: decodePlayerTraits(rightTraits) },
+    { color: leftColor, scoutingRequired: leftScoutingRequired, traits: leftScoutingRequired ? [] : decodePlayerTraits(leftTraits) },
+    { color: rightColor, scoutingRequired: rightScoutingRequired, traits: rightScoutingRequired ? [] : decodePlayerTraits(rightTraits) },
   ]
   return (
     <div className="mt-auto grid h-16 grid-cols-2 border-t pt-2" aria-label={t("playerProfile.playerTraits")}>
@@ -1446,7 +1497,7 @@ function ComparisonTraitList({
             <ul>
               {side.traits.map((key) => <li key={key} className="break-words">• {t(`playerProfile.traits.${key}`)}</li>)}
             </ul>
-          ) : t("playerProfile.noPlayerTraits")}
+          ) : t(side.scoutingRequired ? "playerProfile.scoutingRequired" : "playerProfile.noPlayerTraits")}
         </div>
       ))}
     </div>
@@ -1454,22 +1505,23 @@ function ComparisonTraitList({
 }
 
 function PlayerComparisonRadar({
-  leftAttributes,
-  rightAttributes,
+  leftPlayer,
+  rightPlayer,
+  showRanges,
   isGoalkeeper,
   leftColor,
   rightColor,
 }: {
-  leftAttributes?: NonNullable<MatchPlayer["attributes"]>
-  rightAttributes?: NonNullable<MatchPlayer["attributes"]>
+  leftPlayer: MatchPlayer
+  rightPlayer: MatchPlayer
+  showRanges: boolean
   isGoalkeeper: boolean
   leftColor: string
   rightColor: string
 }) {
   const { t } = useTranslation()
-  const emptyAttributes = { technical: {}, mental: {}, physical: {}, goalkeeping: {} }
-  const leftAxes = buildRadarAxes(leftAttributes ?? emptyAttributes, isGoalkeeper)
-  const rightAxes = buildRadarAxes(rightAttributes ?? emptyAttributes, isGoalkeeper)
+  const leftAxes = playerRadarAxes(leftPlayer, isGoalkeeper, showRanges)
+  const rightAxes = playerRadarAxes(rightPlayer, isGoalkeeper, showRanges)
   const centerX = 105
   const centerY = 91
   const radius = 55
@@ -1505,14 +1557,15 @@ function PlayerComparisonRadar({
                 {t(`playerProfile.radarAxes.${axis.label}`)}
               </text>
               <text x={label.x - 2} y={label.y + 7} textAnchor="end" dominantBaseline="middle" className="text-[10px] font-bold" style={{ fill: leftColor }}>
-                {Math.round(axis.value)}
+                {radarLabel(axis)}
               </text>
               <text x={label.x + 2} y={label.y + 7} textAnchor="start" dominantBaseline="middle" className="text-[10px] font-bold" style={{ fill: rightColor }}>
-                {Math.round(rightAxes[index]?.value ?? 0)}
+                {radarLabel(rightAxes[index])}
               </text>
             </g>
           )
         })}
+        {showRanges && <RadarUpperLayers series={[{ axes: leftAxes, color: leftColor }, { axes: rightAxes, color: rightColor }]} point={point} radius={radius} />}
         <polygon points={valuePolygon(leftAxes)} fill={leftColor} fillOpacity="0.12" stroke={leftColor} strokeWidth="2" strokeLinejoin="round" />
         <polygon points={valuePolygon(rightAxes)} fill={rightColor} fillOpacity="0.12" stroke={rightColor} strokeWidth="2" strokeLinejoin="round" />
       </svg>
@@ -1555,19 +1608,58 @@ function buildAttributeColumns(isGoalkeeper: boolean): AttributeColumn[] {
   ]
 }
 
-type RadarAxis = { label: string; value: number }
+const scoutableAttributeNames = [...new Set([...outfieldTechnicalOrder, ...goalkeeperOrder, ...mentalOrder, ...physicalOrder])]
+
+function traitsScouted(player: MatchPlayer) {
+  return scoutableAttributeNames.filter((name) => {
+    const bounds = visiblePlayerAttribute(player, name, "game")
+    return bounds?.min == null || bounds.min !== bounds.max
+  }).length <= 3
+}
+
+function playerRadarAxes(player: MatchPlayer, isGoalkeeper: boolean, showRanges: boolean): RadarAxis[] {
+  if (!showRanges) return buildRadarAxes((name) => displayAttributeValue(findAttributeValue(player.attributes, name)), isGoalkeeper)
+  const bounds = (name: string) => scoutingBounds(visiblePlayerAttribute(player, name, "game"))
+  const lower = buildRadarAxes((name) => bounds(name).min, isGoalkeeper)
+  const upper = buildRadarAxes((name) => bounds(name).max, isGoalkeeper)
+  return lower.map((axis, index) => ({ ...axis, upper: upper[index].value }))
+}
+
+function radarLabel(axis: RadarAxis) {
+  return formatAttributeBounds({ min: Math.round(axis.value), max: Math.round(axis.upper ?? axis.value) })
+}
+
+function RadarUpperLayers({ series, point, radius }: {
+  series: { axes: RadarAxis[]; color: string }[]
+  point: (index: number, distance: number) => { x: number; y: number }
+  radius: number
+}) {
+  return series.map(({ axes, color }, seriesIndex) => {
+    const vertices = axes.map((axis, index) => point(index, radius * (axis.upper ?? axis.value) / 20))
+    return (
+      <g key={seriesIndex} opacity="0.4">
+        <polygon points={vertices.map(({ x, y }) => [x, y].join(",")).join(" ")} fill="none" stroke={color} strokeWidth="2" strokeLinejoin="round" />
+        {vertices.map(({ x, y }, index) => <circle key={axes[index].label} cx={x} cy={y} r="2" fill={color} />)}
+      </g>
+    )
+  })
+}
+
+type RadarAxis = { label: string; value: number; upper?: number }
 
 function PlayerAttributeRadar({
-  attributes,
+  player,
+  showRanges,
   isGoalkeeper,
   color,
 }: {
-  attributes: NonNullable<MatchPlayer["attributes"]>
+  player: MatchPlayer
+  showRanges: boolean
   isGoalkeeper: boolean
   color: string
 }) {
   const { t } = useTranslation()
-  const axes = buildRadarAxes(attributes, isGoalkeeper)
+  const axes = playerRadarAxes(player, isGoalkeeper, showRanges)
   const centerX = 105
   const centerY = 91
   const radius = 55
@@ -1620,11 +1712,12 @@ function PlayerAttributeRadar({
                 className="fill-muted-foreground text-[11px] font-medium"
               >
                 <tspan x={label.x} dy="-5">{t(`playerProfile.radarAxes.${axis.label}`)}</tspan>
-                <tspan x={label.x} dy="12" className="font-bold" style={{ fill: color }}>{Math.round(axis.value)}</tspan>
+                <tspan x={label.x} dy="12" className="font-bold" style={{ fill: color }}>{radarLabel(axis)}</tspan>
               </text>
             </g>
           )
         })}
+        {showRanges && <RadarUpperLayers series={[{ axes, color }]} point={point} radius={radius} />}
         <polygon points={valuePolygon} fill={color} fillOpacity="0.2" stroke={color} strokeWidth="2" strokeLinejoin="round" />
         {axes.map((axis, index) => {
           const vertex = point(index, radius * Math.min(20, Math.max(0, axis.value)) / 20)
@@ -1636,11 +1729,11 @@ function PlayerAttributeRadar({
 }
 
 function buildRadarAxes(
-  attributes: NonNullable<MatchPlayer["attributes"]>,
+  attribute: (name: string) => number,
   isGoalkeeper: boolean,
 ): RadarAxis[] {
   const score = (parts: Array<[string, number]>) => parts.reduce(
-    (total, [name, weight]) => total + displayAttributeValue(findAttributeValue(attributes, name)) * weight,
+    (total, [name, weight]) => total + attribute(name) * weight,
     0,
   ) / parts.reduce((total, [, weight]) => total + weight, 0)
 

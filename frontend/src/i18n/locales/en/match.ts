@@ -121,6 +121,7 @@ export default {
     "Youth · {{apps}} apps · {{goals}} goals",
   noInternationalRecord: "No appearances",
   noAttributes: "Player attributes are not available",
+  scoutingRange: "Scouted attribute range",
   radarLabel: "Player attribute radar",
   leftFoot: "Left Foot", // FM27 text ID 230000
   rightFoot: "Right Foot", // FM27 text ID 230001
@@ -134,6 +135,7 @@ export default {
   },
   playerTraits: "Player Traits", // FM27 text ID 402385
   noPlayerTraits: "No player traits",
+  scoutingRequired: "Scouting required",
   // FM27 IDs were checked against the English template and compiled language table.
   traits: {
     runsWithBallDownLeft: "Runs With Ball Down Left", // FM27 text ID 228089

@@ -46,9 +46,9 @@ internal sealed partial class GameMatchTickHook
         if (changed && (_mode1MatchCapacityDrops > 0 || _mode1MatchConcurrentSkips > 0))
             QueueDiagnostic(DiagnosticSeverity.Warning, $"GAME_MATCH mode1 capacity/concurrency: capacityDrops={_mode1MatchCapacityDrops}, concurrentOrNestedSkips={_mode1MatchConcurrentSkips}, writers={_mode1MatchWriters}.");
     }
-    private void WriteMode1MatchCaptureStatus(string path, Mode1MatchState state, CaptureSession session, string reason, bool complete)
+    private Action<string> CaptureMode1MatchStatus(Mode1MatchState state, CaptureSession session, string reason, bool complete)
     {
-        File.WriteAllText(path + ".capture.json", JsonSerializer.Serialize(new
+        var snapshot = JsonSerializer.SerializeToNode(new
         {
             SchemaVersion = 2, Kind = "mode1_capture", Mode = 1, Complete = complete, Reason = reason,
             Build = _mode1MatchBuildName, BuildSha256 = _mode1MatchBuildSha256, StageRvas = _mode1MatchStageRvas,
@@ -62,10 +62,14 @@ internal sealed partial class GameMatchTickHook
                 state.Sampler.Frames, state.Sampler.SlowSamples, FinalOuterSnapshotForced = state.Coverage.FinalRefreshes > 0 },
             Coverage = Mode1MatchCoverageReport(state),
             CapturePerformance = state.Performance!.Snapshot(),
-            ArchivePerformance = session.Timeline.CompletedArchivePerformance,
             TimelinePerformance = session.Timeline.AppendPerformance,
             MotionEvidence = state.Motion,
             Note = "Observed post-stage states; outer-loop listener work follows stage return. Stage5 is inline and unhooked. Gaps are not backfilled. Adjusted native time excludes measured inner managed work, not all callback transition costs."
-        }));
+        })!;
+        return path =>
+        {
+            snapshot["ArchivePerformance"] = JsonSerializer.SerializeToNode(session.Timeline.CompletedArchivePerformance);
+            File.WriteAllText(path + ".capture.json", snapshot.ToJsonString());
+        };
     }
 }

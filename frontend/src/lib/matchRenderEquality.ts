@@ -96,6 +96,7 @@ function sameSquadPlayer(left: MatchPlayer, right: MatchPlayer) {
     left.isOnPitch === right.isOnPitch &&
     left.profile === right.profile &&
     left.attributes === right.attributes &&
+    left.attributeRanges === right.attributeRanges &&
     sameOptionalRecord(left.status, right.status) &&
     sameOptionalRecord(left.stats, right.stats)
   )

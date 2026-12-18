@@ -1,7 +1,164 @@
 using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
 using FMMatchLens.Contracts;
 using FMMatchLens.Plugin.Sdk;
+using FMMatchLens.Plugin.Domain;
+using FMMatchLens.Plugin.Services;
 using Xunit;
+
+public sealed class ArchiveMetadataTests
+{
+    [Fact]
+    public async Task LiveScoutingPublishesWithoutANewFrameAndReusesResultsForTheArchive()
+    {
+        var requests = new List<(IReadOnlyDictionary<uint, int> Players,
+            Action<Dictionary<uint, Dictionary<string, PlayerAttributeRange>>?> Complete)>();
+        using var f = new LiveFixture(captureScouting: (indices, complete, prioritize) =>
+        {
+            Assert.True(prioritize);
+            requests.Add((indices!, complete));
+            return true;
+        });
+        f.Timeline.Begin(1);
+        f.Timeline.Append(LiveFixture.Raw(1));
+        var metadata = f.Timeline.GetMetadata()!;
+        var starter = metadata.Players[0];
+        var indices = new Dictionary<uint, int> { [42] = 200 };
+        f.Timeline.SetMetadata(metadata.Home, metadata.Away, [starter], null, null, newScoutingIndices: indices);
+        Assert.Equal(200, Assert.Single(Assert.Single(requests).Players).Value);
+
+        var reads = f.Timeline.Reads!;
+        var before = reads.Current.Version;
+        var range = new PlayerAttributeRange(12, 16, true, true);
+        requests[0].Complete(new() { [42] = new() { ["Passing"] = range } });
+        Assert.Equal("live", reads.Current.Version.State);
+        Assert.Equal(before.FrameRevision, reads.Current.Version.FrameRevision);
+        Assert.Equal(before.MetadataRevision + 1, reads.Current.Version.MetadataRevision);
+
+        using var server = new LocalApiServer(f.Timeline, f.Store, f.Graphics);
+        using var http = ApiTestHost.Start(server);
+        var response = await http.GetFromJsonAsync<JsonElement>(
+            $"v1/live/{before.SessionId}/metadata?include=roster,attributes");
+        var livePlayer = response.GetProperty("metadata").GetProperty("players")[0];
+        Assert.Equal(12, livePlayer.GetProperty("attributeRanges").GetProperty("Passing").GetProperty("min").GetInt32());
+
+        var substitute = starter with { PlayerId = 43, Uid = 43, Slot = 1, Team = FMMatchLens.Plugin.Domain.TeamSide.Away };
+        indices.Add(43, 201);
+        f.Timeline.SetMetadata(metadata.Home, metadata.Away, [starter, substitute], null, null, newScoutingIndices: indices);
+        Assert.Equal(range, f.Timeline.GetMetadata()!.Players[0].AttributeRanges!["Passing"]);
+        Assert.Equal(2, requests.Count);
+        Assert.Equal(201, Assert.Single(requests[1].Players).Value);
+        Assert.True(requests[1].Players.ContainsKey(43));
+
+        string? completedPath = null;
+        f.Timeline.MarkEnded(1, indices, path => completedPath = path);
+        Assert.Null(completedPath);
+        Assert.Equal(2, requests.Count);
+
+        f.Timeline.Begin(1);
+        f.Timeline.Append(LiveFixture.Raw(1, 2));
+        requests[1].Complete(new() { [43] = new() { ["Marking"] = range } });
+        Assert.All(reads.Current.Metadata!.Players, player => Assert.Null(player.AttributeRanges));
+
+        Assert.True(ArchiveReader.TryScan(Assert.IsType<string>(completedPath), 0, null, 1, 10, true,
+            out var scan, strict: true));
+        Assert.True(scan.Summary.Ended);
+        Assert.Equal(metadata.MatchId, scan.Summary.MatchId);
+        Assert.Equal(range, scan.Metadata!.Players[0].AttributeRanges!["Passing"]);
+        Assert.Equal(range, scan.Metadata.Players[1].AttributeRanges!["Marking"]);
+        Assert.Equal(2, requests.Count);
+    }
+
+    [Fact]
+    public void ArchiveRetainsLatePlayerAttributesAndMergesScoutingIntoReplayMetadata()
+    {
+        Action<Dictionary<uint, Dictionary<string, PlayerAttributeRange>>?>? finishScouting = null;
+        using var _f = new LiveFixture(captureScouting: (indices, finish, prioritize) =>
+        {
+            Assert.False(prioritize);
+            Assert.Equal(0x765432, indices![42]);
+            Assert.Null(finishScouting);
+            finishScouting = finish;
+            return true;
+        });
+        _f.Timeline.Begin(1);
+        _f.Timeline.Append(LiveFixture.Raw(1));
+        var meta = _f.Timeline.GetMetadata()!;
+        var exact = new PlayerAttributes(new Dictionary<string, int> { ["Passing"] = 72 },
+            new Dictionary<string, int>(), new Dictionary<string, int>(), new Dictionary<string, int>(), null);
+        var established = meta.Players[0] with
+        {
+            DisplayName = "Starter",
+            ShirtNumber = 1,
+            ShirtName = "Starter",
+            Profile = new PlayerProfile(null, null, null, null, null, null, null,
+                "2000-01-01", 1, 1, 1, 0, 0, 0, 0,
+                SeasonStats: new PlayerSeasonStats(null, null, null, null, null, null, null, null)),
+            Attributes = exact
+        };
+        _f.Timeline.SetMetadata(meta.Home, meta.Away, [established], null, null);
+        var substitute = established with { PlayerId = 43, Uid = 43, Slot = 1, Team = FMMatchLens.Plugin.Domain.TeamSide.Away,
+            DisplayName = "Substitute", ShirtNumber = 2, ShirtName = "Substitute", Attributes = null };
+        _f.Timeline.SetMetadata(meta.Home, meta.Away, [established, substitute], null, null);
+        _f.Timeline.Append(LiveFixture.Raw(2, 2));
+        _f.Timeline.SetMetadata(meta.Home, meta.Away, [established, substitute with { Attributes = exact }], null, null);
+        _f.Timeline.MarkEnded(1, new Dictionary<uint, int> { [42] = 0x765432 });
+        Assert.Null(_f.Store.LastCompletedPath);
+        var pending = Assert.Single(Directory.GetFiles(Path.Combine(_f.Store.DirectoryPath, ".pending"), "*.fmlens"));
+        var prefix = File.ReadAllBytes(pending);
+
+        var range = new PlayerAttributeRange(12, 16, true, true);
+        var partial = new PlayerAttributeRange(null, null, true, false);
+        Assert.NotNull(finishScouting);
+        finishScouting(new()
+        {
+            [42] = new() { ["Passing"] = range, ["Marking"] = partial }
+        });
+        var path = Assert.IsType<string>(_f.Store.LastCompletedPath);
+        Assert.False(File.Exists(pending));
+        Assert.Equal(prefix, File.ReadAllBytes(path)[..prefix.Length]);
+        Assert.True(FMMatchLens.Plugin.Services.ArchiveReader.TryScan(path, 0, null, 1, 10, true, out var scan, strict: true));
+        Assert.True(scan.Summary.Ended);
+        Assert.Equal(2, scan.Frames.Count);
+        Assert.All(scan.MetadataTimeline.SelectMany(entry => entry.Players).Where(player => player.Uid == 42),
+            player => Assert.Equal(partial, player.AttributeRanges!["Marking"]));
+        Assert.Equal(range, scan.Metadata!.Players[0].AttributeRanges!["Passing"]);
+        Assert.Equal(72, scan.Metadata.Players[0].Attributes!.Technical["Passing"]);
+        Assert.Equal(72, scan.Metadata.Players[1].Attributes!.Technical["Passing"]);
+        Assert.Null(scan.Metadata.Players[1].AttributeRanges);
+    }
+
+    [Fact]
+    public void StartupSealsPendingArchivesAfterTheirFinalIndex()
+    {
+        using var f = new LiveFixture();
+        f.Timeline.Begin(1);
+        f.Timeline.Append(LiveFixture.Raw(1));
+        var metadata = f.Timeline.GetMetadata()!;
+        var frame = f.Timeline.GetCurrent()!;
+        var pending = Path.Combine(f.Store.DirectoryPath, ".pending", "interrupted-scouting.fmlens");
+        using (var writer = new ArchiveWriter(pending, "interrupted-scouting", metadata.StartedUnixMilliseconds,
+                   ArchiveWriteOptions.Default))
+        {
+            writer.WriteMetadata(metadata with { MatchId = "interrupted-scouting" });
+            writer.Append(frame with { MatchId = "interrupted-scouting" });
+            writer.Complete(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), deferEndRecord: true);
+        }
+        var prefix = File.ReadAllBytes(pending);
+        using (var interruptedTail = new FileStream(pending, FileMode.Append))
+            interruptedTail.WriteByte(ArchiveWriter.PlayerScoutingRecord);
+
+        f.Store.RecoverPendingCompletions();
+
+        Assert.False(File.Exists(pending));
+        var recovered = Assert.Single(MatchArchiveStore.EnumerateDirectory(f.Store.DirectoryPath));
+        Assert.Equal(prefix, File.ReadAllBytes(recovered)[..prefix.Length]);
+        Assert.True(ArchiveReader.TryScan(recovered, 0, null, 1, 10, true, out var scan, strict: true));
+        Assert.True(scan.Summary.Ended);
+        Assert.Single(scan.Frames);
+    }
+}
 
 public sealed partial class V1Tests
 {

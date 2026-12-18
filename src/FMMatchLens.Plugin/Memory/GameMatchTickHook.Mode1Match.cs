@@ -444,20 +444,20 @@ internal sealed partial class GameMatchTickHook
                 session.Timeline.DiscardBackgroundMatch();
                 return;
             }
-            session.Timeline.MarkEnded(session.Animated);
-            var path = session.Timeline.CompletedArchivePath;
-            if (path is not null)
+            var generation = state.Generation;
+            var complete = state.Coverage.Complete && state.Conflicts == 0 && reason == "finished";
+            var writeStatus = PluginLogger.IsDebugEnabled ? CaptureMode1MatchStatus(state, session, reason, complete) : null;
+            session.CompleteArchive(path =>
             {
                 var coverage = "";
-                if (PluginLogger.IsDebugEnabled)
+                if (writeStatus is not null)
                 {
-                    var complete = state.Coverage.Complete && state.Conflicts == 0 && reason == "finished";
-                    WriteMode1MatchCaptureStatus(path, state, session, reason, complete);
-                    RegisterCaptureSidecar(session.Animated, state.Generation, path);
+                    writeStatus(path);
+                    RegisterCaptureSidecar(session.Animated, generation, path);
                     coverage = $", complete={complete}";
                 }
-                QueueDiagnostic(DiagnosticSeverity.Info, $"GAME_MATCH mode1 archived: generation={state.Generation}, path={path}{coverage}, reason={reason}.");
-            }
+                QueueDiagnostic(DiagnosticSeverity.Info, $"GAME_MATCH mode1 archived: generation={generation}, path={path}{coverage}, reason={reason}.");
+            });
         }
         catch (Exception ex)
         {

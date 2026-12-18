@@ -9,9 +9,10 @@ internal sealed class LiveFixture : IDisposable
     public readonly MatchArchiveStore Store;
     public readonly RealtimeMatchTimeline Timeline;
 
-    public LiveFixture(bool database = false)
+    public LiveFixture(bool database = false, EnqueueScoutingCapture? captureScouting = null)
     {
-        Store = new MatchArchiveStore(Path.Combine(_root.FullName, "matches"), enableSqliteDatabase: database);
+        Store = new MatchArchiveStore(Path.Combine(_root.FullName, "matches"), enableSqliteDatabase: database,
+            captureScouting: captureScouting);
         Timeline = new RealtimeMatchTimeline(Store, Graphics);
     }
 

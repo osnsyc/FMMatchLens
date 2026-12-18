@@ -11,7 +11,7 @@ import type {
 } from "@/api/realtimeMatch"
 import type { ParsedLocalArchive } from "@/api/localArchive"
 import { parseTacticalSnapshot, readTacticalDelta } from "@/components/formation/tactics"
-import type { PlayerAttributes, PlayerPositionFamiliarities, PlayerProfile, PlayerSeasonDetailedStats, PlayerSeasonStats, PlayerSeasonStatsSlot, PlayerTacticalAssignment, TeamSide, TacticalConfiguration, TacticalPersonalOverride, TacticalPlayerSlot, TacticalPosition, TacticalSnapshot, TacticalTeamData } from "@/types/match"
+import type { PlayerAttributeRanges, PlayerAttributes, PlayerPositionFamiliarities, PlayerProfile, PlayerSeasonDetailedStats, PlayerSeasonStats, PlayerSeasonStatsSlot, PlayerTacticalAssignment, TeamSide, TacticalConfiguration, TacticalPersonalOverride, TacticalPlayerSlot, TacticalPosition, TacticalSnapshot, TacticalTeamData } from "@/types/match"
 import { playerPositionLabels } from "@/types/match"
 import {
   deriveRatingClassification,
@@ -22,7 +22,7 @@ import {
 const magic = "FMLENS2\0"
 const archiveStructureMajor = 2
 const firstSupportedStructureMinor = 1
-const archiveStructureMinor = 15
+const archiveStructureMinor = 16
 const legacy21FramePayloadMarker = 1
 const legacy21BlockStructure = 1
 const metadataRecord = 1
@@ -31,6 +31,7 @@ const finalIndexRecord = 3
 const endRecord = 4
 const metadataDeltaRecord = 5
 const ratingModelMetadataRecord = 7
+const playerScoutingRecord = 8
 const blockMagic = 0x324b4c42
 const maxRecordBytes = 4 * 1024 * 1024
 const maxChunkBytes = 16 * 1024 * 1024
@@ -83,6 +84,7 @@ export async function parseArchiveFile(buffer: ArrayBuffer, fileName: string): P
   let finalSummary: FinalSummary | undefined
   let endedUnixMilliseconds: number | undefined
   let ratingModelMetadata: RatingModelMetadata | undefined
+  let scouting: Map<number, PlayerAttributeRanges> | undefined
 
   while (!reader.atEnd) {
     const recordStart = reader.offset
@@ -112,6 +114,9 @@ export async function parseArchiveFile(buffer: ArrayBuffer, fileName: string): P
       } else if (recordType === ratingModelMetadataRecord) {
         if (ratingModelMetadata != null) throw new ArchiveError("Rating model metadata is duplicated")
         ratingModelMetadata = readRatingModelMetadata(new ArchiveBufferReader(readRecordPayload(reader, 32)))
+      } else if (recordType === playerScoutingRecord && header.structureMinor >= 16) {
+        if (scouting) throw new ArchiveError("Scouting metadata is duplicated")
+        scouting = readPlayerScouting(readRecordPayload(reader, maxRecordBytes))
       } else if (recordType === finalIndexRecord) {
         finalSummary = readFinalIndex(readRecordPayload(reader, maxRecordBytes), blocks)
       } else if (recordType === endRecord) {
@@ -126,6 +131,21 @@ export async function parseArchiveFile(buffer: ArrayBuffer, fileName: string): P
       if (error instanceof ArchiveEndOfFileError && recordStart > 0) break
       throw error
     }
+  }
+
+  if (scouting && metadata) {
+    const rangesByUid = scouting
+    for (let i = 0; i < metadataTimeline.length; i++) {
+      const entry = metadataTimeline[i]
+      metadataTimeline[i] = {
+        ...entry,
+        players: entry.players.map((player) => {
+          const attributeRanges = player.uid == null ? undefined : rangesByUid.get(player.uid)
+          return attributeRanges ? { ...player, attributeRanges } : player
+        }),
+      }
+    }
+    metadata = metadataTimeline.at(-1)
   }
 
   const frames: RealtimeFrame[] = []
@@ -179,6 +199,34 @@ export async function parseArchiveFile(buffer: ArrayBuffer, fileName: string): P
     frames,
     ratingConfiguration: observedRatingWeightConfiguration,
   }
+}
+
+function readPlayerScouting(payload: Uint8Array): Map<number, PlayerAttributeRanges> {
+  const reader = new ArchiveBufferReader(payload)
+  const players = new Map<number, PlayerAttributeRanges>()
+  const playerCount = reader.readByte()
+  for (let player = 0; player < playerCount; player++) {
+    const uid = reader.readUint32()
+    const attributeCount = reader.readByte()
+    if (!uid || !attributeCount || players.has(uid)) throw new ArchiveError("Invalid or duplicate scouting player")
+    const attributes: PlayerAttributeRanges = Object.create(null)
+    for (let attribute = 0; attribute < attributeCount; attribute++) {
+      const name = reader.readString()
+      const lower = reader.readByte()
+      const upper = reader.readByte()
+      if (!name || lower > 21 || upper > 21 || (!lower && !upper) || Object.hasOwn(attributes, name))
+        throw new ArchiveError("Invalid or duplicate scouting attribute")
+      attributes[name] = {
+        min: lower >= 2 ? lower - 1 : null,
+        max: upper >= 2 ? upper - 1 : null,
+        lowerReceived: lower !== 0,
+        upperReceived: upper !== 0,
+      }
+    }
+    players.set(uid, attributes)
+  }
+  if (!reader.atEnd) throw new ArchiveError("Scouting metadata contains trailing bytes")
+  return players
 }
 
 function readHeader(reader: ArchiveBufferReader): ArchiveHeader {

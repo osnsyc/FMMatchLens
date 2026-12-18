@@ -121,6 +121,7 @@ export default {
       "Genç millî takım · {{apps}} maç · {{goals}} gol",
     noInternationalRecord: "Millî maç kaydı yok",
     noAttributes: "Oyuncu özellikleri kullanılamıyor",
+    scoutingRange: "Gözlemci özellik aralığı",
     radarLabel: "Oyuncu özellikleri radar grafiği",
     leftFoot: "Sol Ayak",
     rightFoot: "Sağ Ayak",
@@ -134,6 +135,7 @@ export default {
     },
     playerTraits: "Oyun Karakteristiği",
     noPlayerTraits: "Oyuncu karakteristiği yok",
+    scoutingRequired: "Gözlem gerekli",
     // FM27 IDs were checked against the English template and compiled language table.
     traits: {
       runsWithBallDownLeft: "Sol Kanattan Bindirme Yapar",

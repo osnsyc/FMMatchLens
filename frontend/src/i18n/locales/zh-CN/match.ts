@@ -120,6 +120,7 @@ export default {
   youthInternationalRecordValue: "国青 · {{apps}} 场 · {{goals}} 球",
   noInternationalRecord: "无国家队出场记录",
   noAttributes: "暂无可用的球员能力数据",
+  scoutingRange: "球探属性区间",
   radarLabel: "球员属性八角图",
   leftFoot: "左脚",
   rightFoot: "右脚",
@@ -133,6 +134,7 @@ export default {
   },
   playerTraits: "球员习惯",
   noPlayerTraits: "无球员习惯",
+  scoutingRequired: "需进一步球探",
   traits: {
     runsWithBallDownLeft: "经常沿左路带球",
     runsWithBallDownRight: "经常沿右路带球",

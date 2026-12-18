@@ -10,7 +10,8 @@ internal sealed record ArchiveScanResult(
     MatchArchiveSummary Summary,
     RealtimeMatchMetadata? Metadata,
     IReadOnlyList<RealtimeMatchMetadata> MetadataTimeline,
-    IReadOnlyList<RealtimeTickFrame> Frames);
+    IReadOnlyList<RealtimeTickFrame> Frames,
+    long? CompletionOffset = null);
 
 internal static partial class ArchiveReader
 {
@@ -34,15 +35,17 @@ internal static partial class ArchiveReader
         if (!File.Exists(path)) return false;
         try
         {
-            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             using var reader = new BinaryReader(stream, Encoding.UTF8, leaveOpen: true);
             var header = ReadHeader(stream);
             var blocks = new List<BlockReference>();
             var metadataTimeline = new List<RealtimeMatchMetadata>();
             RealtimeMatchMetadata? metadata = null;
             RatingModelMetadata? ratingModelMetadata = null;
+            Dictionary<uint, IReadOnlyDictionary<string, FMMatchLens.Contracts.PlayerAttributeRange>>? scouting = null;
             uint metadataRevision = 0;
             FinalSummary? finalSummary = null;
+            long? completionOffset = null;
             long? endedAt = null;
             var ended = false;
 
@@ -98,6 +101,12 @@ internal static partial class ArchiveReader
                             ratingModelMetadata = ArchiveFrameCodec.DecodeRatingModelMetadata(
                                 ArchiveBinary.ReadLengthPrefixedPayload(reader, 32));
                             break;
+                        case ArchiveWriter.PlayerScoutingRecord when header.StructureMinor >= 16:
+                            if (scouting is not null)
+                                throw new ArchiveFormatException("duplicate_scouting_metadata", "Archive contains duplicate scouting metadata.");
+                            scouting = ArchivePlayerScouting.Decode(ArchiveBinary.ReadLengthPrefixedPayload(reader, MaxMetadataBytes));
+                            if (finalSummary is not null) completionOffset = stream.Position;
+                            break;
                         case ArchiveWriter.ChunkRecord:
                             var block = ReadBlockReference(stream, reader, recordStart, header.StructureMinor);
                             blocks.Add(block);
@@ -105,6 +114,7 @@ internal static partial class ArchiveReader
                             break;
                         case ArchiveWriter.FinalIndexRecord:
                             finalSummary = ReadFinalIndex(ArchiveBinary.ReadLengthPrefixedPayload(reader, MaxIndexBytes), blocks);
+                            completionOffset = stream.Position;
                             break;
                         case ArchiveWriter.EndRecord:
                             var endPayload = ArchiveBinary.ReadLengthPrefixedPayload(reader, 64);
@@ -130,6 +140,13 @@ internal static partial class ArchiveReader
                     ArchiveDiagnostics.Warning($"Stopped archive scan at byte {recordStart} ({ex.Code}): {ex.Message}");
                     break;
                 }
+            }
+
+            if (scouting is not null && metadata is not null)
+            {
+                for (var i = 0; i < metadataTimeline.Count; i++)
+                    metadataTimeline[i] = ArchivePlayerScouting.Apply(metadataTimeline[i], scouting);
+                metadata = metadataTimeline[^1];
             }
 
             var frames = materialize ? new List<RealtimeTickFrame>(Math.Min(limit, 2_400)) : new List<RealtimeTickFrame>(0);
@@ -210,7 +227,8 @@ internal static partial class ArchiveReader
                 },
                 metadata,
                 metadataTimeline.ToArray(),
-                frames);
+                frames,
+                finalSummary is null ? null : completionOffset);
             return true;
         }
         catch (Exception ex) when (ex is InvalidDataException or EndOfStreamException or IOException or OverflowException)

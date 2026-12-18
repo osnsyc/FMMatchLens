@@ -1,3 +1,5 @@
+using FMMatchLens.Plugin.Diagnostics;
+
 namespace FMMatchLens.Plugin.Services;
 
 internal static class CompetitionArchiveNames
@@ -22,6 +24,36 @@ internal static class CompetitionArchiveNames
 internal sealed partial class MatchArchiveStore
 {
     private static readonly object ArchiveMoveGate = new();
+
+    internal void RecoverPendingCompletions()
+    {
+        var directory = Path.Combine(_directory, ".pending");
+        if (!Directory.Exists(directory) || (File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0) return;
+        foreach (var path in Directory.EnumerateFiles(directory, "*.fmlens"))
+        {
+            try
+            {
+                if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0 ||
+                    !ArchiveReader.TryScan(path, 0, null, 1, 0, false, out var scan) ||
+                    scan.Summary.FrameCount == 0 || scan.CompletionOffset is not { } endOfRecords)
+                    continue;
+                var summary = scan.Summary;
+                if (!summary.Ended)
+                {
+                    var lastWrite = new DateTimeOffset(File.GetLastWriteTimeUtc(path)).ToUnixTimeMilliseconds();
+                    ArchiveWriter.AppendCompletion(path, lastWrite, null, endOfRecords, summary.FileSizeBytes);
+                }
+                var finalPath = TrySetFinalFileName(path, summary.MatchId, summary.MatchDate,
+                    summary.HomeName, summary.AwayName, summary.HomeGoals, summary.AwayGoals,
+                    summary.CompetitionUid, summary.CompetitionName);
+                Database?.Notify(finalPath);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                ArchiveDiagnostics.Warning($"Unable to recover GAME_MATCH archive {Path.GetFileName(path)}: {ex.Message}");
+            }
+        }
+    }
 
     private IEnumerable<string> EnumerateArchivePaths() => EnumerateDirectory(_directory);
     internal static IEnumerable<string> EnumerateDirectory(string directory)

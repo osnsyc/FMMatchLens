@@ -42,6 +42,7 @@ import type {
   PlayerStats,
   PlayerTacticalAssignment,
   PlayerAttributes,
+  PlayerAttributeRanges,
   PlayerProfile,
   PlayerPositionFamiliarities,
   TeamSide,
@@ -134,6 +135,8 @@ export type RealtimeTeam = {
 }
 
 export type RealtimePlayer = PlayerStats & {
+  goals: number
+  assists: number
   npxg?: number
   xgFaced?: number
   xgOnTargetFaced?: number
@@ -368,6 +371,7 @@ export type RealtimePlayerMetadata = {
   portraitPath?: string
   profile?: PlayerProfile
   attributes?: PlayerAttributes
+  attributeRanges?: PlayerAttributeRanges
 }
 
 export type RealtimeTeamMetadata = {
@@ -755,8 +759,15 @@ export function toMatchSnapshot(
           away: frame.away.xg,
         }),
   }
-  if (frame.tactics === undefined)
+  if (!next.players.length && metadata?.players.length) {
+    next.players = metadata.players.map((player) => ({
+      ...toPlayerProfile(player.playerId, player.team, player, metadata.matchDate, allowLocalAssets),
+      isOnPitch: false,
+      stats: {},
+    }))
+  } else if (frame.tactics === undefined) {
     next.players = repairLegacyFormation(next.players)
+  }
   return reuseMatchSnapshot(previous, next)
 }
 
@@ -1469,34 +1480,22 @@ export function formationSnapshotsAt(
   return result
 }
 
-function toPlayer(
-  player: RealtimePlayer,
-  metadata?: RealtimePlayerMetadata,
-  matchDate?: string,
+function toPlayerProfile(
+  playerId: number,
+  team: TeamSide,
+  metadata: RealtimePlayerMetadata | undefined,
+  matchDate: string | undefined,
   allowLocalAssets = true,
-  resolveRatingContribution?: () => RatingContribution | undefined
-): MatchPlayer {
-  if (
-    metadata &&
-    (metadata.team !== player.team || metadata.playerId !== player.playerId)
-  )
-    metadata = undefined
-  const packedStats =
-    player.archiveRatingInputs?.statsPacked ??
-    (player.ratingInputs
-      ? Uint8Array.from(atob(player.ratingInputs.statsPacked), (byte) =>
-          byte.charCodeAt(0)
-        )
-      : undefined)
+) {
   const uid = metadata?.uid
   return {
-    id: uid ?? player.playerId,
+    id: uid ?? playerId,
     uid,
     name:
       metadata?.shirtName ||
       metadata?.commonName ||
       metadata?.displayName ||
-      `Player ${player.playerId}`,
+      `Player ${playerId}`,
     fullName:
       `${metadata?.firstName ?? ""} ${metadata?.secondName ?? ""}`.trim() ||
       metadata?.displayName,
@@ -1505,7 +1504,7 @@ function toPlayer(
       allowLocalAssets && uid != null
         ? graphicsAssetUrl("person", uid, "portrait")
         : archivedAssetUrl(metadata?.portraitPath),
-    team: player.team,
+    team,
     shirtNumber: metadata?.shirtNumber,
     squadNumber: metadata?.squadNumber,
     shirtName: metadata?.shirtName,
@@ -1513,10 +1512,34 @@ function toPlayer(
     positionFamiliarities: metadata?.positionFamiliarities,
     inPossession: metadata?.inPossession,
     outOfPossession: metadata?.outOfPossession,
+    age: calculateAge(metadata?.profile?.dateOfBirth, matchDate),
+    profile: metadata?.profile,
+    attributes: metadata?.attributes,
+    attributeRanges: metadata?.attributeRanges,
+  }
+}
+
+function toPlayer(
+  player: RealtimePlayer,
+  metadata?: RealtimePlayerMetadata,
+  matchDate?: string,
+  allowLocalAssets = true,
+  resolveRatingContribution?: () => RatingContribution | undefined
+): MatchPlayer {
+  if (metadata && (metadata.team !== player.team || metadata.playerId !== player.playerId))
+    metadata = undefined
+  const packedStats =
+    player.archiveRatingInputs?.statsPacked ??
+    (player.ratingInputs
+      ? Uint8Array.from(atob(player.ratingInputs.statsPacked), (byte) =>
+          byte.charCodeAt(0)
+        )
+      : undefined)
+  return {
+    ...toPlayerProfile(player.playerId, player.team, metadata, matchDate, allowLocalAssets),
     rating: player.rating > 0 ? player.rating : undefined,
     ratingContribution: player.ratingContribution,
     resolveRatingContribution,
-    age: calculateAge(metadata?.profile?.dateOfBirth, matchDate),
     isStarter: !player.isSubstitute,
     isOnPitch: player.isOnPitch,
     coordinate: {
@@ -1531,8 +1554,6 @@ function toPlayer(
       penalties: player.penalties || undefined,
       ownGoals: player.ownGoals || undefined,
     },
-    profile: metadata?.profile,
-    attributes: metadata?.attributes,
     stats: {
       npxg: player.npxg,
       xgFaced: player.xgFaced,

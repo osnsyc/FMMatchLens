@@ -51,7 +51,9 @@ public sealed class Plugin : BasePlugin
 
         var dataPath = Path.Combine(Paths.PluginPath, "FMMatchLens", "data");
         var archiveOptions = options.GetArchiveWriteOptions();
-        _archiveStore = new MatchArchiveStore(Path.Combine(dataPath, "matches"), archiveOptions, options.EnableSqliteDatabase.Value);
+        _archiveStore = new MatchArchiveStore(Path.Combine(dataPath, "matches"), archiveOptions,
+            options.EnableSqliteDatabase.Value, captureScouting: AttributeRangeCapture.TryEnqueue);
+        _archiveStore.RecoverPendingCompletions();
         PluginLogger.Info($"Archive writer compression: {archiveOptions.Compression}, chunk ticks: {archiveOptions.ChunkTicks}.");
         _graphicsAssets = new GameGraphicsResolver(GameGraphicsLookup.Resolve);
         var realtimeTimeline = new RealtimeMatchTimeline(_archiveStore, _graphicsAssets, publishReads: options.EnableSdk.Value ||
@@ -61,6 +63,7 @@ public sealed class Plugin : BasePlugin
         GraphicsPump.Step = () =>
         {
             _graphicsAssets.Pump();
+            AttributeRangeCapture.Pump();
             if (Environment.TickCount64 < nextGraphicsRefresh) return;
             nextGraphicsRefresh = Environment.TickCount64 + 500;
             realtimeTimeline.RefreshAssetPaths();
@@ -140,6 +143,7 @@ public sealed class Plugin : BasePlugin
             _queries = null;
         }
         GraphicsPump.Step = null;
+        AttributeRangeCapture.Stop();
         if (_graphicsPump is not null) unity::UnityEngine.Object.Destroy(_graphicsPump);
         _graphicsPump = null;
         _graphicsAssets?.Dispose();

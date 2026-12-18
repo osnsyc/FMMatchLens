@@ -230,8 +230,8 @@ export type PlayerStats = {
   shotsOutsideBox?: number
   sprints?: number
 
-  goals: number
-  assists: number
+  goals?: number
+  assists?: number
   penalties?: number
   ownGoals?: number
   xg?: number
@@ -483,6 +483,13 @@ export type TeamStats = {
   throwIns: number
 }
 
+export type PlayerAttributeRanges = Record<string, {
+  min?: number | null
+  max?: number | null
+  lowerReceived: boolean
+  upperReceived: boolean
+}>
+
 export type MatchPlayer = {
   id: number
   uid?: number
@@ -502,7 +509,7 @@ export type MatchPlayer = {
   ratingContribution?: import("@/api/realtimeMatch").RatingContribution
   resolveRatingContribution?: () => import("@/api/realtimeMatch").RatingContribution | undefined
   age?: number
-  isStarter: boolean
+  isStarter?: boolean
   isOnPitch: boolean
   coordinate?: {
     rawX: number
@@ -518,6 +525,7 @@ export type MatchPlayer = {
   }
   profile?: PlayerProfile
   attributes?: PlayerAttributes
+  attributeRanges?: PlayerAttributeRanges
   stats: PlayerStats
 }
 

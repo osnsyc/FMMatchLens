@@ -3,9 +3,13 @@ using FMMatchLens.Plugin.Persistence.Queries;
 using FMMatchLens.Plugin.Persistence.Indexing;
 using FMMatchLens.Plugin.Diagnostics;
 using FMMatchLens.Plugin.Domain;
+using FMMatchLens.Contracts;
 using System.Diagnostics;
 
 namespace FMMatchLens.Plugin.Services;
+
+internal delegate bool EnqueueScoutingCapture(IReadOnlyDictionary<uint, int>? personIndices,
+    Action<Dictionary<uint, Dictionary<string, PlayerAttributeRange>>?> completed, bool prioritize);
 
 /// <summary>
 /// Owns the single supported append-only archive writer and reader.
@@ -16,8 +20,10 @@ internal sealed partial class MatchArchiveStore : IDisposable
     private readonly object _gate = new();
     private readonly string _directory;
     private readonly ArchiveWriteOptions _options;
+    private readonly EnqueueScoutingCapture? _captureScouting;
     private ArchiveDatabaseHost? _databaseHost;
     private Queries.ArchiveCatalog? _catalog;
+    private MatchArchiveStore? _parentStore;
     internal Queries.ArchiveCatalog Catalog => LazyInitializer.EnsureInitialized(ref _catalog, () => new Queries.ArchiveCatalog(this));
     internal ArchiveDatabase? Database => _databaseHost?.Database;
     internal object DatabaseStatus => _databaseHost?.Status ?? new { enabled = false };
@@ -25,6 +31,7 @@ internal sealed partial class MatchArchiveStore : IDisposable
     private bool _ownsDatabase;
     private readonly Dictionary<string, CachedArchiveSummary> _summaryCache = new(StringComparer.OrdinalIgnoreCase);
     private ArchiveWriter? _archiveWriter;
+    private long _archiveGeneration;
     private string? _currentMatchId;
     private string? _currentPath;
     private string? _currentHomeName;
@@ -38,10 +45,12 @@ internal sealed partial class MatchArchiveStore : IDisposable
     private long _missingTicks;
     private bool _retainArchiveNotice = true;
 
-    public MatchArchiveStore(string directory, ArchiveWriteOptions? options = null, bool enableSqliteDatabase = false)
+    public MatchArchiveStore(string directory, ArchiveWriteOptions? options = null, bool enableSqliteDatabase = false,
+        EnqueueScoutingCapture? captureScouting = null)
     {
         _directory = directory;
         _options = options ?? ArchiveWriteOptions.Default;
+        _captureScouting = captureScouting;
         Directory.CreateDirectory(_directory);
         if (enableSqliteDatabase)
         {
@@ -55,9 +64,11 @@ internal sealed partial class MatchArchiveStore : IDisposable
     internal string? LastCompletedPath { get; private set; }
     internal ArchivePerformanceSnapshot? LastArchivePerformance { get; private set; }
 
-    internal MatchArchiveStore CreateBackgroundMatchStore() => new(_directory, _options) { _retainArchiveNotice = false, _databaseHost = _databaseHost };
+    internal MatchArchiveStore CreateBackgroundMatchStore() => new(_directory, _options, captureScouting: _captureScouting)
+        { _retainArchiveNotice = false, _databaseHost = _databaseHost, _parentStore = this };
 
-    internal MatchArchiveStore CreateMode1MatchStore() => new(_directory, _options) { _retainArchiveNotice = false, _databaseHost = _databaseHost };
+    internal MatchArchiveStore CreateMode1MatchStore() => new(_directory, _options, captureScouting: _captureScouting)
+        { _retainArchiveNotice = false, _databaseHost = _databaseHost, _parentStore = this };
 
     internal void DiscardCurrent()
     {
@@ -75,6 +86,7 @@ internal sealed partial class MatchArchiveStore : IDisposable
         lock (_gate)
         {
             CloseIncompleteLocked();
+            _archiveGeneration++;
             LastCompletedPath = null;
             LastArchivePerformance = null;
             try
@@ -137,12 +149,23 @@ internal sealed partial class MatchArchiveStore : IDisposable
         }
     }
 
-    public void Complete(string matchId)
+    internal bool CanCaptureScouting => _captureScouting is not null;
+
+    internal bool TryQueueScouting(IReadOnlyDictionary<uint, int> personIndices,
+        Action<Dictionary<uint, Dictionary<string, PlayerAttributeRange>>?> completed, bool prioritize) =>
+        _captureScouting?.Invoke(personIndices, completed, prioritize) == true;
+
+    public void Complete(string matchId,
+        Action<Action<Dictionary<uint, Dictionary<string, PlayerAttributeRange>>?>>? collectScouting = null,
+        Action<string>? onCompleted = null)
     {
         lock (_gate)
         {
             if (_archiveWriter is null || matchId != _currentMatchId) return;
             var finalizeStarted = PluginLogger.IsDebugEnabled ? Stopwatch.GetTimestamp() : 0;
+            var endedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            var generation = _archiveGeneration;
+            var deferEndRecord = collectScouting is not null;
             var path = _currentPath ?? GetPath(matchId);
             var homeName = _currentHomeName;
             var awayName = _currentAwayName;
@@ -152,38 +175,68 @@ internal sealed partial class MatchArchiveStore : IDisposable
             var competitionUid = _currentCompetitionUid;
             var competitionName = _currentCompetitionName;
             var firstTick = _firstTick; var lastTick = _lastTick; var missingTicks = _missingTicks;
-            var finalized = false;
             IReadOnlyList<LogicalMomentumEvent>? events = null;
             try
             {
-                _archiveWriter.Complete(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+                _archiveWriter.Complete(endedAt, deferEndRecord);
                 events = _archiveWriter.CompletedEvents;
-                finalized = true;
             }
             catch (Exception ex)
             {
                 ArchiveDiagnostics.Warning($"Unable to finalize GAME_MATCH archive {path}: {ex.Message}");
+                return;
             }
             finally
             {
                 CloseWriterLocked();
             }
 
-            if (!finalized) return;
-            path = TrySetFinalFileName(path, matchId, matchDate, homeName, awayName, homeGoals, awayGoals, competitionUid, competitionName);
-            if (PluginLogger.IsDebugEnabled)
+            var archivePerformance = LastArchivePerformance;
+            var finalizeMs = finalizeStarted == 0 ? (double?)null :
+                (Stopwatch.GetTimestamp() - finalizeStarted) * 1000d / Stopwatch.Frequency;
+            if (collectScouting is null) FinishArchive(null);
+            else collectScouting(FinishArchive);
+
+            void FinishArchive(Dictionary<uint, Dictionary<string, PlayerAttributeRange>>? ranges)
             {
-                var finalizeMs = (Stopwatch.GetTimestamp() - finalizeStarted) * 1000d / Stopwatch.Frequency;
-                WriteCaptureStatus(path, firstTick >= 0 && firstTick <= 1 && missingTicks == 0, true,
-                    firstTick, lastTick, missingTicks, competitionUid, competitionName, finalizeMs);
+                if (deferEndRecord)
+                {
+                    byte[]? scouting = null;
+                    try { scouting = ArchivePlayerScouting.Encode(ranges); }
+                    catch (Exception ex)
+                    {
+                        ArchiveDiagnostics.Warning($"Unable to encode player metadata for {path}: {ex.Message}");
+                    }
+                    try { ArchiveWriter.AppendCompletion(path, endedAt, scouting); }
+                    catch (Exception ex)
+                    {
+                        ArchiveDiagnostics.Warning($"Unable to finalize GAME_MATCH archive {path}: {ex.Message}");
+                        return;
+                    }
+                }
+
+                var finalPath = TrySetFinalFileName(path, matchId, matchDate, homeName, awayName, homeGoals, awayGoals,
+                    competitionUid, competitionName);
+                lock (_gate)
+                {
+                    if (generation == _archiveGeneration) LastCompletedPath = finalPath;
+                }
+                var info = new FileInfo(finalPath);
+                (_parentStore ?? this)._catalog?.Invalidate();
+                Database?.Notify(finalPath, events is null ? null : new ArchiveEventSnapshot(info.Length, info.LastWriteTimeUtc.Ticks, events));
+                if (_retainArchiveNotice) ArchiveDiagnostics.Info($"GAME_MATCH archive saved: path={finalPath}.");
+                try
+                {
+                    if (finalizeMs.HasValue)
+                        WriteCaptureStatus(finalPath, firstTick >= 0 && firstTick <= 1 && missingTicks == 0, true,
+                            firstTick, lastTick, missingTicks, competitionUid, competitionName, finalizeMs, archivePerformance);
+                    onCompleted?.Invoke(finalPath);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    ArchiveDiagnostics.Warning($"Unable to write capture diagnostics: {finalPath}: {ex.Message}");
+                }
             }
-            LastCompletedPath = path;
-            var info = new FileInfo(path);
-            _catalog?.Invalidate();
-            Database?.Notify(path, events is null ? null : new ArchiveEventSnapshot(info.Length, info.LastWriteTimeUtc.Ticks, events));
-            // Detailed capture paths log once at their owner. The live store has
-            // no such owner, so retain its single archive-path notification.
-            if (_retainArchiveNotice) ArchiveDiagnostics.Info($"GAME_MATCH archive saved: path={path}.");
         }
     }
 

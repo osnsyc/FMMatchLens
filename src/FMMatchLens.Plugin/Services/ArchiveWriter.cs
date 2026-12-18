@@ -33,6 +33,7 @@ internal sealed class ArchiveWriter : IDisposable
     internal const byte EndRecord = 4;
     internal const byte MetadataDeltaRecord = 5;
     internal const byte RatingModelMetadataRecord = 7;
+    internal const byte PlayerScoutingRecord = 8;
     internal const uint BlockMagic = 0x324b4c42;
     internal const int MaxUncompressedChunkBytes = 16 * 1024 * 1024;
     internal const int MaxCompressedChunkBytes = 16 * 1024 * 1024;
@@ -151,11 +152,10 @@ internal sealed class ArchiveWriter : IDisposable
             }
 
             if ((!_homeManagerArchived && metadata.Home.Manager.HasValue) ||
-                (!_awayManagerArchived && metadata.Away.Manager.HasValue))
+                (!_awayManagerArchived && metadata.Away.Manager.HasValue) ||
+                HasPlayerMetadataUpdate(_metadataSnapshot, metadata))
             {
-                // A transient read failure may make the player snapshot complete
-                // before a manager is available. Emit one new full baseline when
-                // the missing static manager data becomes readable.
+                // Tactical deltas cannot fill in data for a player already in the baseline.
                 var archiveMetadata = PrepareFullMetadata(metadata);
                 var payload = ArchiveMetadataCodec.Encode(archiveMetadata, ++_metadataRevision);
                 _metadataSnapshot = metadata;
@@ -170,6 +170,22 @@ internal sealed class ArchiveWriter : IDisposable
             EnqueueLocked(new MetadataWorkItem(MetadataDeltaRecord, delta.Payload));
         }
     }
+
+    private static bool HasPlayerMetadataUpdate(RealtimeMatchMetadata previous, RealtimeMatchMetadata incoming)
+    {
+        var playersBySlot = previous.Players.ToDictionary(player => player.Slot);
+        return incoming.Players.Any(player => playersBySlot.TryGetValue(player.Slot, out var existing) &&
+            (existing.PlayerId != player.PlayerId || existing.Uid != player.Uid ||
+             existing.DisplayName != player.DisplayName || existing.ShirtName != player.ShirtName ||
+             existing.ShirtNumber != player.ShirtNumber || existing.SquadNumber != player.SquadNumber ||
+             existing.PortraitPath != player.PortraitPath ||
+             (existing.PositionFamiliarities is null && player.PositionFamiliarities is not null) ||
+             StaticProfile(existing.Profile) != StaticProfile(player.Profile) ||
+             !RealtimeMatchTimeline.AttributesEqual(existing.Attributes, player.Attributes)));
+    }
+
+    private static PlayerProfile? StaticProfile(PlayerProfile? profile) =>
+        profile is null ? null : profile with { Condition = null, Morale = null, MatchSharpness = null };
 
     private void WriteInitialMetadata(RealtimeMatchMetadata metadata)
     {
@@ -193,7 +209,7 @@ internal sealed class ArchiveWriter : IDisposable
         };
     }
 
-    public void Complete(long endedUnixMilliseconds)
+    public void Complete(long endedUnixMilliseconds, bool deferEndRecord = false)
     {
         lock (_gate)
         {
@@ -203,7 +219,7 @@ internal sealed class ArchiveWriter : IDisposable
             {
                 FlushTailFrameLocked();
                 SealChunkLocked(Environment.TickCount64);
-                EnqueueLocked(new CompleteWorkItem(endedUnixMilliseconds));
+                EnqueueLocked(new CompleteWorkItem(endedUnixMilliseconds, deferEndRecord));
                 _accepting = false;
             }
             if (!_queue.IsAddingCompleted) _queue.CompleteAdding();
@@ -369,12 +385,7 @@ internal sealed class ArchiveWriter : IDisposable
                         var completeWriteStarted = _diagnosticsEnabled ? Stopwatch.GetTimestamp() : 0;
                         var finalIndex = EncodeFinalIndex(index, totalFrames, firstTick, lastTick, homeGoals, awayGoals);
                         ArchiveBinary.WriteLengthPrefixedRecord(writer, FinalIndexRecord, finalIndex);
-                        using (var endStream = new MemoryStream())
-                        using (var endWriter = new BinaryWriter(endStream, Encoding.UTF8, leaveOpen: true))
-                        {
-                            endWriter.Write(complete.EndedUnixMilliseconds);
-                            ArchiveBinary.WriteLengthPrefixedRecord(writer, EndRecord, endStream.ToArray());
-                        }
+                        if (!complete.DeferEndRecord) WriteEndRecord(writer, complete.EndedUnixMilliseconds);
                         writer.Flush();
                         stream.Flush(flushToDisk: true);
                         CompletedEvents = _eventAccumulator?.Snapshot();
@@ -495,5 +506,27 @@ internal sealed class ArchiveWriter : IDisposable
     private abstract record WorkItem;
     private sealed record MetadataWorkItem(byte RecordType, byte[] Payload) : WorkItem;
     private sealed record ChunkWorkItem(RealtimeTickFrame[] Frames) : WorkItem;
-    private sealed record CompleteWorkItem(long EndedUnixMilliseconds) : WorkItem;
+    private sealed record CompleteWorkItem(long EndedUnixMilliseconds, bool DeferEndRecord) : WorkItem;
+
+    internal static void AppendCompletion(string path, long endedUnixMilliseconds, byte[]? scouting,
+        long? completionOffset = null, long? expectedLength = null)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.Read);
+        if (expectedLength.HasValue && stream.Length != expectedLength.Value)
+            throw new IOException("The pending archive changed during recovery.");
+        if (completionOffset.HasValue) stream.SetLength(completionOffset.Value);
+        stream.Seek(0, SeekOrigin.End);
+        using var writer = new BinaryWriter(stream, Encoding.UTF8, leaveOpen: true);
+        if (scouting is not null) ArchiveBinary.WriteLengthPrefixedRecord(writer, PlayerScoutingRecord, scouting);
+        WriteEndRecord(writer, endedUnixMilliseconds);
+        writer.Flush();
+        stream.Flush(flushToDisk: true);
+    }
+
+    private static void WriteEndRecord(BinaryWriter writer, long endedUnixMilliseconds)
+    {
+        var payload = new byte[sizeof(long)];
+        System.Buffers.Binary.BinaryPrimitives.WriteInt64LittleEndian(payload, endedUnixMilliseconds);
+        ArchiveBinary.WriteLengthPrefixedRecord(writer, EndRecord, payload);
+    }
 }

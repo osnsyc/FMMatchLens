@@ -16,6 +16,18 @@ import type { TacticalConfiguration, TacticalSnapshot } from "@/types/match"
 const hex = (value: bigint) =>
   value.toString(16).padStart(16, "0").toUpperCase()
 
+it("keeps player profiles and scouting available when a replay frame has no player statistics", () => {
+  const metadata = replayFixture().metadata
+  const attributes = { technical: { Passing: 72 }, mental: {}, physical: {}, goalkeeping: {} }
+  const attributeRanges = { Passing: { min: 12, max: 16, lowerReceived: true, upperReceived: true } }
+  const player = { ...metadata.players[0], attributes, attributeRanges }
+  const snapshot = toMatchSnapshot({ ...frame(1), players: [] }, undefined, { ...metadata, players: [player] })
+  expect(snapshot.players).toHaveLength(1)
+  expect(snapshot.players[0]).toMatchObject({ attributes, attributeRanges, isOnPitch: false, stats: {} })
+  expect(snapshot.players[0].isStarter).toBeUndefined()
+  expect(snapshot.players[0].coordinate).toBeUndefined()
+})
+
 describe("match pitch dimensions", () => {
   it("prefers venue metadata and falls back to legacy frame dimensions", () => {
     const input = { ...frame(1), halfPitchLength: 60, halfPitchWidth: 40 }

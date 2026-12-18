@@ -1173,12 +1173,13 @@ internal sealed partial class GameMatchTickHook : IDisposable
         out PlayerTickData player)
     {
         player = default;
-        if (!VirtualMemory.IsReadable(matchPlayer, Offsets.MatchPlayer.Stats + IntPtr.Size))
+        var statsOffset = Offsets.MatchPlayer.Stats;
+        if (!VirtualMemory.IsReadable(matchPlayer, statsOffset + IntPtr.Size))
         {
             return false;
         }
 
-        var stats = Marshal.ReadIntPtr(matchPlayer + Offsets.MatchPlayer.Stats);
+        var stats = Marshal.ReadIntPtr(matchPlayer + statsOffset);
         if (stats == default || !VirtualMemory.IsReadable(
                 stats,
                 Offsets.PlayerStats.RatingInputReadableSize))
@@ -1195,14 +1196,13 @@ internal sealed partial class GameMatchTickHook : IDisposable
         var y = BitConverter.Int32BitsToSingle(Marshal.ReadInt32(matchPlayer + Offsets.MatchPlayer.PositionY));
         var movementValid = ReadPlayerMovement(matchPlayer, out var speedCentimetersPerSecond, out var angleDegrees);
 
-        // Read the same signed inputs and integer conversions as the match UI.
-        // PlayerStats +0x89/+0x8A can differ at icon boundaries and are not sampled.
-        if (!_memoryReader.TryReadInt32(matchPlayer + Offsets.MatchPlayer.Condition, out var rawCondition) ||
-            !_memoryReader.TryReadInt16(matchPlayer + Offsets.MatchPlayer.Sharpness, out var rawSharpness) ||
-            !_memoryReader.TryReadByte(matchPlayer + Offsets.MatchPlayer.Morale, out var rawMorale))
-        {
-            return false;
-        }
+        // Prefer the UI inputs. A missing status read should preserve the player's statistics.
+        var condition = _memoryReader.TryReadInt32(matchPlayer + Offsets.MatchPlayer.Condition, out var rawCondition)
+            ? rawCondition / 10000 : ReadByteDirect(stats + Offsets.PlayerStats.OverallPhysicalCondition);
+        var sharpness = _memoryReader.TryReadInt16(matchPlayer + Offsets.MatchPlayer.Sharpness, out var rawSharpness)
+            ? rawSharpness / 100 : ReadByteDirect(stats + Offsets.PlayerStats.MatchSharpness);
+        int? morale = _memoryReader.TryReadByte(matchPlayer + Offsets.MatchPlayer.Morale, out var rawMorale)
+            ? Math.Clamp((int)unchecked((sbyte)rawMorale), 1, 20) : null;
 
         player = new PlayerTickData(
             Slot: slot,
@@ -1220,8 +1220,8 @@ internal sealed partial class GameMatchTickHook : IDisposable
             SubbedOffMinute: subbedOff,
             Penalties: ReadByteDirect(stats + Offsets.PlayerStats.Penalties),
             OwnGoals: ReadByteDirect(stats + Offsets.PlayerStats.OwnGoals),
-            OverallPhysicalCondition: rawCondition / 10000,
-            MatchSharpness: rawSharpness / 100,
+            OverallPhysicalCondition: condition,
+            MatchSharpness: sharpness,
             Goals: ReadByteDirect(stats + Offsets.PlayerStats.Goals),
             Assists: ReadByteDirect(stats + Offsets.PlayerStats.Assists),
             Xg: ReadFloatDirect(stats + Offsets.PlayerStats.Xg),
@@ -1256,7 +1256,7 @@ internal sealed partial class GameMatchTickHook : IDisposable
             SavesParried: ReadByteDirect(stats + Offsets.PlayerStats.SavesParried),
             SavesTipped: ReadByteDirect(stats + Offsets.PlayerStats.SavesTipped),
             DistanceM: ReadFloatDirect(stats + Offsets.PlayerStats.DistanceM),
-            Morale: Math.Clamp((int)unchecked((sbyte)rawMorale), 1, 20),
+            Morale: morale,
             Npxg: ReadFloatDirect(stats + Offsets.PlayerStats.Npxg),
             XgFaced: ReadFloatDirect(stats + Offsets.PlayerStats.XgFaced),
             XgOnTargetFaced: ReadFloatDirect(stats + Offsets.PlayerStats.XgOnTargetFaced),
@@ -1823,33 +1823,40 @@ internal sealed partial class GameMatchTickHook : IDisposable
     private Action? CaptureMetadataPayload(CaptureSession session, in GameMatchTickRecord source, string? date)
     {
         var metadata = new List<RealtimePlayerMetadata>(source.PlayerCount);
+        Dictionary<uint, int>? newScoutingIndices = null;
         CaptureTeamPlayerMetadata(
             metadata,
+            session,
+            ref newScoutingIndices,
             source.HomeTeam,
             source.HomePlayerCount,
             TeamSide.Home,
             slotOffset: 0);
         CaptureTeamPlayerMetadata(
             metadata,
+            session,
+            ref newScoutingIndices,
             source.AwayTeam,
             source.AwayPlayerCount,
             TeamSide.Away,
             slotOffset: source.HomePlayerCount);
 
-        if (metadata.Count > 0)
+        if (metadata.Count > 0 && session.Timeline.GetStatus().MatchId is { } matchId)
         {
             var homeMetadata = ReadTeamMetadata(source.HomeTeam, "Home");
             var awayMetadata = ReadTeamMetadata(source.AwayTeam, "Away");
             var competition = ReadCompetitionMetadata(source.MatchAddress);
             var (stageName, roundName, legName) = ReadFixtureNames(source.MatchAddress);
             return () => session.Timeline.SetMetadata(homeMetadata, awayMetadata, metadata, date, competition,
-                stageName, roundName, legName);
+                stageName, roundName, legName, newScoutingIndices, matchId);
         }
         return null;
     }
 
     private void CaptureTeamPlayerMetadata(
         List<RealtimePlayerMetadata> metadata,
+        CaptureSession session,
+        ref Dictionary<uint, int>? newScoutingIndices,
         nint team,
         int playerCount,
         TeamSide teamSide,
@@ -1893,6 +1900,33 @@ internal sealed partial class GameMatchTickHook : IDisposable
             }
 
             var positionFamiliarities = ReadPlayerPositionFamiliarities(person);
+            PlayerAttributes? attributes;
+            if (playerUid is { } uid)
+            {
+                if (!session.ExactAttributes.TryGetValue(uid, out attributes))
+                {
+                    attributes = ReadPlayerAttributes(person);
+                    if (attributes?.Traits is not null)
+                    {
+                        const int start = Offsets.ActualPlayer.Crossing;
+                        const int length = Offsets.ActualPlayer.Concentration - start + 1;
+                        if (VirtualMemory.IsReadable(person + Offsets.Person.ActualPlayerDelta + start, length))
+                            session.ExactAttributes.Add(uid, attributes);
+                    }
+                }
+                if (!session.ScoutingPersonIndices.ContainsKey(uid) &&
+                    _memoryReader.TryReadInt32(person + Offsets.Person.DatabaseIndex, out var index) &&
+                    index is >= 0 and < Offsets.Person.InvalidPackedDatabaseIndex)
+                {
+                    session.ScoutingPersonIndices.Add(uid, index);
+                    if (session.Timeline.Reads is not null)
+                        (newScoutingIndices ??= new()).Add(uid, index);
+                }
+            }
+            else
+            {
+                attributes = ReadPlayerAttributes(person);
+            }
 
             metadata.Add(new RealtimePlayerMetadata(
                 slot,
@@ -1907,7 +1941,7 @@ internal sealed partial class GameMatchTickHook : IDisposable
                 displayName,
                 null,
                 ReadPlayerProfile(person, fullContract),
-                ReadPlayerAttributes(person),
+                attributes,
                 null,
                 null,
                 positionFamiliarities,
@@ -2911,7 +2945,7 @@ internal sealed partial class GameMatchTickHook : IDisposable
         {
             session.Invalidated = true;
         }
-        if (finished) session.Timeline.MarkEnded(session.Animated);
+        if (finished) session.CompleteArchive();
         else session.Timeline.MarkInterrupted(session.Animated);
         _activeSession = null;
         session.Momentum.Dispose();
@@ -3716,6 +3750,8 @@ internal sealed partial class GameMatchTickHook : IDisposable
         public readonly long SimulationGeneration = simulationGeneration;
         public readonly MatchInstanceIdentity Identity = identity;
         public readonly RealtimeMatchTimeline Timeline = timeline;
+        public readonly Dictionary<uint, PlayerAttributes> ExactAttributes = new();
+        public readonly Dictionary<uint, int> ScoutingPersonIndices = new();
         public volatile bool Invalidated;
         public bool CanReadMetadata = true;
         public long LastMetadataTimestamp;
@@ -3724,6 +3760,13 @@ internal sealed partial class GameMatchTickHook : IDisposable
         public bool EndObserved, FinalFrameQueued, FinalFrameRejected;
         public int ClearedTeamObservations;
         public int UnreadableObservations;
+
+        public void CompleteArchive(Action<string>? onCompleted = null)
+        {
+            Timeline.MarkEnded(Animated, ScoutingPersonIndices, onCompleted);
+            ScoutingPersonIndices.Clear();
+            ExactAttributes.Clear();
+        }
     }
 
     private enum SessionIdentityProbe { Busy, Unreadable, Readable }

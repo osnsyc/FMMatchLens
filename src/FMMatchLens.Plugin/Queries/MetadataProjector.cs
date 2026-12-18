@@ -23,7 +23,7 @@ internal sealed partial class MatchView
                 p.ShirtName,
                 p.SquadNumber, p.Position, Asset("person", p.Uid, p.PortraitPath),
                 p.Profile is { } profile ? ProjectPlayerProfileSnapshot(profile) : null, attributes,
-                Tactical(p.InPossession), Tactical(p.OutOfPossession), p.PositionFamiliarities);
+                Tactical(p.InPossession), Tactical(p.OutOfPossession), p.PositionFamiliarities, p.AttributeRanges);
             players.Add(new(p.Slot, p.PlayerId, p.Uid is > 0 ? p.Uid : null, (Side)p.Team, p.DisplayName, p.ShirtNumber, details));
         }
         var competition = metadata.Competition is { } c

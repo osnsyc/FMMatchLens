@@ -534,6 +534,9 @@ internal static class Offsets
     public static class Person
     {
         public const int ActualPlayerDelta = -0x288;
+        public const int DatabaseIndex = 0x08;
+        // The low 23 bits encode the record index; all ones denotes an invalid record.
+        public const int InvalidPackedDatabaseIndex = 0x7FFFFF;
         public const int Uid = 0x0C;
         // Legacy candidates: neither a gender bit/mask nor its encoding has
         // been verified for FM27. Do not infer gender from these raw bytes.

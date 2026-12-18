@@ -1,4 +1,6 @@
 using System.Reflection;
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
 using System.Runtime.Loader;
 
 internal static class DistributionChecks
@@ -19,7 +21,20 @@ internal static class DistributionChecks
         try
         {
             var assembly = context.LoadFromAssemblyPath(Path.Combine(directory, "FMMatchLens.Plugin.dll"));
-            var reference = assembly.GetReferencedAssemblies().Single(a => a.Name == "FMMatchLens.Contracts");
+            var references = assembly.GetReferencedAssemblies();
+            if (references.Any(a => a.Name is "FM.UI" or "SI.Bindable" or "SI.Core" or "SI.Interop"))
+                throw new Exception("The staged plugin must resolve FM scouting assemblies at runtime.");
+            using (var file = File.OpenRead(assembly.Location))
+            using (var pe = new PEReader(file))
+            {
+                // Inspect definitions without resolving the host's BepInEx assemblies.
+                var metadata = pe.GetMetadataReader();
+                if (!metadata.TypeDefinitions.Select(metadata.GetTypeDefinition).Any(type =>
+                    metadata.StringComparer.Equals(type.Namespace, "FMMatchLens.Plugin.Services") &&
+                    metadata.StringComparer.Equals(type.Name, "GameScoutingBindings")))
+                    throw new Exception("The staged plugin does not contain the runtime scouting adapter.");
+            }
+            var reference = references.Single(a => a.Name == "FMMatchLens.Contracts");
             var contracts = context.LoadFromAssemblyPath(Path.Combine(directory, "FMMatchLens.Contracts.dll"));
             if (contracts.GetName().Version != reference.Version || context.LoadFromAssemblyName(reference) != contracts ||
                 contracts.GetType("FMMatchLens.Contracts.LensApi") is null)
