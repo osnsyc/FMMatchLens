@@ -189,7 +189,7 @@ it("continues with JSON when the only captured tick is still mutable", async () 
   expect(frames.map((frame) => frame.tick)).toEqual([1])
 })
 
-it.each([
+it.each<Record<string, string>>([
   { "X-FMMatchLens-Frame-Count": "3" },
   {
     "X-FMMatchLens-Through": JSON.stringify({ ...through, sessionId: "other" }),

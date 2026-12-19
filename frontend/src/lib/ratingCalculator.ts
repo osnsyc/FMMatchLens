@@ -470,7 +470,7 @@ export function calculateRatingContribution(source: RatingCalculationInput): Rat
 
 export function decodeLiveRatingInputs(
   value: RealtimeRatingInputs,
-  player: { team: TeamSide; rating: number },
+  player: RealtimePlayerRatingSource,
   model: RealtimeRatingModel,
   configuration: RatingWeightConfiguration = observedRatingWeightConfiguration,
   currentTick?: number,

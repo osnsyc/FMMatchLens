@@ -87,7 +87,7 @@ describe("heatmap density", () => {
       const halftime = keeperFrame(2, -1, 45)
       if (transition === "missing") halftime.tactics = null
       // No possession during the change of ends: these are not play samples.
-      halftime.possessionTeam = null
+      halftime.possessionTeam = undefined
       engine.appendFrame(halftime)
       const secondHalf = keeperFrame(2, 1, 46)
       secondHalf.tactics = null

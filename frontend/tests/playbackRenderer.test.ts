@@ -23,7 +23,10 @@ vi.mock("pixi.js", () => {
     destroy() {}
   }
   class Graphics {
-    constructor(public options?: unknown) {}
+    options?: unknown
+    constructor(options?: unknown) {
+      this.options = options
+    }
     context: unknown
     visible = true
     clear() {
@@ -187,20 +190,17 @@ describe("shared motion renderer ownership", () => {
 })
 
 describe("playback goalkeeper colors", () => {
-  const players = [
+  const players = ([
     { playerId: 1, team: "home", isGoalkeeper: true },
     { playerId: 2, team: "away", isGoalkeeper: true },
     { playerId: 3, team: "home", isGoalkeeper: false },
-  ].map(
-    (player) =>
-      ({
-        ...player,
-        x: 50,
-        y: 50,
-        velocityXPerTick: 0,
-        velocityYPerTick: 0,
-      }) as const
-  )
+  ] as const).map((player) => ({
+    ...player,
+    x: 50,
+    y: 50,
+    velocityXPerTick: 0,
+    velocityYPerTick: 0,
+  }))
   const goalkeeperPlayback: TacticalPlayback = {
     ...playback,
     frames: [{ tick: 10, players }],

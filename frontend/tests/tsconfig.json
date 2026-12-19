@@ -2,6 +2,7 @@
   "extends": "../tsconfig.app.json",
   "compilerOptions": {
     "tsBuildInfoFile": "../node_modules/.tmp/tsconfig.tests.tsbuildinfo",
+    "lib": ["ES2023", "ES2024.Promise", "DOM"],
     "types": ["vite/client", "vitest/globals", "node"],
     "paths": {
       "@/*": ["../src/*"]
@@ -9,9 +10,7 @@
   },
   "include": [
     "../src/vite-env.d.ts",
-    "replay/**/*.ts",
-    "report/**/*.ts",
-    "report/**/*.tsx",
-    "vitest.benchmark.config.ts"
+    "**/*.ts",
+    "**/*.tsx"
   ]
 }

@@ -10,10 +10,15 @@ import type { MatchPlayer } from "@/types/match"
 const bounds = (min: number, max = min) => ({ min, max })
 
 describe("player attribute visibility", () => {
-  const player = {
+  const player: MatchPlayer = {
+    id: 1,
+    name: "Player",
+    team: "home",
+    isOnPitch: true,
+    stats: { goals: 0, assists: 0 },
     attributes: { technical: {}, mental: { "Off The Ball": 75 }, physical: {}, goalkeeping: {} },
     attributeRanges: { Movement: { min: 10, max: 17, lowerReceived: true, upperReceived: true } },
-  } as MatchPlayer
+  }
 
   it("uses exact values in Full and only game observations in Game Rules", () => {
     expect(visiblePlayerAttribute(player, "Off The Ball", "all")).toEqual(bounds(15))

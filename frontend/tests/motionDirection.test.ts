@@ -60,6 +60,7 @@ describe("fixed home-left-to-right motion display", () => {
             isOnPitch: true,
             isGoalkeeper: true,
             position: "GK",
+            stats: { goals: 0, assists: 0 },
           },
         ],
         [
@@ -72,6 +73,7 @@ describe("fixed home-left-to-right motion display", () => {
             isOnPitch: true,
             isGoalkeeper: true,
             position: "GK",
+            stats: { goals: 0, assists: 0 },
           },
         ],
       ])

@@ -61,11 +61,14 @@ describe("appearance persistence", () => {
 
   it("migrates and removes the legacy key", () => {
     const values = new Map([[LEGACY_THEME_STORAGE_KEY, "light"]])
-    const storage = {
-      getItem: (key: string) => values.get(key) ?? null,
-      setItem: (key: string, value: string) => values.set(key, value),
-      removeItem: (key: string) => { values.delete(key) },
-    } as Storage
+    const storage: Storage = {
+      get length() { return values.size },
+      clear: () => values.clear(),
+      key: (index) => Array.from(values.keys())[index] ?? null,
+      getItem: (key) => values.get(key) ?? null,
+      setItem: (key, value) => { values.set(key, value) },
+      removeItem: (key) => { values.delete(key) },
+    }
     expect(loadAppearance(storage).schemePreference).toBe("light")
     expect(values.has(LEGACY_THEME_STORAGE_KEY)).toBe(false)
     expect(values.has(APPEARANCE_STORAGE_KEY)).toBe(true)

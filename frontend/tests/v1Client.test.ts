@@ -235,7 +235,7 @@ it("does not count a replaced tick twice, even between pages", () => {
 })
 it("accepts LAN HTTP discovery and reuses blobs from the selected backend", async () => {
   const api = client()
-  const fetcher = vi.fn(
+  const fetcher = vi.fn<typeof fetch>(
     async () => new Response(new Blob(["test"], { type: "image/png" }))
   )
   vi.stubGlobal("fetch", fetcher)

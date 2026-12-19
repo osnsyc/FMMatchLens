@@ -7,6 +7,23 @@ import { decodeRealtimeRatingInputs } from "@/lib/ratingCalculator"
 import type { RealtimeRatingInputs } from "@/api/realtimeMatch"
 import type { LiveMotionSource } from "@/api/liveMotionSource"
 
+function through(matchId: string, revision: number): Batch["through"] {
+  return {
+    availability: "ready",
+    state: "live",
+    sessionId: "s",
+    matchId,
+    revision: String(revision),
+    frameRevision: String(revision),
+    metadataRevision: "1",
+    tacticsRevision: "0",
+    eventSequence: "0",
+    frameCount: revision,
+    missingTicks: "0",
+    pomSettled: false,
+  }
+}
+
 const state = vi.hoisted(() => ({
   setMatch: vi.fn(),
   sink: undefined as LiveSink | undefined,
@@ -72,11 +89,12 @@ it("keeps rating event prefixes when JSON resumes after an archive snapshot", ()
   }
   state.sink!.reset(first.matchId)
   state.sink!.page({
+    through: through(first.matchId, 1),
     frames: [first],
     rows: [],
     frameRevision: "1",
     last: false,
-  } as Batch)
+  })
   for (const tick of [2, 3]) {
     const next = frame(tick)
     next.players[0] = {
@@ -89,10 +107,11 @@ it("keeps rating event prefixes when JSON resumes after an archive snapshot", ()
       },
     }
     state.sink!.page({
+      through: through(next.matchId, tick),
       frames: [next],
       rows: [{ operation: "append", frameRevision: String(tick) }],
       last: true,
-    } as Batch)
+    })
   }
   const restored = source.ingestMovementFrames.mock.calls
     .flatMap((call) => call[0])
@@ -111,10 +130,11 @@ it("does not replace a newer WS correction with an older same-tick history frame
   state.sink!.current(latest)
   expect(state.setMatch.mock.lastCall?.[0].value.score.home).toBe(1)
   state.sink!.page({
+    through: through(old.matchId, 1),
     frames: [old],
     rows: [{ operation: "append", frameRevision: "1" }],
     last: true,
-  } as Batch)
+  })
   expect(state.setMatch.mock.lastCall?.[0].value.score.home).toBe(1)
 })
 
