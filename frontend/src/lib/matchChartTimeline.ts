@@ -33,28 +33,3 @@ export function buildXgChartTimeline(
   }
   return [...byMinute.values()].sort((left, right) => left.minute - right.minute)
 }
-
-export function bucketMomentumMinutes(
-  points: readonly { minute: number; value: number }[],
-  coveredThrough?: number,
-) {
-  const lastMinute = latestChartMinute(points)
-  if (coveredThrough != null && lastMinute <= coveredThrough) return []
-  const lastBucket = Math.max(0, Math.ceil(lastMinute / 5) - 1)
-  const buckets = new Map<number, { total: number; count: number }>()
-
-  for (const { minute, value } of points) {
-    if (coveredThrough != null && minute <= coveredThrough) continue
-    const bucketIndex = Math.min(lastBucket, Math.floor(minute / 5))
-    const bucket = buckets.get(bucketIndex) ?? { total: 0, count: 0 }
-    bucket.total += value
-    bucket.count += 1
-    buckets.set(bucketIndex, bucket)
-  }
-
-  return [...buckets].map(([index, { total, count }]) => ({
-    startMinute: Math.max(index * 5, coveredThrough ?? 0),
-    endMinute: Math.min((index + 1) * 5, Math.max(1, lastMinute)),
-    value: total / count,
-  }))
-}

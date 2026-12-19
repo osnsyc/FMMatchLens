@@ -1,3 +1,4 @@
+import { initialMomentumPeriods, updateMomentumPeriods } from "@/api/replay/momentumPeriods"
 import { HeatmapDerivations, type HeatmapDerivationsState } from "@/api/heatmap"
 import {
   attachAuxiliaryEventAnnotations,
@@ -24,6 +25,7 @@ import type {
 import type {
   MatchEvent,
   MatchMomentumPoint,
+  MomentumPeriod,
   TacticalEventPoint,
   TeamSide,
   XgShotConfidence,
@@ -57,6 +59,7 @@ const SHOT_MATCH_WINDOW_TICKS = 96
 
 export type HistoricalDerivationsState = {
   previous?: RealtimeFrame
+  momentumPeriods: readonly MomentumPeriod[]
   xg: XgTimelinePoint[]
   events: MatchEvent[]
   tactical: Array<[number, TacticalEventPoint]>
@@ -76,6 +79,7 @@ export type HistoricalDerivationsState = {
 /** Shared incremental history engine used by both live capture and replay. */
 export class HistoricalDerivations {
   private previous?: RealtimeFrame
+  private momentumPeriods = initialMomentumPeriods
   private xg: XgTimelinePoint[] = [{ minute: 0, home: 0, away: 0 }]
   private events: MatchEvent[] = []
   private tactical = new Map<number, TacticalEventPoint>()
@@ -108,6 +112,7 @@ export class HistoricalDerivations {
 
   reset() {
     this.previous = undefined
+    this.momentumPeriods = initialMomentumPeriods
     this.xg = [{ minute: 0, home: 0, away: 0 }]
     this.events = []
     this.tactical.clear()
@@ -160,6 +165,9 @@ export class HistoricalDerivations {
       ),
     }
 
+    this.momentumPeriods = updateMomentumPeriods(
+      this.momentumPeriods, frame, this.previous?.displayTick, streams.momentum.tail
+    )
     this.appendXg(frame)
     this.applyMomentumRevision(streams.momentum, false)
     this.applyMomentumRevision(streams.rollingMomentum, true)
@@ -218,6 +226,7 @@ export class HistoricalDerivations {
       this.rollingDirty = false
     }
     return {
+      momentumPeriods: this.momentumPeriods,
       xgTimeline: this.xgOutput,
       events: this.eventsOutput,
       tacticalEvents: this.tacticalOutput,
@@ -231,6 +240,7 @@ export class HistoricalDerivations {
   exportState(): HistoricalDerivationsState {
     return {
       previous: this.previous,
+      momentumPeriods: this.momentumPeriods,
       xg: this.xg.slice(),
       events: this.events.slice(),
       tactical: [...this.tactical],
@@ -256,6 +266,7 @@ export class HistoricalDerivations {
 
   restoreState(state: HistoricalDerivationsState) {
     this.previous = state.previous
+    this.momentumPeriods = state.momentumPeriods
     this.xg = state.xg.slice()
     this.events = state.events.slice()
     this.tactical = new Map(state.tactical)

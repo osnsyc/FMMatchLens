@@ -10,6 +10,7 @@ import type {
   HeatmapSnapshot,
   MatchEvent,
   MatchMomentumPoint,
+  MomentumPeriod,
   TacticalEventPoint,
   XgShotPoint,
   XgTimelinePoint,
@@ -45,6 +46,7 @@ export type ReplayArchive = {
 }
 
 export type HistoricalDerivationSnapshot = {
+  momentumPeriods: readonly MomentumPeriod[]
   xgTimeline: XgTimelinePoint[]
   events: MatchEvent[]
   tacticalEvents: TacticalEventPoint[]

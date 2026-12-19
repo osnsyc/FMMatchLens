@@ -11,6 +11,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts"
+import { barMinutes, initialMomentumPeriods, ticksPerMinute, updateMomentumPeriods } from "@/api/replay/momentumPeriods"
 import { useStoredChoice } from "@/hooks/useStoredPreference"
 
 import { MomentumEventMap } from "@/components/MomentumEventMap"
@@ -19,8 +20,9 @@ import { ChartContainer, ChartTooltip, type ChartConfig } from "@/components/ui/
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card"
 import { NativeTabs } from "@/components/ui/tabs"
 import { samePlayerLabels } from "@/lib/matchRenderEquality"
-import { bucketMomentumMinutes, latestChartMinute, matchChartAxis } from "@/lib/matchChartTimeline"
-import type { MatchSnapshot, TacticalEventPoint, TeamSide, XgTimelinePoint } from "@/types/match"
+import { latestChartMinute, matchChartAxis } from "@/lib/matchChartTimeline"
+import { cn } from "@/lib/utils"
+import type { MatchEvent, MatchMomentumPoint, MatchPlayer, MatchSnapshot, MomentumPeriod, TacticalEventPoint, TeamSide, XgTimelinePoint } from "@/types/match"
 import { useTheme } from "@/components/theme-provider"
 import { goalIconUrl } from "@/lib/goalIcon"
 import { ReportGoalMarker } from "@/features/match-report/ReportGoalMarker"
@@ -42,17 +44,16 @@ type MomentumPoint = {
   awayWeight?: number
 }
 
-type MomentumBar = MomentumPoint & {
+type Sample = { minute: number; value: number; timeTicks?: number }
+
+type MomentumBar = Sample & {
   startMinute: number
   endMinute: number
+  homeWeight?: number
+  awayWeight?: number
 }
 
-type GoalMarker = {
-  id: string
-  minute: number
-  team: TeamSide
-  title: string
-}
+type Periods = readonly MomentumPeriod[]
 
 const eventWeights: Partial<Record<TacticalEventPoint["metricId"], number>> = {
   goals: 0.5,
@@ -79,19 +80,22 @@ export const Momentum = memo(function Momentum({ match, reportMode = false }: Mo
   const showsChart = mode !== "eventMap"
   const homeColor = match.home.color ?? "var(--team-home-fallback)"
   const awayColor = match.away.color ?? "var(--team-away-fallback)"
+  const periods = mode === "bars" ? momentumPeriodsForMatch(match) : null
   const rollingPoints = useMemo(
-    () => showsChart ? buildMomentumPoints(match.rollingMomentum) : [],
-    [match.rollingMomentum, showsChart],
+    () => mode === "line" ? buildMomentumPoints(match.rollingMomentum) : [],
+    [match.rollingMomentum, mode],
   )
-  const needsNativePoints = mode === "bars" || (mode === "line" && rollingPoints.length === 0)
+  const needsNativePoints = mode === "line" && rollingPoints.length === 0
   const nativePoints = useMemo(
     () => needsNativePoints ? buildMomentumPoints(match.momentum) : [],
     [match.momentum, needsNativePoints],
   )
-  const needsEstimate = showsChart && rollingPoints.length === 0 && nativePoints.length === 0
+  const needsEstimate = mode === "line"
+    ? rollingPoints.length === 0 && nativePoints.length === 0
+    : mode === "bars" && !match.rollingMomentum.length && !match.momentum.length
   const estimatedPoints = useMemo(
-    () => needsEstimate ? buildEstimatedMomentum(match.clock.minute, match.xgTimeline, match.tacticalEvents) : [],
-    [match.clock.minute, match.tacticalEvents, match.xgTimeline, needsEstimate],
+    () => needsEstimate ? buildEstimatedMomentum(match.clock.minute, match.xgTimeline, match.tacticalEvents, periods) : [],
+    [match.clock.minute, match.tacticalEvents, match.xgTimeline, needsEstimate, periods],
   )
   const minutePoints = rollingPoints.length ? rollingPoints : nativePoints.length ? nativePoints : estimatedPoints
   const linePoints = useMemo(
@@ -100,34 +104,24 @@ export const Momentum = memo(function Momentum({ match, reportMode = false }: Mo
   )
   const goalLabel = t("squad.goal")
   const goalMarkers = useMemo(
-    () => showsChart ? buildGoalMarkers(match.events, match.players, goalLabel) : [],
-    [goalLabel, match.events, match.players, showsChart],
-  )
-  const nativeBars = useMemo(
-    () => mode === "bars" ? buildNativeBars(nativePoints) : [],
-    [mode, nativePoints],
+    () => showsChart ? buildMomentumGoalMarkers(match.events, match.players, goalLabel, periods) : [],
+    [goalLabel, match.events, match.players, periods, showsChart],
   )
   const bars = useMemo(
-    () => {
-      if (mode !== "bars") return []
-      // Native phase bars may end before the rolling samples used by the line.
-      const lastNativeBar = nativeBars.at(-1)
-      if (!lastNativeBar) return buildFiveMinuteBars(minutePoints)
-      if (!rollingPoints.length) return nativeBars
-      const supplementalBars = buildFiveMinuteBars(rollingPoints, lastNativeBar.endMinute)
-      return supplementalBars.length ? [...nativeBars, ...supplementalBars] : nativeBars
-    },
-    [minutePoints, mode, nativeBars, rollingPoints],
+    () => periods ? buildMomentumBars(
+      periods, match.clock.minute, match.momentum,
+      match.rollingMomentum.length ? match.rollingMomentum : estimatedPoints,
+    ) : [],
+    [match.clock.minute, match.momentum, match.rollingMomentum, estimatedPoints, periods],
   )
-  const data = mode === "line" ? linePoints : bars
+  const data: (MomentumPoint | MomentumBar)[] = mode === "line" ? linePoints : bars
   const { end: domainEnd, ticks: xTicks } = useMemo(
-    () => matchChartAxis(Math.max(
+    () => matchChartAxis(periods ? (periods.length > 2 ? 120 : 90) : Math.max(
       match.clock.minute,
       latestChartMinute(minutePoints),
       latestChartMinute(goalMarkers),
-      mode === "bars" ? (bars.at(-1)?.endMinute ?? 0) : 0,
     )),
-    [bars, goalMarkers, match.clock.minute, minutePoints, mode],
+    [periods, goalMarkers, match.clock.minute, minutePoints],
   )
 
   const chartConfig = {
@@ -166,7 +160,14 @@ export const Momentum = memo(function Momentum({ match, reportMode = false }: Mo
             pitchDimensions={match.pitchDimensions}
           />
         ) : (
-          <ChartContainer config={chartConfig} className={`aspect-auto min-h-0 min-w-0 flex-1 overflow-hidden pb-3 pt-0 ${reportMode ? "px-6" : "px-3"}`}>
+          <ChartContainer
+            config={chartConfig}
+            className={cn(
+              "aspect-auto min-h-0 min-w-0 flex-1 overflow-hidden pb-3 pt-0",
+              reportMode ? "px-6" : "px-3",
+              mode === "bars" && "[&:has([data-popup-open])_:is(.recharts-tooltip-wrapper,.recharts-tooltip-cursor)]:hidden",
+            )}
+          >
             <ComposedChart data={data} margin={{ top: 4, right: 12, bottom: 4, left: 0 }}>
               {colorblind && mode === "bars" && (
                 <defs>
@@ -291,7 +292,7 @@ export const Momentum = memo(function Momentum({ match, reportMode = false }: Mo
                         <GoalMarkerLabel
                           reportMode={reportMode}
                           color={color}
-                          title={marker.title}
+                          titles={marker.titles}
                           side={isHome ? "top" : "bottom"}
                         />
                       )}
@@ -307,6 +308,130 @@ export const Momentum = memo(function Momentum({ match, reportMode = false }: Mo
   )
 }, sameMomentumProps)
 
+// A standalone snapshot has the current display clock, but no earlier frame history.
+function momentumPeriodsForMatch(match: Pick<MatchSnapshot, "momentumPeriods" | "period" | "clock">) {
+  if (match.momentumPeriods) return match.momentumPeriods
+  const { period, clock } = match
+  const displayTick = clock.minute * ticksPerMinute + clock.second * 4
+  return updateMomentumPeriods(initialMomentumPeriods, { period, tick: clock.elapsedTick, displayTick }, undefined, [])
+}
+
+function isPlayingTime(periods: Periods, event: { minute: number; tick?: number }) {
+  const { tick, minute } = event
+  return periods.some((period) => tick == null
+    ? minute >= period.startMinute && minute < period.endMinute
+    : tick >= period.startTick && tick < period.endTick)
+}
+
+/** Native and rolling timestamps count elapsed time, including earlier stoppages.
+ * Chart slots and their tooltips always use five minutes of the display clock. */
+function buildMomentumBars(
+  periods: Periods,
+  currentMinute: number,
+  native: readonly MatchMomentumPoint[],
+  samples: readonly Sample[],
+): MomentumBar[] {
+  const bars: MomentumBar[] = []
+  for (const { startTick, endTick, startMinute, endMinute, windowEnds } of periods) {
+    const seeded = windowEnds.length === (endMinute - startMinute) / barMinutes
+    const windows = new Map<number, MatchMomentumPoint>()
+    for (const point of native) {
+      if (!Number.isFinite(point.value) || !(point.timeTicks > startTick && point.timeTicks <= endTick)) continue
+      if (seeded) {
+        const index = windowEnds.indexOf(point.timeTicks)
+        if (index !== -1) windows.set(index + 1, point)
+        continue
+      }
+      // Partial archives may lack the initial seed. Keep only the endpoint
+      // closest to each regular five-minute boundary.
+      const elapsed = point.timeTicks - startTick
+      const minute = Math.max(1, Math.round(elapsed / ticksPerMinute))
+      const slot = Math.ceil(minute / barMinutes)
+      const target = startTick + slot * barMinutes * ticksPerMinute
+      const previous = windows.get(slot)
+      if (!previous || Math.abs(point.timeTicks - target) < Math.abs(previous.timeTicks - target)) {
+        windows.set(slot, point)
+      }
+    }
+
+    const fallback = new Map<number, { total: number; count: number }>()
+    for (const sample of samples) {
+      const minute = sample.timeTicks == null
+        ? sample.minute - startMinute
+        : (sample.timeTicks - startTick) / ticksPerMinute
+      if (!(minute > 0 && minute <= endMinute - startMinute) || !Number.isFinite(sample.value)) continue
+      const slot = Math.ceil(minute / barMinutes)
+      if (windows.has(slot)) continue
+      const bucket = fallback.get(slot) ?? { total: 0, count: 0 }
+      bucket.total += Math.max(-1, Math.min(1, sample.value))
+      bucket.count++
+      fallback.set(slot, bucket)
+    }
+
+    for (let start = startMinute; start < endMinute && start <= currentMinute; start += barMinutes) {
+      const slot = (start - startMinute) / barMinutes + 1
+      const point = windows.get(slot)
+      const bucket = fallback.get(slot)
+      const value = point?.value ?? (bucket ? bucket.total / bucket.count : undefined)
+      if (value == null) continue
+      bars.push({
+        ...point,
+        startMinute: start,
+        endMinute: start + barMinutes,
+        minute: start + barMinutes / 2,
+        value: Math.max(-1, Math.min(1, value)),
+      })
+    }
+  }
+  return bars
+}
+
+type GoalMarker = {
+  id: string
+  minute: number
+  team: TeamSide
+  titles: string[]
+}
+
+function formatTime(seconds: number) {
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`
+}
+
+function buildMomentumGoalMarkers(
+  events: readonly MatchEvent[],
+  players: readonly Pick<MatchPlayer, "id" | "team" | "name">[],
+  goalLabel: string,
+  periods: readonly MomentumPeriod[] | null,
+): GoalMarker[] {
+  const markers = new Map<string, GoalMarker>()
+  for (const event of events) {
+    if (event.type !== "goal" && event.type !== "own_goal") continue
+    const player = players.find((candidate) => candidate.id === event.playerId)
+    const eventTeam = event.team ?? player?.team
+    if (!eventTeam) continue
+    const team = event.type === "own_goal"
+      ? eventTeam === "home" ? "away" : "home"
+      : eventTeam
+
+    // Only the bar chart pins goals to the end of a period. Elapsed ticks
+    // distinguish first-half added time from the same minute after kick-off.
+    const { tick } = event
+    const period = periods?.findLast((p) => tick == null ? event.minute >= p.startMinute : tick >= p.startTick)
+    const minute = period ? Math.min(event.minute, period.endMinute) : event.minute
+    const seconds = period && tick != null
+      ? period.startMinute * 60 + Math.floor((tick - period.startTick) / 4)
+      : Math.round(Math.max(0, event.minute) * 60)
+    const title = `${formatTime(seconds)} · ${goalLabel}${player ? ` · ${player.name}` : ""}`
+
+    // Give co-located goals a single hover target so every scorer is reachable.
+    const id = periods ? `${team}-${minute}` : event.id
+    const marker = markers.get(id)
+    if (marker) marker.titles.push(title)
+    else markers.set(id, { id, minute, team, titles: [title] })
+  }
+  return [...markers.values()]
+}
+
 function buildMomentumPoints(points: MatchSnapshot["momentum"]): MomentumPoint[] {
   if (!points?.length) return []
   return points
@@ -319,8 +444,11 @@ function buildEstimatedMomentum(
   currentMinute: number,
   xgTimeline: MatchSnapshot["xgTimeline"],
   tacticalEvents: MatchSnapshot["tacticalEvents"],
+  periods: readonly MomentumPeriod[] | null,
 ): MomentumPoint[] {
-  const throughMinute = Math.ceil(Math.max(currentMinute, latestChartMinute(xgTimeline), latestChartMinute(tacticalEvents)))
+  const throughMinute = periods
+    ? Math.min(currentMinute, periods.at(-1)?.endMinute ?? 90)
+    : Math.ceil(Math.max(currentMinute, latestChartMinute(xgTimeline), latestChartMinute(tacticalEvents)))
   const raw = Array.from({ length: throughMinute + 1 }, () => 0)
   const xgByMinute = cumulativeXgByMinute(xgTimeline, throughMinute)
 
@@ -332,7 +460,7 @@ function buildEstimatedMomentum(
   }
 
   for (const event of tacticalEvents) {
-    if (event.minute < 0 || event.minute > throughMinute) continue
+    if (event.minute < 0 || event.minute > throughMinute || (periods && !isPlayingTime(periods, event))) continue
     const direction = event.team === "home" ? 1 : -1
     raw[Math.floor(event.minute)] += direction * (eventWeights[event.metricId] ?? 0)
   }
@@ -346,14 +474,6 @@ function buildEstimatedMomentum(
     }
     const value = Math.tanh(pressure / 1.35)
     return toMomentumPoint(minute, value)
-  })
-}
-
-function buildNativeBars(points: readonly MomentumPoint[]): MomentumBar[] {
-  return points.map((point) => {
-    const endMinute = Math.round(point.minute)
-    const startMinute = Math.max(0, endMinute - 5)
-    return { ...toMomentumPoint(startMinute + (endMinute - startMinute) / 2, point.value, point), startMinute, endMinute }
   })
 }
 
@@ -403,38 +523,6 @@ function interpolateOptional(start: number | undefined, end: number | undefined,
   return start + (end - start) * ratio
 }
 
-function buildFiveMinuteBars(points: readonly MomentumPoint[], coveredThrough?: number): MomentumBar[] {
-  return bucketMomentumMinutes(points, coveredThrough).map(({ startMinute, endMinute, value }) => ({
-    ...toMomentumPoint((startMinute + endMinute) / 2, value),
-    startMinute,
-    endMinute,
-  }))
-}
-
-function buildGoalMarkers(
-  events: MatchSnapshot["events"],
-  players: MatchSnapshot["players"],
-  goalLabel: string,
-): GoalMarker[] {
-  return events
-    .filter((event) => event.type === "goal" || event.type === "own_goal")
-    .map((event) => {
-      const player = players.find((candidate) => candidate.id === event.playerId)
-      const eventTeam = event.team ?? player?.team
-      if (!eventTeam) return null
-      const team = event.type === "own_goal"
-        ? eventTeam === "home" ? "away" : "home"
-        : eventTeam
-      return {
-        id: event.id,
-        minute: event.minute,
-        team,
-        title: `${formatMinute(event.minute)} · ${goalLabel}${player ? ` · ${player.name}` : ""}`,
-      }
-    })
-    .filter((marker): marker is GoalMarker => marker != null)
-}
-
 function sameMomentumProps(previous: MomentumProps, next: MomentumProps) {
   const left = previous.match
   const right = next.match
@@ -446,6 +534,8 @@ function sameMomentumProps(previous: MomentumProps, next: MomentumProps) {
     && left.pitchDimensions?.length === right.pitchDimensions?.length
     && left.pitchDimensions?.width === right.pitchDimensions?.width
     && left.clock.minute === right.clock.minute
+    && left.period === right.period
+    && left.momentumPeriods === right.momentumPeriods
     && left.momentum === right.momentum
     && left.rollingMomentum === right.rollingMomentum
     && left.xgTimeline === right.xgTimeline
@@ -457,13 +547,13 @@ function sameMomentumProps(previous: MomentumProps, next: MomentumProps) {
 function GoalMarkerLabel({
   reportMode = false,
   color,
-  title,
+  titles,
   side,
   viewBox,
 }: {
   reportMode?: boolean
   color: string
-  title: string
+  titles: string[]
   side: "top" | "bottom"
   viewBox?: unknown
 }) {
@@ -471,7 +561,18 @@ function GoalMarkerLabel({
     ? viewBox as { x?: number; y?: number }
     : null
   if (point?.x == null || point.y == null) return null
-  if (reportMode) return <ReportGoalMarker x={point.x - 8} y={point.y - 8} size={16} color={color} title={title} />
+  if (reportMode) {
+    return (
+      <ReportGoalMarker
+        x={point.x - 8}
+        y={point.y - 8}
+        size={16}
+        color={color}
+        title={titles.join("\n")}
+        count={titles.length}
+      />
+    )
+  }
 
   return (
     <foreignObject
@@ -486,20 +587,28 @@ function GoalMarkerLabel({
           render={(
             <button
               type="button"
-              aria-label={title}
-              className="flex size-4 cursor-help items-center justify-center rounded-full border bg-background shadow-sm outline-none transition-transform hover:scale-110 focus-visible:ring-2 focus-visible:ring-ring"
+              aria-label={titles.join(" · ")}
+              className="relative flex size-4 cursor-help items-center justify-center rounded-full border bg-background shadow-sm outline-none transition-transform hover:scale-110 focus-visible:ring-2 focus-visible:ring-ring"
               style={{ borderColor: color }}
             />
           )}
         >
           <img src={goalIconUrl} alt="" aria-hidden="true" className="size-3" />
+          {titles.length > 1 && (
+            <span
+              aria-hidden="true"
+              className="absolute -right-1 -bottom-0.5 grid size-2.5 place-items-center rounded-full bg-foreground text-[9px] leading-none font-bold text-background"
+            >
+              {titles.length}
+            </span>
+          )}
         </HoverCardTrigger>
         <HoverCardContent
           side={side}
           sideOffset={6}
-          className="w-auto max-w-72 whitespace-nowrap px-2.5 py-1.5 font-medium"
+          className="w-auto max-w-72 whitespace-pre-line px-2.5 py-1.5 font-medium"
         >
-          {title}
+          {titles.join("\n")}
         </HoverCardContent>
       </HoverCard>
     </foreignObject>
@@ -587,9 +696,4 @@ function formatMomentumTick(ticks: number) {
 
 function formatTooltipMinute(minute: number) {
   return `${Math.floor(Math.max(0, minute))}′`
-}
-
-function formatMinute(minute: number) {
-  const totalSeconds = Math.round(Math.max(0, minute) * 60)
-  return `${Math.floor(totalSeconds / 60)}:${String(totalSeconds % 60).padStart(2, "0")}`
 }

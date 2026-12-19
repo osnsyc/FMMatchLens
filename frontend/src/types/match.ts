@@ -67,6 +67,14 @@ export type XgShotPoint = {
   confidence: XgShotConfidence
 }
 
+export type MomentumPeriod = {
+  startMinute: number
+  endMinute: number
+  startTick: number
+  endTick: number
+  windowEnds: readonly number[]
+}
+
 export type MatchMomentumPoint = {
   value: number
   timeTicks: number
@@ -579,6 +587,7 @@ export type MatchSnapshot = {
     elapsedTick: number
   }
   period: number
+  momentumPeriods?: readonly MomentumPeriod[]
   score: { home: number; away: number }
   home: {
     uid?: number

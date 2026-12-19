@@ -8,12 +8,14 @@ export function ReportGoalMarker({
   size,
   color,
   title,
+  count = 1,
 }: {
   x: number
   y: number
   size: number
   color: string
   title: string
+  count?: number
 }) {
   return (
     <g data-report-goal-marker>
@@ -34,6 +36,14 @@ export function ReportGoalMarker({
         height={size - 4}
         preserveAspectRatio="xMidYMid meet"
       />
+      {count > 1 && (
+        <g transform={`translate(${x + size - 2} ${y + size - 4})`}>
+          <circle r={5} fill="var(--foreground)" />
+          <text y={3} fill="var(--background)" fontSize={9} fontWeight="bold" textAnchor="middle">
+            {count}
+          </text>
+        </g>
+      )}
     </g>
   )
 }

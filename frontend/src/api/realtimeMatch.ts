@@ -497,6 +497,7 @@ export function useRealtimeMatch(
         )
         publishedSnapshot = {
           ...publishedSnapshot,
+          momentumPeriods: historical.momentumPeriods,
           isFullTime,
           reportDataReady: reportDataReady &&
             historyLastTick === frame.tick &&

@@ -26,6 +26,7 @@ This file records the project's important changes. Version numbers follow [Seman
 
 ### Fixed
 
+- Keep Momentum bars on five-minute intervals in live matches, replays and reports. Regular matches show up to 18 bars. Stoppage-time goals appear at the end of each half with their actual times on hover. The line chart retains stoppage time.
 - High contrast and colorblind-friendly display modes now work together across all presets. High contrast strengthens text, focus indicators and pitch markings. Colorblind mode pairs team colors with shapes, line styles and hatching while preserving the original kits.
 - Deliver same-tick full-time replacements and new matches through the legacy WebSocket. Limit clip reads to their end tick and keep history syncing with approximate pitch dimensions until valid venue or frame dimensions arrive.
 

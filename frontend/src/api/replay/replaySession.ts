@@ -271,6 +271,7 @@ function replaySnapshot(
   )
   return {
     ...snapshot,
+    momentumPeriods: historical.momentumPeriods,
     isFullTime: archive.summary.ended && index === archive.frameCount - 1,
   }
 }
