@@ -40,8 +40,10 @@ internal static class DistributionChecks
                 contracts.GetType("FMMatchLens.Contracts.LensApi") is null)
                 throw new Exception("Staged plugin cannot resolve the bundled Contracts assembly.");
             var type = assembly.GetType("FMMatchLens.Plugin.Persistence.ArchiveDatabase", throwOnError: true)!;
-            // Reflection requires the optional startup timestamp to be supplied explicitly.
-            using var database = (IDisposable)Activator.CreateInstance(type, Path.Combine(root, "matches"), null)!;
+            // Let the staged assembly supply its optional startup arguments.
+            using var database = (IDisposable)Activator.CreateInstance(type,
+                BindingFlags.Public | BindingFlags.Instance | BindingFlags.CreateInstance | BindingFlags.OptionalParamBinding,
+                binder: null, args: [Path.Combine(root, "matches")], culture: null)!;
             var deadline = DateTime.UtcNow.AddSeconds(15);
             while (true)
             {
