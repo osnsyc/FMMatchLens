@@ -8,6 +8,8 @@ import {
   type BallRotation,
 } from "./shared/core/ballMotion"
 import type { TacticalMotionFrame } from "@/components/tactical/shared/core/types"
+import type { PitchTexturePattern } from "@/components/tactical/shared/core/pitchTexture"
+import { PitchTextureRenderer } from "@/components/tactical/shared/renderer/PitchTextureRenderer"
 import { PitchControlRenderer } from "@/components/tactical/shared/renderer/PitchControlRenderer"
 import { ConvexHullRenderer } from "@/components/tactical/shared/renderer/ConvexHullRenderer"
 import { MotionRenderer } from "@/components/tactical/shared/renderer/MotionRenderer"
@@ -115,6 +117,8 @@ export class PixiTacticalRenderer {
   private readonly chainMarkerLayer = new Container()
   private readonly selectionRing = new Graphics()
   private readonly playbackRenderer: PlaybackRenderer
+  private readonly pitchTextureRenderer: PitchTextureRenderer
+  private pitchTextureEnabled = false
   private readonly pitchControlRenderer: PitchControlRenderer
   private pitchControlEnabled = false
   private readonly convexHullRenderer: ConvexHullRenderer
@@ -153,6 +157,7 @@ export class PixiTacticalRenderer {
   private constructor(
     renderer: Renderer,
     host: HTMLDivElement,
+    pitchSurface: HTMLDivElement,
     width: number,
     height: number,
     appearance: TacticalAppearance,
@@ -191,6 +196,7 @@ export class PixiTacticalRenderer {
     this.selectionLayer.interactiveChildren = false
     this.chainMarkerLayer.sortableChildren = true
     this.selectionLayer.addChild(this.selectionRing, this.chainMarkerLayer)
+    this.pitchTextureRenderer = new PitchTextureRenderer(pitchSurface)
     this.pitchControlRenderer = new PitchControlRenderer(
       width,
       height,
@@ -241,6 +247,7 @@ export class PixiTacticalRenderer {
 
   static async create(
     host: HTMLDivElement,
+    pitchSurface: HTMLDivElement,
     width: number,
     height: number,
     appearance: TacticalAppearance,
@@ -263,6 +270,7 @@ export class PixiTacticalRenderer {
       return new PixiTacticalRenderer(
         renderer,
         host,
+        pitchSurface,
         width,
         height,
         appearance,
@@ -412,6 +420,13 @@ export class PixiTacticalRenderer {
       this.convexHullRenderer.clear()
     }
     this.renderOnce()
+  }
+  setPitchTextureEnabled(enabled: boolean) {
+    this.pitchTextureEnabled = enabled
+    this.syncLiveOverlays()
+  }
+  setPitchTexturePattern(pattern: PitchTexturePattern) {
+    this.pitchTextureRenderer.setPattern(pattern)
   }
   setPitchControlEnabled(enabled: boolean) {
     this.pitchControlEnabled = enabled
@@ -572,6 +587,7 @@ export class PixiTacticalRenderer {
     this.playbackRenderer.destroy()
     this.stage.removeChild(this.motionRenderer.container)
     this.motionRenderer.destroy()
+    this.pitchTextureRenderer.destroy()
     this.stage.removeChild(this.pitchControlRenderer.container)
     this.pitchControlRenderer.destroy()
     this.stage.removeChild(this.convexHullRenderer.container)
@@ -1017,6 +1033,7 @@ export class PixiTacticalRenderer {
   private syncLiveOverlays() {
     const active =
       this.liveMode && this.panelActive && !this.playbackRenderer.active
+    this.pitchTextureRenderer.setEnabled(active && this.pitchTextureEnabled)
     this.pitchControlRenderer.setEnabled(active && this.pitchControlEnabled)
     this.convexHullRenderer.setEnabled(active && this.convexHullEnabled)
     this.motionRenderer.setBallRenderEnabled(active && this.ballRenderEnabled)

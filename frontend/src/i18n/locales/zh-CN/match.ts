@@ -488,6 +488,12 @@ export default {
   },
   showNumbers: "球员号码",
   displaySettings: "选项",
+  pitchTexture: {
+    label: "草皮纹理",
+    stripes: "条纹",
+    checkerboard: "棋盘格",
+    solid: "纯色",
+  },
   noMetrics: "请选择至少一个指标",
   noData: "暂无数据点",
   selectAll: "全部选择",

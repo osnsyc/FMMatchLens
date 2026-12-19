@@ -38,6 +38,8 @@
   --heatmap-pitch-surface: transparent;
   --heatmap-player-number: var(--surface-page);
   --tactical-pitch-surface: transparent;
+  --tactical-grass-light: #ceebcb;
+  --tactical-grass-dark: #b5deb3;
   --pitch-line: #607984;
   --pitch-zone: rgb(224 90 53 / 10%);
   --pitch-label: #3b4b57;

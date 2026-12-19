@@ -46,6 +46,8 @@
   --heatmap-pitch-surface: transparent;
   --heatmap-player-number: var(--surface-page);
   --tactical-pitch-surface: transparent;
+  --tactical-grass-light: #b9e7c8;
+  --tactical-grass-dark: #a2d9b6;
   --pitch-line: #604e6c;
   --pitch-zone: rgb(99 39 198 / 10%);
   --pitch-label: #46364f;
@@ -148,6 +150,8 @@
   --heatmap-pitch-surface: transparent;
   --heatmap-player-number: #f7f5f8;
   --tactical-pitch-surface: transparent;
+  --tactical-grass-light: #21563f;
+  --tactical-grass-dark: #184832;
   --pitch-line: #e6ddeb;
   --pitch-zone: rgb(253 72 144 / 12%);
   --pitch-label: #eee9f1;

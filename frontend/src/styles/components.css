@@ -829,6 +829,36 @@
     aspect-ratio: var(--pitch-aspect-ratio, 1.5441);
   }
 
+  /* Use the same static tile for the menu swatches and the pitch below Pixi. */
+  [data-pitch-texture] {
+    background-repeat: round;
+    background-size: 8px 8px;
+  }
+
+  .tactical-pitch [data-pitch-texture] {
+    /* Fit eight pairs of stripes and round to complete rows of near-square checks. */
+    background-size: 12.5% calc(12.5% * var(--pitch-aspect-ratio));
+  }
+
+  [data-pitch-texture="stripes"] {
+    background-image: linear-gradient(
+      to right,
+      var(--tactical-grass-light) 50%,
+      var(--tactical-grass-dark) 50%
+    );
+  }
+
+  [data-pitch-texture="checkerboard"] {
+    background-image: repeating-conic-gradient(
+      var(--tactical-grass-dark) 0 25%,
+      var(--tactical-grass-light) 25% 50%
+    );
+  }
+
+  [data-pitch-texture="solid"] {
+    background-color: color-mix(in srgb, var(--tactical-grass-light), var(--tactical-grass-dark));
+  }
+
   @supports (width: 1cqw) {
     .tactical-pitch {
       /* Reserve the renderer overscan once, then fit the inner pitch on both axes. */

@@ -48,6 +48,9 @@ import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import {
@@ -62,6 +65,10 @@ import {
   MenubarTrigger,
 } from "@/components/ui/menubar"
 import { PixiTactical } from "@/components/tactical/PixiTactical"
+import {
+  DEFAULT_PITCH_TEXTURE_PATTERN,
+  pitchTexturePatterns,
+} from "@/components/tactical/shared/core/pitchTexture"
 import {
   TACTICAL_EVENT_OVERSCAN_PX,
   type TacticalHit,
@@ -216,6 +223,16 @@ export const TacticalBoard = memo(function TacticalBoard({
   const [convexHullEnabled, setConvexHullEnabled] = useState(false)
   const [ballRenderEnabled, setBallRenderEnabled] = useState(false)
   const [showNumbers, setShowNumbers] = useState(true)
+  const [pitchTextureEnabled, setPitchTextureEnabled] = useStoredPreference(
+    "tactical.showPitchTexture",
+    false,
+    (value) => value === true
+  )
+  const [pitchTexturePattern, setPitchTexturePattern] = useStoredChoice(
+    "tactical.pitchTexture",
+    DEFAULT_PITCH_TEXTURE_PATTERN,
+    pitchTexturePatterns
+  )
   const [selectedShotId, setSelectedShotId] = useState<string | null>(null)
   const [selectedMetrics, setSelectedMetrics] = useStoredPreference(
     "tactical.metrics",
@@ -565,49 +582,35 @@ export const TacticalBoard = memo(function TacticalBoard({
           </HoverCardHint>
         )}
         {liveMode && (
-          <Button
-            type="button"
-            variant="control"
-            size="sm"
-            aria-pressed={pitchControlEnabled}
-            className="shrink-0 px-1.5 text-[10px]"
-            onClick={() => setPitchControlEnabled((current) => !current)}
-          >
-            {t("dataMap.pitchControl.label")}
-          </Button>
-        )}
-        {liveMode && (
-          <Button
-            type="button"
-            variant="control"
-            size="sm"
-            aria-pressed={convexHullEnabled}
-            className="shrink-0 px-1.5 text-[10px]"
-            onClick={() => setConvexHullEnabled((current) => !current)}
-          >
-            {t("dataMap.convexHull.label")}
-          </Button>
-        )}
-        {liveMode && (
-          <Button
-            type="button"
-            variant="control"
-            size="sm"
-            aria-pressed={ballRenderEnabled}
-            className="shrink-0 px-1.5 text-[10px]"
-            onClick={() => setBallRenderEnabled((current) => !current)}
-          >
-            {t("dataMap.ballRender.label")}
-          </Button>
-        )}
-        {liveMode && (
-          <div className="flex shrink-0 items-center gap-2">
-            <span role="status" className="text-[10px] text-muted-foreground">
-              {t(`dataMap.liveMotion.status.${liveStatus}`)}
-            </span>
-            <Badge variant="outline" className="px-1.5 py-0 text-[9px]">
-              {t("timeline.experimentalBadge")}
-            </Badge>
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+            <Button
+              type="button"
+              variant="control"
+              size="sm"
+              aria-pressed={pitchControlEnabled}
+              className="shrink-0 px-1.5 text-[10px]"
+              onClick={() => setPitchControlEnabled((current) => !current)}
+            >
+              {t("dataMap.pitchControl.label")}
+            </Button>
+            <Button
+              type="button"
+              variant="control"
+              size="sm"
+              aria-pressed={convexHullEnabled}
+              className="shrink-0 px-1.5 text-[10px]"
+              onClick={() => setConvexHullEnabled((current) => !current)}
+            >
+              {t("dataMap.convexHull.label")}
+            </Button>
+            <div className="flex items-center gap-2">
+              <span role="status" className="text-[10px] text-muted-foreground">
+                {t(`dataMap.liveMotion.status.${liveStatus}`)}
+              </span>
+              <Badge variant="outline" className="px-1.5 py-0 text-[9px]">
+                {t("timeline.experimentalBadge")}
+              </Badge>
+            </div>
           </div>
         )}
         {isFocusMode && !liveMode && (
@@ -709,37 +712,74 @@ export const TacticalBoard = memo(function TacticalBoard({
           </Menubar>
         )}
 
-        {!liveMode && (
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={
-                <Button
-                  variant="control"
-                  size="sm"
-                  className="shrink-0 px-1.5 text-[10px] shadow-none focus-visible:outline-2 focus-visible:outline-ring"
-                  style={{ boxShadow: "none" }}
-                />
-              }
-            >
-              {t("dataMap.displaySettings")}
-              <span className="ml-1 text-[9px] text-primary tabular-nums">
-                {Number(showNumbers)}
-              </span>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent
-              align="end"
-              className="z-[100] min-w-36 shadow-none"
-              style={{ boxShadow: "none" }}
-            >
+        <DropdownMenu key={liveMode ? "liveMotion" : "events"}>
+          <DropdownMenuTrigger
+            render={
+              <Button
+                variant="control"
+                size="sm"
+                className="ml-auto shrink-0 px-1.5 text-[10px] shadow-none focus-visible:outline-2 focus-visible:outline-ring"
+                style={{ boxShadow: "none" }}
+              />
+            }
+          >
+            {t("dataMap.displaySettings")}
+            <span className="ml-1 text-[9px] text-primary tabular-nums">
+              {liveMode
+                ? Number(ballRenderEnabled) + Number(pitchTextureEnabled)
+                : Number(showNumbers)}
+            </span>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent
+            align="end"
+            className="z-[100] min-w-36 shadow-none"
+            style={{ boxShadow: "none" }}
+          >
+            {liveMode ? (
+              <>
+                <DropdownMenuCheckboxItem
+                  checked={ballRenderEnabled}
+                  onCheckedChange={setBallRenderEnabled}
+                >
+                  {t("dataMap.ballRender.label")}
+                </DropdownMenuCheckboxItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuCheckboxItem
+                  checked={pitchTextureEnabled}
+                  onCheckedChange={setPitchTextureEnabled}
+                >
+                  {t("dataMap.pitchTexture.label")}
+                </DropdownMenuCheckboxItem>
+                <DropdownMenuRadioGroup
+                  aria-label={t("dataMap.pitchTexture.label")}
+                  value={pitchTextureEnabled ? pitchTexturePattern : null}
+                  onValueChange={(texture) => {
+                    setPitchTexturePattern(texture)
+                    setPitchTextureEnabled(true)
+                  }}
+                >
+                  {pitchTexturePatterns.map((texture) => (
+                    <DropdownMenuRadioItem key={texture} value={texture}>
+                      <span
+                        aria-hidden="true"
+                        data-pitch-texture={texture}
+                        className="h-4 w-6 shrink-0 rounded-xs ring-1 ring-foreground/15"
+                      />
+                      {t(`dataMap.pitchTexture.${texture}`)}
+                    </DropdownMenuRadioItem>
+                  ))}
+                </DropdownMenuRadioGroup>
+              </>
+            ) : (
               <DropdownMenuCheckboxItem
                 checked={showNumbers}
-                onCheckedChange={(checked) => setShowNumbers(checked === true)}
+                onCheckedChange={setShowNumbers}
               >
                 {t("dataMap.showNumbers")}
               </DropdownMenuCheckboxItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )}
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
       </CardHeader>
 
       <CardContent className="flex min-h-0 flex-1 flex-col p-0">
@@ -813,12 +853,10 @@ export const TacticalBoard = memo(function TacticalBoard({
               style={pitchStyle}
             >
               <div className="relative size-full bg-[var(--tactical-pitch-surface)]">
-                <div className="pointer-events-none absolute inset-0 bg-primary/[0.025]" />
-                <PitchMarkings dimensions={pitchDimensions} />
-                <PitchGoals dimensions={pitchDimensions} />
-
                 <PixiTactical
                   liveMode={liveMode}
+                  pitchTextureEnabled={pitchTextureEnabled}
+                  pitchTexturePattern={pitchTexturePattern}
                   pitchControlEnabled={pitchControlEnabled}
                   convexHullEnabled={convexHullEnabled}
                   ballRenderEnabled={ballRenderEnabled}
@@ -879,6 +917,8 @@ export const TacticalBoard = memo(function TacticalBoard({
                     emitExploreTourInteraction({ id: "tactical-empty-click" })
                   }}
                 />
+                <PitchMarkings dimensions={pitchDimensions} />
+                <PitchGoals dimensions={pitchDimensions} />
 
                 {!liveMode &&
                   (selectedMetricList.length === 0 ||

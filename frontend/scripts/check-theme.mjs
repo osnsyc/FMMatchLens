@@ -74,6 +74,8 @@ for (const [name, path, selector] of presets) {
   }
   for (const [foreground, background, minimum] of [
     ["text-primary", "surface-page", 4.5],
+    ["pitch-line", "tactical-grass-light", 3],
+    ["pitch-line", "tactical-grass-dark", 3],
     ["viz-home-fallback", "surface-page", 3],
     ["viz-away-fallback", "surface-page", 3],
   ]) {

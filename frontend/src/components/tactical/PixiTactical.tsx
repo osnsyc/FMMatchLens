@@ -26,12 +26,18 @@ import {
   DEFAULT_BALL_RENDER_CONFIG,
   type BallRenderConfig,
 } from "@/components/tactical/shared/core/ballMotion"
+import {
+  DEFAULT_PITCH_TEXTURE_PATTERN,
+  type PitchTexturePattern,
+} from "@/components/tactical/shared/core/pitchTexture"
 import type {
   PlaybackTextResolver,
   TacticalPlayback,
 } from "@/components/tactical/playback/core/types"
 
 type PixiTacticalProps = {
+  pitchTextureEnabled?: boolean
+  pitchTexturePattern?: PitchTexturePattern
   pitchControlEnabled?: boolean
   convexHullEnabled?: boolean
   ballRenderEnabled?: boolean
@@ -54,6 +60,8 @@ type PixiTacticalProps = {
 }
 
 export function PixiTactical({
+  pitchTextureEnabled = false,
+  pitchTexturePattern = DEFAULT_PITCH_TEXTURE_PATTERN,
   pitchControlEnabled = false,
   convexHullEnabled = false,
   ballRenderEnabled = false,
@@ -94,6 +102,12 @@ export function PixiTactical({
     ballRenderConfig
   )
   useEffect(() => {
+    renderer?.setPitchTexturePattern(pitchTexturePattern)
+  }, [renderer, pitchTexturePattern])
+  useEffect(() => {
+    renderer?.setPitchTextureEnabled(pitchTextureEnabled)
+  }, [renderer, pitchTextureEnabled])
+  useEffect(() => {
     renderer?.setPitchControlEnabled(pitchControlEnabled)
   }, [renderer, pitchControlEnabled])
   useEffect(() => {
@@ -105,6 +119,7 @@ export function PixiTactical({
   useEffect(() => {
     renderer?.setBallRenderConfig(ballRenderConfig)
   }, [renderer, ballRenderConfig])
+  const pitchSurfaceRef = useRef<HTMLDivElement | null>(null)
   const hostRef = useRef<HTMLDivElement | null>(null)
   const rendererRef = useRef<PixiTacticalRenderer | null>(null)
   const latestRef = useRef({
@@ -154,7 +169,8 @@ export function PixiTactical({
 
   useEffect(() => {
     const host = hostRef.current
-    if (!host) return
+    const pitchSurface = pitchSurfaceRef.current
+    if (!host || !pitchSurface) return
     let disposed = false
     const bounds = host.getBoundingClientRect()
     const fieldWidth = Math.max(
@@ -173,6 +189,7 @@ export function PixiTactical({
         if (disposed) return
         renderer = await PixiTacticalRenderer.create(
           host,
+          pitchSurface,
           fieldWidth,
           fieldHeight,
           latestRef.current.appearance,
@@ -273,41 +290,48 @@ export function PixiTactical({
   }
 
   return (
-    <div
-      ref={hostRef}
-      className="absolute z-10 cursor-default"
-      style={{ inset: -TACTICAL_EVENT_OVERSCAN_PX }}
-      role="img"
-      aria-label="Tactical event map"
-      onPointerMove={(event) => {
-        const hit = hitAtPointer(event)
-        rendererRef.current?.setHovered(hit?.point.id ?? null)
-        const bounds = event.currentTarget.getBoundingClientRect()
-        latestRef.current.onHover(
-          hit,
-          hit
-            ? bounds.left +
-                TACTICAL_EVENT_OVERSCAN_PX +
-                (hit.point.x / 100) *
-                  (bounds.width - TACTICAL_EVENT_OVERSCAN_PX * 2)
-            : event.clientX,
-          hit
-            ? bounds.top +
-                TACTICAL_EVENT_OVERSCAN_PX +
-                (hit.point.y / 100) *
-                  (bounds.height - TACTICAL_EVENT_OVERSCAN_PX * 2)
-            : event.clientY
-        )
-      }}
-      onPointerLeave={() => {
-        rendererRef.current?.setHovered(null)
-        latestRef.current.onHover(null, 0, 0)
-      }}
-      onClick={(event) => {
-        const hit = hitAtPointer(event)
-        if (hit) latestRef.current.onPointClick(hit)
-        else latestRef.current.onEmptyClick()
-      }}
-    />
+    <>
+      <div
+        ref={pitchSurfaceRef}
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 not-data-[pitch-texture]:bg-primary/[0.025]"
+      />
+      <div
+        ref={hostRef}
+        className="absolute z-10 cursor-default"
+        style={{ inset: -TACTICAL_EVENT_OVERSCAN_PX }}
+        role="img"
+        aria-label="Tactical event map"
+        onPointerMove={(event) => {
+          const hit = hitAtPointer(event)
+          rendererRef.current?.setHovered(hit?.point.id ?? null)
+          const bounds = event.currentTarget.getBoundingClientRect()
+          latestRef.current.onHover(
+            hit,
+            hit
+              ? bounds.left +
+                  TACTICAL_EVENT_OVERSCAN_PX +
+                  (hit.point.x / 100) *
+                    (bounds.width - TACTICAL_EVENT_OVERSCAN_PX * 2)
+              : event.clientX,
+            hit
+              ? bounds.top +
+                  TACTICAL_EVENT_OVERSCAN_PX +
+                  (hit.point.y / 100) *
+                    (bounds.height - TACTICAL_EVENT_OVERSCAN_PX * 2)
+              : event.clientY
+          )
+        }}
+        onPointerLeave={() => {
+          rendererRef.current?.setHovered(null)
+          latestRef.current.onHover(null, 0, 0)
+        }}
+        onClick={(event) => {
+          const hit = hitAtPointer(event)
+          if (hit) latestRef.current.onPointClick(hit)
+          else latestRef.current.onEmptyClick()
+        }}
+      />
+    </>
   )
 }

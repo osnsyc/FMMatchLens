@@ -496,6 +496,12 @@ export default {
     },
     showNumbers: "Forma numaraları",
     displaySettings: "Seçenek",
+    pitchTexture: {
+      label: "Çim deseni",
+      stripes: "Çizgili",
+      checkerboard: "Damalı",
+      solid: "Düz renk",
+    },
     noMetrics: "En az bir istatistik seçin",
     noData: "Veri noktası yok",
     selectAll: "Tümünü seç",

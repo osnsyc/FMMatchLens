@@ -495,6 +495,12 @@ export default {
   },
   showNumbers: "Player numbers",
   displaySettings: "Option",
+  pitchTexture: {
+    label: "Pitch texture",
+    stripes: "Stripes",
+    checkerboard: "Checkerboard",
+    solid: "Solid color",
+  },
   noMetrics: "Select at least one metric",
   noData: "No data points",
   selectAll: "Select All",

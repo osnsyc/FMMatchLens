@@ -30,6 +30,8 @@ export const requiredThemeTokens = [
   "tooltip-surface",
   "tooltip-foreground",
   "tooltip-border",
+  "tactical-grass-light",
+  "tactical-grass-dark",
   "pitch-line-width",
   "pitch-control-contour",
   "pitch-control-contour-opacity",

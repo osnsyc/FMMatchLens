@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from "vitest"
 import { Container, Graphics, Sprite, Text, Texture } from "pixi.js"
 import { interpolateMotionFrame } from "@/components/tactical/shared/core/interpolation"
+import type { PitchTexturePattern } from "@/components/tactical/shared/core/pitchTexture"
 import { MotionRenderer } from "@/components/tactical/shared/renderer/MotionRenderer"
+import { PitchTextureRenderer } from "@/components/tactical/shared/renderer/PitchTextureRenderer"
 import { PixiTacticalRenderer } from "@/components/tactical/PixiTacticalRenderer"
 import type { TacticalPlayback } from "@/components/tactical/playback/core/types"
 import { DEFAULT_BALL_RENDER_CONFIG } from "@/components/tactical/shared/core/ballMotion"
@@ -258,16 +260,37 @@ describe("motion renderer resource lifecycle with real Pixi objects", () => {
 })
 
 describe("parallel live overlays", () => {
+  it("only writes the CSS surface when the visible texture changes", () => {
+    const write = vi.fn(Reflect.set)
+    const surface = { dataset: new Proxy({}, { set: write }) } as HTMLElement
+    const texture = new PitchTextureRenderer(surface)
+    texture.setEnabled(true)
+    expect(surface.dataset.pitchTexture).toBe("stripes")
+    texture.setEnabled(true)
+    texture.setPattern("stripes")
+    expect(write).toHaveBeenCalledTimes(1)
+    texture.setEnabled(false)
+    texture.setPattern("solid")
+    expect(surface.dataset.pitchTexture).toBeUndefined()
+    expect(write).toHaveBeenCalledTimes(1)
+    texture.setEnabled(true)
+    expect(surface.dataset.pitchTexture).toBe("solid")
+    texture.destroy()
+    expect(surface.dataset.pitchTexture).toBeUndefined()
+  })
+
   it("keeps independent toggles and shares live, playback, suspension and cleanup behavior", () => {
     const layer = () => ({
       setEnabled: vi.fn(),
       renderFrame: vi.fn(),
       clear: vi.fn(),
     })
+    const surface = { dataset: {} } as HTMLElement
     const pitchControl = layer()
     const convexHull = layer()
     const setBallRenderEnabled = vi.fn()
     const setBallRenderConfig = vi.fn()
+    const renderOnce = vi.fn()
     const playback = {
       active: false,
       updatePlayback: (value: TacticalPlayback | null) => {
@@ -281,13 +304,15 @@ describe("parallel live overlays", () => {
       {
         liveMode: false,
         panelActive: true,
+        pitchTextureEnabled: false,
         pitchControlEnabled: false,
         convexHullEnabled: false,
         ballRenderConfig: DEFAULT_BALL_RENDER_CONFIG,
+        pitchTextureRenderer: new PitchTextureRenderer(surface),
         pitchControlRenderer: pitchControl,
         convexHullRenderer: convexHull,
         playbackRenderer: playback,
-        renderOnce: vi.fn(),
+        renderOnce,
         motionRenderer: {
           setBallRenderEnabled,
           setBallRenderConfig,
@@ -305,24 +330,37 @@ describe("parallel live overlays", () => {
         scheduleAnimationFrame: vi.fn(),
       }
     )
-    const expectEnabled = (pitch: boolean, hull: boolean, ball: boolean) => {
+    const expectEnabled = (
+      pitch: boolean,
+      hull: boolean,
+      ball: boolean,
+      texture?: PitchTexturePattern
+    ) => {
+      expect(surface.dataset.pitchTexture).toBe(texture)
       expect(setBallRenderEnabled).toHaveBeenLastCalledWith(ball)
       expect(pitchControl.setEnabled).toHaveBeenLastCalledWith(pitch)
       expect(convexHull.setEnabled).toHaveBeenLastCalledWith(hull)
     }
+    renderer.setPitchTexturePattern("checkerboard")
+    renderer.setPitchTextureEnabled(true)
+    expect(renderOnce).not.toHaveBeenCalled()
     renderer.setBallRenderEnabled(true)
     renderer.setPitchControlEnabled(true)
     renderer.setConvexHullEnabled(true)
     expectEnabled(false, false, false)
     renderer.setLiveMode(true)
+    expectEnabled(true, true, true, "checkerboard")
+    renderer.setPitchTextureEnabled(false)
     expectEnabled(true, true, true)
+    renderer.setPitchTextureEnabled(true)
     renderer.setPitchControlEnabled(false)
-    expectEnabled(false, true, true)
+    expectEnabled(false, true, true, "checkerboard")
     renderer.setConvexHullEnabled(false)
-    expectEnabled(false, false, true)
+    expectEnabled(false, false, true, "checkerboard")
     renderer.setConvexHullEnabled(true)
     renderer.setBallRenderEnabled(false)
-    expectEnabled(false, true, false)
+    renderer.setPitchTexturePattern("solid")
+    expectEnabled(false, true, false, "solid")
     renderer.setBallRenderEnabled(true)
     renderer.setPitchControlEnabled(true)
     renderer.updatePlayback({
@@ -335,14 +373,16 @@ describe("parallel live overlays", () => {
     expectEnabled(false, false, false)
     renderer.setConvexHullEnabled(false)
     renderer.setConvexHullEnabled(true)
+    renderer.setPitchTexturePattern("stripes")
     expectEnabled(false, false, false)
     renderer.updatePlayback(null)
-    expectEnabled(true, true, true)
+    expectEnabled(true, true, true, "stripes")
     const frame = { tick: 1, players: [] }
     renderer.renderMotionFrame(frame)
     expect(pitchControl.renderFrame).toHaveBeenLastCalledWith(frame)
     expect(convexHull.renderFrame).toHaveBeenLastCalledWith(frame)
     renderer.clearLiveOverlays()
+    expect(surface.dataset.pitchTexture).toBe("stripes")
     expect(pitchControl.clear).toHaveBeenCalledTimes(1)
     expect(convexHull.clear).toHaveBeenCalledTimes(1)
     renderer.setPanelActive(false)
@@ -350,7 +390,7 @@ describe("parallel live overlays", () => {
     expect(pitchControl.clear).toHaveBeenCalledTimes(2)
     expect(convexHull.clear).toHaveBeenCalledTimes(2)
     renderer.setPanelActive(true)
-    expectEnabled(true, true, true)
+    expectEnabled(true, true, true, "stripes")
     renderer.setLiveMode(false)
     expectEnabled(false, false, false)
     expect(pitchControl.clear).toHaveBeenCalledTimes(3)
@@ -444,6 +484,7 @@ describe("event reveal suspension", () => {
       Reflect.construct(PixiTacticalRenderer, [
         { render: vi.fn(), destroy: vi.fn() },
         { appendChild: vi.fn() },
+        { dataset: {} },
         100,
         100,
         { homeColor: "red", awayColor: "blue", tokens: {} },

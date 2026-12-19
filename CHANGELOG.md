@@ -7,6 +7,7 @@ This file records the project's important changes. Version numbers follow [Seman
 
 ### Added
 
+- Tactical Board options now follow the selected mode. Toggle player numbers in Events, or enable the 3D ball and theme-colored turf in Live. The dashboard remembers the selected turf pattern (stripes, checkerboard or solid color).
 - Package the v1.1.0 mod developer kit, verify the standalone MinimalConsumer example, check v1 contracts in CI and release, and provide a reproducible cross-language archive probe.
 - Use the shared v1 catalog in both archive selectors. Defer previews to selection, deduplicate reads, preserve local favorites and refresh only on request.
 - Offer opt-in v1 in the dashboard, with WS welcome, HTTP catch-up, replaceable history tails, bounded tactical windows and cached images.
