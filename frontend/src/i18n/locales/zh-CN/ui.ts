@@ -298,7 +298,6 @@ export default {
     colorblind: "色盲友好",
   },
   contrast: { label: "对比度", normal: "标准", high: "高对比度" },
-  experimental: "实验性",
   reset: "重置外观设置",
 },
   timeline: {

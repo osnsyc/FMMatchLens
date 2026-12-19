@@ -6,6 +6,7 @@ type HullAppearance = {
   home: number
   away: number
   fontFamily: string[]
+  highContrast?: boolean
 }
 
 /** Two reusable polygons and labels; no analysis or drawing while disabled. */
@@ -67,7 +68,11 @@ export class ConvexHullRenderer {
         graphic
           .closePath()
           .fill({ color: this.appearance[team], alpha: 0.12 })
-          .stroke({ color: this.appearance[team], alpha: 0.7, width: 1 })
+          .stroke({
+            color: this.appearance[team],
+            alpha: this.appearance.highContrast ? 1 : 0.7,
+            width: this.appearance.highContrast ? 2 : 1,
+          })
       }
       if (state.rearmostPlayer && state.points.length >= 3) {
         const text = String(Math.round(state.area))

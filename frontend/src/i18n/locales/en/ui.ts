@@ -303,7 +303,6 @@ export default {
     normal: "Standard",
     high: "High contrast",
   },
-  experimental: "Experimental",
   reset: "Reset appearance",
 },
   timeline: {

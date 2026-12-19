@@ -50,14 +50,16 @@ export const XgMap = memo(function XgMap({
           <PitchMarkings dimensions={dimensions} />
           <div className="xg-score-summary pointer-events-none absolute top-2 left-1/2 z-10 flex -translate-x-1/2 items-center gap-2">
             <span
-              className="text-sm leading-none font-semibold tabular-nums"
+              data-team="home"
+              className="team-key text-sm leading-none font-semibold tabular-nums"
               style={{ color: homeColor }}
             >
               {match.home.stats.xg.toFixed(2)}
             </span>
             <span className="text-[10px] text-muted-foreground/40">/</span>
             <span
-              className="text-sm leading-none font-semibold tabular-nums"
+              data-team="away"
+              className="team-key text-sm leading-none font-semibold tabular-nums"
               style={{ color: awayColor }}
             >
               {match.away.stats.xg.toFixed(2)}
@@ -99,6 +101,7 @@ export const XgMap = memo(function XgMap({
                   <span
                     aria-hidden="true"
                     className="xg-map-dot"
+                    data-team={shot.team}
                     style={{
                       width: diameter,
                       height: diameter,

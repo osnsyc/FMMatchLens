@@ -63,13 +63,15 @@ function HoverCardContent({
 function HoverCardHint({
   content,
   children,
+  disabled = false,
 }: {
   content: ReactNode
   children: ReactNode
+  disabled?: boolean
 }) {
   const [open, setOpen] = useState(false)
   return (
-    <HoverCard open={open} onOpenChange={setOpen}>
+    <HoverCard open={!disabled && open} onOpenChange={setOpen}>
       <HoverCardTrigger
         render={<span className="inline-flex" />}
         onPointerDownCapture={() => setOpen(false)}

@@ -334,7 +334,6 @@ export default {
       normal: "Standart",
       high: "Yüksek kontrast",
     },
-    experimental: "Deneysel",
     reset: "Görünümü sıfırla",
   },
   timeline: {

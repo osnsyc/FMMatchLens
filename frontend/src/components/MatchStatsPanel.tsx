@@ -611,7 +611,7 @@ export const MatchStatsPanel = memo(function MatchStatsPanel({
               style={{ backgroundColor: homeColor }}
             />
             <div
-              className="h-full min-w-0 rounded-[var(--radius-stat-bar)]"
+              className="stat-bar-away h-full min-w-0 rounded-[var(--radius-stat-bar)]"
               style={{ backgroundColor: awayColor }}
             />
           </div>

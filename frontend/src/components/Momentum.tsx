@@ -1,4 +1,4 @@
-import { memo, useMemo } from "react"
+import { memo, useId, useMemo } from "react"
 import { useTranslation } from "react-i18next"
 import {
   Area,
@@ -68,6 +68,8 @@ export const Momentum = memo(function Momentum({ match, reportMode = false }: Mo
   const { t } = useTranslation()
   const { settings } = useTheme()
   const colorblind = settings.colorVision === "colorblind"
+  const highContrast = settings.contrast === "high"
+  const awayPatternId = useId()
   const [storedMode, setMode] = useStoredChoice<MomentumMode>(
     "momentum.mode",
     "line",
@@ -166,6 +168,14 @@ export const Momentum = memo(function Momentum({ match, reportMode = false }: Mo
         ) : (
           <ChartContainer config={chartConfig} className={`aspect-auto min-h-0 min-w-0 flex-1 overflow-hidden pb-3 pt-0 ${reportMode ? "px-6" : "px-3"}`}>
             <ComposedChart data={data} margin={{ top: 4, right: 12, bottom: 4, left: 0 }}>
+              {colorblind && mode === "bars" && (
+                <defs>
+                  <pattern id={awayPatternId} width={6} height={6} patternUnits="userSpaceOnUse">
+                    <rect width={6} height={6} fill={awayColor} />
+                    <path d="M0 6L6 0" stroke="var(--event-marker-foreground)" strokeWidth={1.5} />
+                  </pattern>
+                </defs>
+              )}
               <XAxis
                 dataKey="minute"
                 type="number"
@@ -231,8 +241,8 @@ export const Momentum = memo(function Momentum({ match, reportMode = false }: Mo
                     type="monotone"
                     stroke="var(--color-positive)"
                     fill={homeColor}
-                    fillOpacity={0.5}
-                    strokeWidth={2}
+                    fillOpacity={highContrast ? 0.25 : 0.5}
+                    strokeWidth={highContrast ? 3 : 2}
                     dot={false}
                     activeDot={{ r: 3 }}
                     isAnimationActive={false}
@@ -242,8 +252,8 @@ export const Momentum = memo(function Momentum({ match, reportMode = false }: Mo
                     type="monotone"
                     stroke="var(--color-negative)"
                     fill={awayColor}
-                    fillOpacity={0.5}
-                    strokeWidth={2}
+                    fillOpacity={highContrast ? 0.25 : 0.5}
+                    strokeWidth={highContrast ? 3 : 2}
                     strokeDasharray={colorblind ? "7 4" : undefined}
                     dot={false}
                     activeDot={{ r: 3 }}
@@ -253,7 +263,11 @@ export const Momentum = memo(function Momentum({ match, reportMode = false }: Mo
               ) : (
                 <Bar dataKey="value" barSize={12} radius={[2, 2, 2, 2]} isAnimationActive={false}>
                   {bars.map((bar) => (
-                    <Cell key={`${bar.startMinute}-${bar.endMinute}`} fill={bar.value >= 0 ? homeColor : awayColor} fillOpacity={0.78} />
+                    <Cell
+                      key={`${bar.startMinute}-${bar.endMinute}`}
+                      fill={bar.value >= 0 ? homeColor : colorblind ? `url(#${awayPatternId})` : awayColor}
+                      fillOpacity={highContrast || colorblind ? 1 : 0.78}
+                    />
                   ))}
                 </Bar>
               )}

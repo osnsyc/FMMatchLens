@@ -25,6 +25,8 @@ export type MotionRendererAppearance = {
   away: number
   fontFamily?: string[]
   foreground: number
+  colorblind?: boolean
+  highContrast?: boolean
   nameColor?: number
   ballShadowColor?: number
   homeGoalkeeperColor?: number
@@ -40,6 +42,7 @@ type MotionMarkerGeometry = {
   key: string
   body: GraphicsContext
   arrow: GraphicsContext
+  labelColor: number
   users: number
 }
 type MotionMarkerRecord = {
@@ -326,7 +329,8 @@ export class MotionRenderer {
       marker.geometry = geometry
     }
     marker.label.style.fontFamily = this.appearance.fontFamily ?? ["sans-serif"]
-    marker.label.style.fill = this.appearance.foreground
+    marker.label.style.fill = geometry.labelColor
+    marker.label.style.fontSize = this.appearance.highContrast ? 10 : 9
   }
 
   private markerGeometry(
@@ -338,24 +342,38 @@ export class MotionRenderer {
       marker.team === "home"
         ? this.appearance.homeGoalkeeperColor
         : this.appearance.awayGoalkeeperColor
+    // A raw keeper kit can undo the accessible team palette. Reverse the
+    // number and body colours instead, keeping the team outline and shape.
+    const reverse = marker.isGoalkeeper &&
+      (this.appearance.colorblind || this.appearance.highContrast)
+    const square = this.appearance.colorblind && marker.team === "away"
     const teamColor =
       marker.isGoalkeeper &&
+      !reverse &&
       goalkeeperColor != null &&
       Number.isFinite(goalkeeperColor) &&
       goalkeeperColor !== 0
         ? (goalkeeperColor >>> 0) & 0x00ffffff
         : fallbackColor
-    const labelColor = this.appearance.foreground
-    const key = `${teamColor}:${labelColor}`
+    const labelColor = reverse ? teamColor : this.appearance.foreground
+    const fillColor = reverse ? this.appearance.foreground : teamColor
+    const width = this.appearance.highContrast ? 2 : 1.5
+    const key = `${teamColor}:${labelColor}:${fillColor}:${square}:${width}`
     const cached = this.geometries.get(key)
     if (cached) return cached
     const body = new GraphicsContext()
-    body
-      .circle(0, 0, MOTION_MARKER_RADIUS)
-      .fill({ color: teamColor, alpha: 0.96 })
-      .stroke({ width: 1.5, color: teamColor, alpha: 1 })
-      .circle(0, 0, MOTION_MARKER_RADIUS - 2)
-      .stroke({ width: 1.5, color: labelColor, alpha: 0.95 })
+    const outline = (radius: number) =>
+      square
+        ? body.roundRect(-radius, -radius, radius * 2, radius * 2, 2)
+        : body.circle(0, 0, radius)
+    outline(MOTION_MARKER_RADIUS)
+      .fill({ color: fillColor, alpha: this.appearance.highContrast ? 1 : 0.96 })
+      .stroke({ width, color: teamColor })
+    outline(MOTION_MARKER_RADIUS - 2).stroke({
+      width,
+      color: labelColor,
+      alpha: this.appearance.highContrast ? 1 : 0.95,
+    })
     const arrow = new GraphicsContext()
     arrow
       .poly(
@@ -367,7 +385,7 @@ export class MotionRenderer {
         true
       )
       .fill({ color: teamColor, alpha: 1 })
-    const geometry = { key, body, arrow, users: 0 }
+    const geometry = { key, body, arrow, labelColor, users: 0 }
     this.geometries.set(key, geometry)
     return geometry
   }

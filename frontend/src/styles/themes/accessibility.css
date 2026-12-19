@@ -1,69 +1,161 @@
+/* Keep the preset's accent hue. Opaque surfaces make the contrast of small
+   labels, focus indicators and selected controls independent of the backdrop. */
+:root[data-contrast="high"][data-scheme="light"] {
+  --surface-page: #f5f7fa;
+  --surface-panel: #ffffff;
+  --surface-panel-muted: #eef2f7;
+  --surface-input: #ffffff;
+  --surface-popover: #ffffff;
+  --text-primary: #080e18;
+  --text-secondary: #202d3d;
+  --text-muted: #334358;
+  --text-inverse: #ffffff;
+  --border-default: #657185;
+  --border-strong: #354255;
+  --action-selected: #e5ebf4;
+  --status-positive: #004f3d;
+  --status-negative: #94002c;
+  --status-warning: #694300;
+  --status-info: #123c86;
+  --viz-home-fallback: #003f85;
+  --viz-away-fallback: #930039;
+  --viz-grid: #8693a4;
+  --pitch-line: #203c32;
+  --event-important: #663c00;
+}
+
+:root[data-contrast="high"][data-scheme="dark"] {
+  --surface-page: #030509;
+  --surface-panel: #0a0e15;
+  --surface-panel-muted: #171e29;
+  --surface-input: #101721;
+  --surface-popover: #101721;
+  --text-primary: #ffffff;
+  --text-secondary: #e6ebf4;
+  --text-muted: #c4d0e0;
+  --text-inverse: #030509;
+  --border-default: #97a6bc;
+  --border-strong: #cbd8eb;
+  --action-selected: #243147;
+  --status-positive: #74f2bd;
+  --status-negative: #ffadc0;
+  --status-warning: #ffdb7a;
+  --status-info: #95d4ff;
+  --viz-home-fallback: #90caff;
+  --viz-away-fallback: #ffaac3;
+  --viz-grid: #65758a;
+  --pitch-line: #f5fff9;
+  --event-important: #ffdc74;
+}
+
+:root[data-contrast="high"][data-preset] {
+  --gradient-page: var(--surface-page);
+  --gradient-control-active: var(--action-primary);
+  --effect-panel-glow: transparent;
+  --effect-card-glow: transparent;
+  --effect-highlight: transparent;
+  --border-subtle: var(--border-default);
+  --border-focus: var(--action-primary);
+  --control-border: var(--border-strong);
+  --control-surface: var(--surface-input);
+  --action-primary: var(--action-primary-high-contrast);
+  --action-primary-hover: var(--text-primary);
+  --action-on-primary: var(--text-inverse);
+  --action-selected-text: var(--text-primary);
+  --slider-thumb-surface: var(--text-inverse);
+  --tooltip-surface: var(--surface-popover);
+  --tooltip-foreground: var(--text-primary);
+  --tooltip-border: var(--border-strong);
+  --viz-series-1: var(--viz-home-fallback);
+  --viz-series-2: var(--viz-away-fallback);
+  --viz-series-3: var(--status-positive);
+  --viz-series-4: var(--status-warning);
+  --viz-series-5: var(--action-primary);
+  --pitch-line-width: 2px;
+  --pitch-control-contour: var(--text-primary);
+  --pitch-control-contour-opacity: 0.9;
+  --pitch-control-contour-width: 2px;
+  --pitch-label: var(--text-primary);
+  --event-contrast: var(--text-primary);
+  --event-selected: var(--action-primary);
+  --event-historical: var(--text-secondary);
+  --event-trajectory: var(--text-primary);
+}
+
+/* Blue and vermilion keep a cool/warm distinction under red-green
+   deficiencies. Both teams also have a line style and marker shape. */
+:root[data-color-vision="colorblind"][data-scheme="light"] {
+  --viz-home-fallback: #003e73;
+  --viz-away-fallback: #903500;
+  --status-positive: #005486;
+  --status-negative: #923300;
+  --status-warning: #704900;
+  --status-info: #643788;
+  --viz-series-3: #005949;
+  --viz-series-4: #713f8a;
+  --viz-series-5: #774e00;
+  --event-important: #623787;
+}
+
+:root[data-color-vision="colorblind"][data-scheme="dark"] {
+  --viz-home-fallback: #67c9ff;
+  --viz-away-fallback: #ffbe72;
+  --status-positive: #79d1ff;
+  --status-negative: #ffb06c;
+  --status-warning: #ffe480;
+  --status-info: #dabaff;
+  --viz-series-3: #75dfc5;
+  --viz-series-4: #d3baff;
+  --viz-series-5: #ffe480;
+  --event-important: #e1c4ff;
+}
+
 :root[data-color-vision="colorblind"][data-preset] {
-  --player-status-tier-1: #647db4;
-  --player-status-tier-2: #718ab8;
-  --player-status-tier-3: #8298be;
-  --player-status-tier-4: #98a9bc;
-  --player-status-tier-5: #b6b78d;
-  --player-status-tier-6: #d5ca63;
-  --player-status-tier-7: #ffee00;
-  --status-positive: #0072b2;
-  --status-negative: #d55e00;
-  --status-warning: #e69f00;
-  --viz-home-fallback: #0072b2;
-  --viz-away-fallback: #d55e00;
-  --viz-series-1: #0072b2;
-  --viz-series-2: #e69f00;
-  --viz-series-3: #009e73;
-  --viz-series-4: #cc79a7;
-  --viz-series-5: #56b4e9;
+  --viz-series-1: var(--viz-home-fallback);
+  --viz-series-2: var(--viz-away-fallback);
+}
+
+/* Density moves away from the background in luminance. The heatmap shader
+   also increases opacity with density, so the light scheme reverses the ramp. */
+:root:is([data-color-vision="colorblind"], [data-contrast="high"])[data-scheme="light"] {
+  --event-marker-foreground: #ffffff;
+  --heatmap-stop-0: #fff3a5;
+  --heatmap-stop-1: #dac868;
+  --heatmap-stop-2: #9e995f;
+  --heatmap-stop-3: #636e71;
+  --heatmap-stop-4: #304872;
+  --heatmap-stop-5: #001940;
+  --player-status-tier-1: #00204c;
+  --player-status-tier-2: #153461;
+  --player-status-tier-3: #30476b;
+  --player-status-tier-4: #495669;
+  --player-status-tier-5: #626452;
+  --player-status-tier-6: #766f34;
+  --player-status-tier-7: #857900;
+}
+
+:root:is([data-color-vision="colorblind"], [data-contrast="high"])[data-scheme="dark"] {
+  --event-marker-foreground: #040b16;
   --heatmap-stop-0: #00204c;
   --heatmap-stop-1: #31446b;
   --heatmap-stop-2: #666970;
   --heatmap-stop-3: #958f5f;
   --heatmap-stop-4: #c8b932;
-  --heatmap-stop-5: #ffee00;
+  --heatmap-stop-5: #ffee75;
+  --player-status-tier-1: #698ac2;
+  --player-status-tier-2: #7e9acd;
+  --player-status-tier-3: #96aacc;
+  --player-status-tier-4: #afb9bb;
+  --player-status-tier-5: #c7c595;
+  --player-status-tier-6: #e5d66b;
+  --player-status-tier-7: #fff36d;
 }
 
-:root[data-preset="opta-inspired"][data-color-vision="colorblind"] {
-  --viz-home-fallback: #6327c6;
-  --viz-away-fallback: #dc3a44;
-}
-
-:root[data-preset="opta-inspired"][data-scheme="dark"][data-color-vision="colorblind"] {
-  --viz-home-fallback: #9b73ed;
-}
-
-:root[data-preset="wyscout-inspired"][data-color-vision="colorblind"] {
-  --viz-home-fallback: #e05a35;
-  --viz-away-fallback: #26648c;
-}
-
-:root[data-preset="sofascore-inspired"][data-color-vision="colorblind"] {
-  --viz-home-fallback: #0bb32a;
-  --viz-away-fallback: #374df5;
-}
-
-:root[data-preset="sofascore-inspired"][data-scheme="dark"][data-color-vision="colorblind"] {
-  --viz-away-fallback: #8794f9;
-}
-
-:root[data-contrast="high"][data-preset] {
+:root:is([data-color-vision="colorblind"], [data-contrast="high"])[data-preset] {
+  --viz-axis: var(--text-primary);
   --player-status-track: var(--surface-panel-muted);
-  --pitch-control-contour-opacity: 0.65;
-  --text-muted: var(--text-secondary);
-  --border-subtle: var(--border-strong);
-  --border-default: var(--border-strong);
-  --effect-panel-glow: transparent;
-  --effect-card-glow: transparent;
-}
-
-/* Keep each sequential tier visible against light surfaces. */
-:root[data-color-vision="colorblind"][data-preset][data-scheme="light"] {
-  --player-status-tier-1: #00204c;
-  --player-status-tier-2: #183368;
-  --player-status-tier-3: #31446b;
-  --player-status-tier-4: #505c70;
-  --player-status-tier-5: #6c725b;
-  --player-status-tier-6: #817b36;
-  --player-status-tier-7: #8b8000;
+  --player-condition-outline: var(--text-primary);
+  --player-condition-divider: var(--surface-panel);
+  --formation-player-number: var(--event-marker-foreground);
+  --heatmap-player-number: var(--event-marker-foreground);
 }

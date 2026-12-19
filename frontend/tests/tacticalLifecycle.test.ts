@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest"
-import { Container, Graphics, Sprite, Text, Texture } from "pixi.js"
+import { BitmapText, Container, Graphics, Sprite, Text, Texture } from "pixi.js"
 import { interpolateMotionFrame } from "@/components/tactical/shared/core/interpolation"
 import type { PitchTexturePattern } from "@/components/tactical/shared/core/pitchTexture"
 import { MotionRenderer } from "@/components/tactical/shared/renderer/MotionRenderer"
@@ -40,6 +40,48 @@ function addPlayer(renderer: MotionRenderer, playerId = 1) {
 }
 
 describe("motion renderer resource lifecycle with real Pixi objects", () => {
+  it("switches team shapes, keeper colours and text on a paused frame", () => {
+    const renderer = motionRenderer()
+    const normal = {
+      home: 0x003e73,
+      away: 0x903500,
+      awayGoalkeeperColor: 0xff00bb00,
+      foreground: 0xffffff,
+    }
+    const player = { x: 50, y: 50, velocityXPerTick: 0, velocityYPerTick: 0 }
+    try {
+      renderer.updateAppearance(normal)
+      renderer.renderFrame({
+        tick: 1,
+        players: [
+          { ...player, playerId: 1, team: "home", shirtNumber: 8 },
+          { ...player, playerId: 2, team: "away", shirtNumber: 9 },
+          { ...player, playerId: 3, team: "away", shirtNumber: 1, isGoalkeeper: true },
+        ],
+      })
+      const players = renderer.container.children[0] as Container
+      const body = (i: number) => (players.children[i] as Container).children[1] as Graphics
+      const label = (i: number) => (players.children[i] as Container).children[2] as BitmapText
+      const corner = { x: 8, y: 8 }
+      expect(body(1).context.containsPoint(corner)).toBe(false)
+      renderer.updateAppearance({ ...normal, colorblind: true })
+      expect(body(0).context.containsPoint(corner)).toBe(false)
+      expect(body(1).context.containsPoint(corner)).toBe(true)
+      expect(body(2).context.containsPoint(corner)).toBe(true)
+      expect(label(1).style.fill).toBe(normal.foreground)
+      expect(label(2).style.fill).toBe(normal.away)
+      renderer.updateAppearance({ ...normal, colorblind: true, highContrast: true })
+      expect(label(0).style.fontSize).toBe(10)
+      expect(body(1).context.containsPoint(corner)).toBe(true)
+      renderer.updateAppearance(normal)
+      expect(body(1).context.containsPoint(corner)).toBe(false)
+      expect(label(2).style.fill).toBe(normal.foreground)
+      expect(label(0).style.fontSize).toBe(9)
+    } finally {
+      renderer.destroy()
+    }
+  })
+
   it("shows new holders immediately, retains two names and evicts the oldest", () => {
     const renderer = motionRenderer()
     const players = [1, 2, 3].map((playerId) => ({

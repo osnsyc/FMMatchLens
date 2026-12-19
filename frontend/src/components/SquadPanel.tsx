@@ -2023,8 +2023,8 @@ function TeamStatsDrawer({
             <div className="flex min-w-0 items-center gap-3">
               <DrawerDescription className="flex shrink-0 items-center gap-x-3 whitespace-nowrap">
                 <span>{t("playerData.summary", { count: players.length })}</span>
-                <span className="inline-flex items-center gap-1"><span className="size-1.5 rounded-full bg-status-positive" />{t("playerData.teamBest")}</span>
-                <span className="inline-flex items-center gap-1"><span className="size-1.5 rounded-full bg-important-event" />{t("playerData.matchBest")}</span>
+                <span className="metric-team-best inline-flex items-center gap-1"><span className="size-1.5 rounded-full bg-status-positive" />{t("playerData.teamBest")}</span>
+                <span className="metric-match-best inline-flex items-center gap-1"><span className="size-1.5 rounded-full bg-important-event" />{t("playerData.matchBest")}</span>
               </DrawerDescription>
               <div className="scrollbar-hidden min-w-0 flex-1 overflow-x-auto">
                 <NativeTabs
@@ -2286,10 +2286,10 @@ function maxMetricValue(players: MatchPlayer[], field: PlayerMetric, scope: Play
 function metricHighlightClass(value: number | undefined, teamMaximum?: number, matchMaximum?: number) {
   if (value == null || value <= 0) return ""
   if (matchMaximum != null && value === matchMaximum) {
-    return "bg-important-event/15 text-important-event"
+    return "metric-match-best bg-important-event/15 text-important-event"
   }
   if (teamMaximum != null && value === teamMaximum) {
-    return "bg-status-positive/12 text-status-positive"
+    return "metric-team-best bg-status-positive/12 text-status-positive"
   }
   return ""
 }

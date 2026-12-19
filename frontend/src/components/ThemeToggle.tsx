@@ -76,7 +76,7 @@ export function ThemeToggle() {
           <ThemeSchemeIcon />
         </Button>
       </HoverCardHint>
-      <HoverCardHint content={t("appearance.open")}>
+      <HoverCardHint content={t("appearance.open")} disabled={menuOpen}>
         <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
           <DropdownMenuTrigger
             render={
@@ -95,7 +95,7 @@ export function ThemeToggle() {
           <DropdownMenuContent
             data-tour="theme-popover"
             align="end"
-            className="z-[110] w-80 p-2"
+            className="z-[110] w-80 max-w-[calc(100vw-1rem)] p-2"
           >
             <div className="px-1.5 py-1 text-xs font-semibold text-foreground">
               {t("appearance.title")}
@@ -123,7 +123,11 @@ export function ThemeToggle() {
                     <span
                       data-theme-preview
                       data-preset={candidate.id}
-                      data-scheme={candidate.defaultScheme}
+                      data-scheme={
+                        candidate.supportedSchemes.includes(resolvedScheme)
+                          ? resolvedScheme
+                          : candidate.defaultScheme
+                      }
                       className="contents"
                     >
                       <span
@@ -152,9 +156,6 @@ export function ThemeToggle() {
                           {candidate.supportedSchemes
                             .map((scheme) => t(`appearance.scheme.${scheme}`))
                             .join(" / ")}
-                          {settings.presetId === candidate.id && (
-                            <span aria-hidden="true">✓</span>
-                          )}
                         </span>
                       </span>
                     </span>
@@ -239,11 +240,6 @@ function ChoiceGroup({
             closeOnClick={false}
           >
             {t(`${translationPrefix}.${option}`)}
-            {option === "high" && (
-              <span className="ml-auto text-[9px] text-muted-foreground">
-                {t("appearance.experimental")}
-              </span>
-            )}
           </DropdownMenuRadioItem>
         ))}
       </DropdownMenuRadioGroup>

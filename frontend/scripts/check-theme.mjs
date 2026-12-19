@@ -55,10 +55,69 @@ function contrast(left, right) {
   return (values[0] + 0.05) / (values[1] + 0.05)
 }
 
+const accessibility = read("src/styles/themes/accessibility.css")
+
+// These overrides are opaque sRGB by design. Treat a missing or unresolved
+// colour as a failure rather than silently skipping a contrast check.
+function checkAccessibility(name, scheme, base) {
+  const overrides = (selector) =>
+    declarations(selectorBlock(accessibility, `:root${selector}[data-scheme="${scheme}"]`))
+  const high = overrides('[data-contrast="high"]')
+  const colorblind = overrides('[data-color-vision="colorblind"]')
+  const scales = overrides(':is([data-color-vision="colorblind"], [data-contrast="high"])')
+
+  const ramp = Array.from({ length: 6 }, (_, i) => rgb(scales.get(`heatmap-stop-${i}`) ?? ""))
+  const direction = scheme === "dark" ? 1 : -1
+  if (ramp.some((color) => !color) || ramp.some((color, i) =>
+    i > 0 && direction * (luminance(color) - luminance(ramp[i - 1])) <= 0
+  )) {
+    failures.push(`${name} accessible heatmap must increase contrast with density`)
+  }
+
+  for (const [mode, palette] of [
+    ["high", high],
+    ["colorblind", colorblind],
+    ["combined", new Map([...high, ...colorblind])],
+  ]) {
+    const colors = new Map([...base, ...palette, ...scales])
+    const check = (foreground, background, minimum) => {
+      const a = rgb(colors.get(foreground) ?? "")
+      const b = rgb(colors.get(background) ?? "")
+      if (!a || !b || contrast(a, b) < minimum) {
+        failures.push(`${name}/${mode} ${foreground} on ${background} must reach ${minimum}:1`)
+      }
+    }
+    for (const team of ["viz-home-fallback", "viz-away-fallback"]) {
+      check(team, "event-marker-foreground", 4.5)
+      check(team, "tactical-grass-light", 3)
+      check(team, "tactical-grass-dark", 3)
+    }
+    for (const surface of ["surface-page", "surface-panel"]) {
+      for (const token of ["viz-home-fallback", "viz-away-fallback", "status-positive",
+        "status-negative", "status-warning", "status-info", "event-important"]) {
+        check(token, surface, 4.5)
+      }
+    }
+    if (mode !== "high") continue
+    check("action-primary-high-contrast", "text-inverse", 7)
+    for (const surface of ["surface-page", "surface-panel", "surface-popover",
+      "surface-panel-muted", "surface-input", "action-selected"]) {
+      for (const text of ["text-primary", "text-secondary", "text-muted", "action-primary-high-contrast"]) {
+        check(text, surface, 7)
+      }
+      check("border-default", surface, 3)
+      check("border-strong", surface, 3)
+    }
+    check("pitch-line", "tactical-grass-light", 3)
+    check("pitch-line", "tactical-grass-dark", 3)
+  }
+}
+
 for (const [name, path, selector] of presets) {
   const css = read(path)
   const values = declarations(selectorBlock(css, selector))
   const preview = declarations(selectorBlock(css, selector.replace(":root", "[data-theme-preview]")))
+  checkAccessibility(name, selector.includes('[data-scheme="dark"]') ? "dark" : "light", values)
   for (const token of required) {
     if (!values.has(token)) failures.push(`${name} is missing --${token}`)
   }
@@ -103,10 +162,11 @@ for (const path of files(sourceRoot)) {
     failures.push(`${normalized} references an FM-private token`)
   }
   if ([".ts", ".tsx"].includes(extname(path)) && !normalized.startsWith("theme/presets/")) {
-    // Brand defaults and real kit-number fallbacks are intentionally stable.
+    // Brand defaults, kit-number fallbacks, and ball panel colors stay fixed.
     const stripped = contents
       .replace(normalized === "components/fmmatchlens-logo/FMMatchLensLogo.tsx" ? /"#7c3aed"/g : /$^/g, '""')
       .replace(normalized === "lib/kitRendering.ts" ? /"#(?:ffffff|111111)"/g : /$^/g, '""')
+      .replace(normalized === "components/tactical/shared/core/ballMotion.ts" ? /"#(?:0b0f17|ffffff)"/g : /$^/g, '""')
       .replaceAll('"rgba(0, 0, 0, 0)"', '""')
       .replaceAll('"rgb(0, 0, 0)"', '""')
       .replace(/stroke='#[a-f0-9]+'/gi, "")
@@ -126,5 +186,5 @@ if (failures.length > 0) {
   console.error(failures.map((failure) => `- ${failure}`).join("\n"))
   process.exitCode = 1
 } else {
-  console.log(`Theme contract passed for ${presets.length} preset/scheme definitions.`)
+  console.log(`Theme contract passed for ${presets.length} preset/scheme definitions in all four accessibility combinations.`)
 }

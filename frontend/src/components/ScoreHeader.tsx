@@ -91,7 +91,7 @@ export function ScoreHeader({
             uid={match.home.uid}
             manager={match.home.manager}
             color={homeColor}
-            align="right"
+            team="home"
           />
           {reportMode ? (
             <ReportImage
@@ -157,7 +157,7 @@ export function ScoreHeader({
             uid={match.away.uid}
             manager={match.away.manager}
             color={awayColor}
-            align="left"
+            team="away"
           />
         </div>
 
@@ -203,19 +203,21 @@ function TeamName({
   uid,
   manager,
   color,
-  align,
+  team,
 }: {
   reportMode?: boolean
   name: string
   uid?: number
   manager?: MatchManager
   color: string
-  align: "left" | "right"
+  team: "home" | "away"
 }) {
   const { t } = useTranslation()
+  const align = team === "home" ? "right" : "left"
   const label = (
     <span
-      className={`font-scoreboard block w-full truncate ${reportMode ? "text-[30px] leading-10" : "text-base leading-10"} font-bold`}
+      data-team={team}
+      className={`team-key font-scoreboard block w-full truncate ${reportMode ? "text-[30px] leading-10" : "text-base leading-10"} font-bold`}
       style={{ color, textAlign: align }}
       title={name}
     >

@@ -67,8 +67,13 @@ export function selectTeamDisplayColors(
   awaySource: TeamColorSource | undefined,
   appearance: TeamColorAppearance
 ): { home: string; away: string } {
-  if (appearance.teamColorMode === "fixed") {
-    // CSS is the only palette source, including scheme/accessibility overrides.
+  // Club colours can be indistinguishable or unreadable on the pitch. Use
+  // the accessible display pair for diagrams and leave the kit data intact.
+  if (
+    appearance.teamColorMode === "fixed" ||
+    appearance.colorVision === "colorblind" ||
+    appearance.contrast === "high"
+  ) {
     const style = getComputedStyle(document.documentElement)
     const key = `fixed:${style.getPropertyValue("--viz-home-fallback")}:${style.getPropertyValue("--viz-away-fallback")}`
     const cached = displayColorCache.get(key)

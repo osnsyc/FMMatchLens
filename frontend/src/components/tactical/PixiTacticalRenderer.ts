@@ -714,6 +714,7 @@ export class PixiTacticalRenderer {
       point.shape,
       point.variant,
       point.decoration ?? "",
+      point.team,
       this.teamColor(point.team),
       colors.background,
       colors.important,
@@ -732,6 +733,15 @@ export class PixiTacticalRenderer {
       this.teamColor(point.team),
       this.resolvedAppearance
     )
+    // Keep the event shape and decoration intact. The small team key
+    // is baked into each cached geometry, including historical markers.
+    if (this.appearance.tokens.colorVision === "colorblind") {
+      if (point.team === "home") context.circle(-7, -7, 2.7)
+      else context.roundRect(4.3, -9.7, 5.4, 5.4, 0.6)
+      context
+        .fill({ color: this.teamColor(point.team) })
+        .stroke({ width: 1, color: this.resolvedAppearance.foreground })
+    }
     this.markerContextByKey.set(key, context)
     return context
   }
@@ -1019,7 +1029,12 @@ export class PixiTacticalRenderer {
       ),
       negative: this.resolveCssColor("var(--status-negative)", 0xff7188),
       contrast: this.resolveCssColor(appearance.tokens.eventContrast, 0xf4f0ff),
-      nameColor: this.resolveCssColor("var(--text-muted)", 0x94a3b8),
+      nameColor: this.resolveCssColor(
+        appearance.tokens.contrast === "high" || appearance.tokens.colorVision === "colorblind"
+          ? appearance.tokens.textPrimary
+          : "var(--text-muted)",
+        0x94a3b8
+      ),
       ballShadowColor: appearance.tokens.scheme === "dark"
         ? this.resolveCssColor(appearance.tokens.textPrimary, 0xe6e6fa)
         : 0x010708,
@@ -1043,6 +1058,7 @@ export class PixiTacticalRenderer {
     return {
       home: this.resolvedAppearance.homeColor,
       away: this.resolvedAppearance.awayColor,
+      highContrast: this.appearance.tokens.contrast === "high",
       fontFamily: this.resolvedAppearance.fontFamily,
     }
   }
@@ -1052,6 +1068,8 @@ export class PixiTacticalRenderer {
       fontFamily: this.resolvedAppearance.fontFamily,
       home: this.resolvedAppearance.homeColor,
       away: this.resolvedAppearance.awayColor,
+      colorblind: this.appearance.tokens.colorVision === "colorblind",
+      highContrast: this.appearance.tokens.contrast === "high",
       homeGoalkeeperColor: this.appearance.homeGoalkeeperColor,
       awayGoalkeeperColor: this.appearance.awayGoalkeeperColor,
       foreground: this.resolvedAppearance.foreground,

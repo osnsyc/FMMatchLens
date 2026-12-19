@@ -1,0 +1,195 @@
+/* Keep control boundaries opaque and avoid tinting text surfaces. */
+:root[data-contrast="high"] body::before,
+:root[data-contrast="high"] [data-slot="card"]::before {
+  display: none;
+}
+
+:root[data-contrast="high"] [data-slot="card"] {
+  background: var(--surface-panel);
+  border-color: var(--border-default);
+  box-shadow: none;
+}
+
+:root[data-contrast="high"] [data-slot="card-title"]::before {
+  background: var(--action-primary);
+  box-shadow: none;
+}
+
+:root[data-contrast="high"] :is(
+  [data-slot="dropdown-menu-content"], [data-slot="select-content"],
+  [data-slot="menubar-content"], [data-slot="dialog-content"],
+  [data-slot="hover-card-content"], [data-slot="tooltip-content"]
+) {
+  background: var(--surface-popover);
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+  backdrop-filter: none;
+}
+
+:root[data-contrast="high"] :is(
+  [data-slot="button"], [data-slot="dropdown-menu-trigger"],
+  [data-slot="select-trigger"], [data-slot="menubar-trigger"],
+  [data-slot="tabs-list"], input, textarea
+):not(:disabled) {
+  border-color: var(--border-default);
+}
+
+:root[data-contrast="high"] :is([data-slot="tabs-list"], [data-slot="menubar"]) {
+  background: var(--surface-input);
+  box-shadow: none;
+}
+
+:root[data-contrast="high"] :is(
+  [role="tab"][aria-selected="true"],
+  [data-slot="button"][aria-pressed="true"],
+  [data-slot="menubar-trigger"][aria-expanded="true"]
+) {
+  color: var(--action-on-primary);
+  background: var(--action-primary);
+  border-color: var(--action-primary);
+  box-shadow: none;
+  font-weight: 700;
+}
+
+:root[data-contrast="high"] [data-slot="tabs-indicator"] {
+  display: none;
+}
+
+:root[data-contrast="high"] :is([role="menuitemradio"], [role="menuitemcheckbox"])[aria-checked="true"] {
+  background: var(--action-selected);
+  color: var(--action-selected-text);
+  font-weight: 700;
+}
+
+:root[data-contrast="high"] :is([role^="menuitem"], [role="option"])[data-highlighted] {
+  background: var(--action-selected);
+  color: var(--action-selected-text);
+  outline: 2px solid var(--border-focus);
+  outline-offset: -2px;
+}
+
+:root[data-contrast="high"] [data-slot="slider-track"] {
+  outline: 1px solid var(--border-strong);
+}
+
+:root[data-contrast="high"] :is(
+  .text-muted-foreground\/40, .text-muted-foreground\/55, .text-muted-foreground\/65
+) {
+  color: var(--text-muted);
+}
+
+:root[data-contrast="high"] .text-status-positive\/75 {
+  color: var(--status-positive);
+}
+
+:root[data-contrast="high"] .text-status-negative\/75 {
+  color: var(--status-negative);
+}
+
+:root:is([data-color-vision="colorblind"], [data-contrast="high"]) .recharts-cartesian-axis-tick-label :is(text, tspan) {
+  fill: var(--viz-axis);
+}
+
+:root[data-contrast="high"] .recharts-cartesian-grid line {
+  stroke: var(--viz-grid);
+}
+
+:root[data-contrast="high"] .recharts-line-curve {
+  filter: none;
+}
+
+:root[data-contrast="high"] .xg-score-summary {
+  background: var(--surface-panel);
+  box-shadow: 0 0 0 3px var(--surface-panel);
+}
+
+:root[data-contrast="high"] :focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--surface-panel);
+}
+
+/* Inside scrollable menus and short tab strips, an outer ring gets clipped. */
+:root[data-contrast="high"] :is([role^="menuitem"], [role="tab"], [role="option"]):focus-visible {
+  outline-offset: -3px;
+}
+
+:root[data-contrast="high"] [role="tab"][aria-selected="true"]:focus-visible {
+  outline-color: var(--action-on-primary);
+}
+
+:root[data-contrast="high"] [data-theme-preview] {
+  --action-primary: var(--action-primary-high-contrast);
+}
+
+:root:is([data-color-vision="colorblind"], [data-contrast="high"]) [data-theme-preview] {
+  --status-positive: inherit;
+  --status-negative: inherit;
+}
+
+/* The scoreboard doubles as the key for the pitch and chart series. */
+:root[data-color-vision="colorblind"] .team-key::before {
+  content: "";
+  display: inline-block;
+  width: 0.65em;
+  height: 0.65em;
+  margin-inline-end: 0.4em;
+  background: currentColor;
+  border-radius: 50%;
+}
+
+:root[data-color-vision="colorblind"] .team-key[data-team="away"]::before,
+:root[data-color-vision="colorblind"] .xg-map-dot[data-team="away"] {
+  border-radius: 15%;
+}
+
+:root[data-color-vision="colorblind"] .team-line-key::before {
+  content: "";
+  display: inline-block;
+  width: 1.35em;
+  margin-inline-end: 0.35em;
+  vertical-align: middle;
+  border-top: 2px solid currentColor;
+}
+
+:root[data-color-vision="colorblind"] .team-line-key[data-team="away"]::before {
+  border-top-style: dashed;
+}
+
+:root[data-color-vision="colorblind"] .stat-bar-away {
+  background-image: repeating-linear-gradient(
+    135deg, transparent 0 4px, var(--event-marker-foreground) 4px 5.5px
+  );
+}
+
+/* Repeat the key in the stats table even when both highlights look alike. */
+:root[data-color-vision="colorblind"] :is(.metric-team-best, .metric-match-best) {
+  text-decoration-line: underline;
+  text-underline-offset: 0.2em;
+  text-decoration-thickness: 1px;
+}
+
+:root[data-color-vision="colorblind"] .metric-match-best {
+  text-decoration-style: double;
+}
+
+/* Preserve the sport's yellow/red card convention with a second, non-colour cue. */
+:root:is([data-color-vision="colorblind"], [data-contrast="high"]) .match-card-icon {
+  outline: 1px solid var(--text-primary);
+}
+
+:root:is([data-color-vision="colorblind"], [data-contrast="high"]) .match-card-icon--red {
+  background-image: linear-gradient(135deg, transparent 40%, var(--text-primary) 41% 59%, transparent 60%);
+}
+
+@media (forced-colors: active) {
+  :root[data-preset] :focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  :root[data-preset] :is([role="tab"][aria-selected="true"], [aria-pressed="true"]) {
+    border-color: Highlight;
+    text-decoration: underline;
+  }
+}

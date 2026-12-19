@@ -67,6 +67,7 @@ export const XgTimeline = memo(function XgTimeline({
     ["timeline", "map"],
   )
   const colorblind = settings.colorVision === "colorblind"
+  const lineWidth = settings.contrast === "high" ? 3 : 2
 
   const homeColor =
     match.home.color ?? "var(--team-home-fallback)"
@@ -140,14 +141,16 @@ export const XgTimeline = memo(function XgTimeline({
         <div className="relative flex min-h-0 min-w-0 flex-1">
           <div className={`xg-score-summary pointer-events-none absolute top-2 z-10 flex items-center gap-2 ${reportMode ? "left-[52px]" : "left-10"}`}>
             <span
-              className="text-sm leading-none font-semibold tabular-nums"
+              data-team="home"
+              className="team-line-key text-sm leading-none font-semibold tabular-nums"
               style={{ color: homeColor }}
             >
               {match.home.stats.xg.toFixed(2)}
             </span>
             <span className="text-[10px] text-muted-foreground/40">/</span>
             <span
-              className="text-sm leading-none font-semibold tabular-nums"
+              data-team="away"
+              className="team-line-key text-sm leading-none font-semibold tabular-nums"
               style={{ color: awayColor }}
             >
               {match.away.stats.xg.toFixed(2)}
@@ -193,7 +196,7 @@ export const XgTimeline = memo(function XgTimeline({
               allowDataOverflow
               tickLine={false}
               axisLine={false}
-              tickFormatter={(value) => Number(value).toFixed(value < 1 ? 1 : 0)}
+              tickFormatter={(value) => Number(value).toFixed(1)}
               width={28}
             />
 
@@ -212,7 +215,7 @@ export const XgTimeline = memo(function XgTimeline({
               dataKey="home"
               type="stepAfter"
               stroke="var(--color-home)"
-              strokeWidth={2}
+              strokeWidth={lineWidth}
               dot={false}
               activeDot={{
                 r: 3,
@@ -224,7 +227,7 @@ export const XgTimeline = memo(function XgTimeline({
               dataKey="away"
               type="stepAfter"
               stroke="var(--color-away)"
-              strokeWidth={2}
+              strokeWidth={lineWidth}
               strokeDasharray={colorblind ? "7 4" : undefined}
               dot={false}
               activeDot={{

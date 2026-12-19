@@ -26,6 +26,7 @@ This file records the project's important changes. Version numbers follow [Seman
 
 ### Fixed
 
+- High contrast and colorblind-friendly display modes now work together across all presets. High contrast strengthens text, focus indicators and pitch markings. Colorblind mode pairs team colors with shapes, line styles and hatching while preserving the original kits.
 - Deliver same-tick full-time replacements and new matches through the legacy WebSocket. Limit clip reads to their end tick and keep history syncing with approximate pitch dimensions until valid venue or frame dimensions arrive.
 
 ### Removed

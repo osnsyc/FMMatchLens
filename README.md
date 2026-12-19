@@ -39,6 +39,7 @@ FMMatchLens reads Football Manager match data at runtime, exposes local HTTP and
 - **Offline replay**: select or drag in a local archive to review a match without starting the game.
 - **Local-first design**: the API listens only on `127.0.0.1:16726` by default, so match data does not need to be uploaded to a third party.
 - **FM-inspired interface**: follows the Football Manager brand style, includes light and dark themes, and supports English and Simplified Chinese.
+- In **Appearance**, turn on **High contrast** and **Colorblind friendly** independently or together. In colorblind mode, blue circles and solid lines identify the home team, while orange squares and dashed lines identify the away team.
 
 ## Quick start
 

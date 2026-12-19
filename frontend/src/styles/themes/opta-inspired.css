@@ -21,6 +21,7 @@
   --border-focus: #fd4890;
 
   --action-primary: #fd4890;
+  --action-primary-high-contrast: #8d0046;
   --action-primary-hover: #e9367e;
   --action-on-primary: #1d0a30;
   --action-selected: #ffe1ed;
@@ -125,6 +126,7 @@
   --border-focus: #fd4890;
 
   --action-primary: #fd4890;
+  --action-primary-high-contrast: #ffb9d7;
   --action-primary-hover: #ff6da7;
   --action-on-primary: #1d0a30;
   --action-selected: #4a1735;

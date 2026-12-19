@@ -2,7 +2,7 @@ export const requiredThemeTokens = [
   "surface-page", "surface-panel", "surface-panel-muted", "surface-popover", "surface-input", "surface-overlay",
   "text-primary", "text-secondary", "text-muted", "text-inverse",
   "border-subtle", "border-default", "border-strong", "border-focus",
-  "action-primary", "action-primary-hover", "action-on-primary", "action-selected", "action-selected-text",
+  "action-primary", "action-primary-high-contrast", "action-primary-hover", "action-on-primary", "action-selected", "action-selected-text",
   "status-positive", "status-negative", "status-warning", "status-info",
   "viz-home-fallback", "viz-away-fallback", "viz-series-1", "viz-series-2", "viz-series-3", "viz-series-4", "viz-series-5", "viz-grid", "viz-axis",
   "formation-pitch-surface", "formation-player-number", "heatmap-pitch-surface", "heatmap-player-number", "tactical-pitch-surface", "pitch-line", "pitch-zone", "pitch-label",

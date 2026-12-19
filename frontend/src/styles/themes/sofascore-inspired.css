@@ -26,6 +26,7 @@
   --border-focus: #374df5;
 
   --action-primary: #374df5;
+  --action-primary-high-contrast: #153f9f;
   --action-primary-hover: #2c3ec4;
   --action-on-primary: #ffffff;
   --action-selected: rgb(55 77 245 / 12%);
@@ -130,6 +131,7 @@
   --border-focus: #8794f9;
 
   --action-primary: #8794f9;
+  --action-primary-high-contrast: #b2c7ff;
   --action-primary-hover: #a4adfb;
   --action-on-primary: #121212;
   --action-selected: #2b326a;

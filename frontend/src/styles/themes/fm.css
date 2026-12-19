@@ -27,6 +27,7 @@
   --border-strong: #beafe1;
   --border-focus: var(--ref-fm-purple-400);
   --action-primary: var(--ref-fm-purple-700);
+  --action-primary-high-contrast: #530597;
   --action-primary-hover: #8423da;
   --action-on-primary: #ffffff;
   --action-selected: oklch(0.93 0.05 300);
@@ -120,6 +121,7 @@
   --border-strong: rgb(190 175 225 / 42%);
   --border-focus: var(--ref-fm-purple-400);
   --action-primary: var(--ref-fm-purple-400);
+  --action-primary-high-contrast: #d3baff;
   --action-primary-hover: #c59cff;
   --action-on-primary: var(--ref-fm-midnight);
   --action-selected: #292044;
