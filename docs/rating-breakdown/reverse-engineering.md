@@ -6,9 +6,15 @@ This document defines the rating configuration, memory layout, mappings for 40 r
 
 **Final rating = Base score + (Base time contribution + Event rewards/compensation + Match-performance contributions weighted by participation duration in each role) × Match-context adjustment multiplier**
 
-## Build and Address Conventions
+## Current Build and Capture Fields
 
-The applicable build is Steam `26385295` build`game_plugin.dll`, with image base `0x180000000` and the following SHA-256:
+The weights below come from `player_ratings_data.jsb` in `shared/data/simatch.fmf` for Steam build `27314995`. The data file includes the module and asset fingerprints, the latest profile (`27.1.0.48`), coefficient names, and role-mask-to-row mappings. [Vanilla rating data](../../frontend/src/lib/player_ratings_data.json)
+
+Current capture reads the PlayerStats pointer at `P+0x1E10` and the native internal score at `P+0x22E8`. The IP/OOP roles are at `P+0x1340/+0x13D0`, the category history vector at `P+0x2050/+0x2058`, the rating event vector at `P+0x2038/+0x2040`, and the team-context counters at `A/B+0x732`. See the implementation for the remaining capture offsets. [Offsets.cs](../../src/FMMatchLens.Plugin/Memory/Offsets.cs)
+
+## Historical Build and Address Conventions
+
+Except for the current configuration and capture fields identified above, the disassembled addresses and native field offsets below refer to Steam build `26385295` `game_plugin.dll`, with image base `0x180000000` and the following SHA-256:
 
 ```text
 f79b0a3413dd0e3f461b0afbc3ff397003f4a26d7525a30717428de6a8b91196
@@ -18,7 +24,7 @@ Function addresses in this document are RVAs. A runtime address equals the actua
 
 Frontend `statsRaw` is a compatibility layout and must not be treated as a direct image of native PlayerStats.
 
-| RVA in current build | Purpose |
+| RVA in build 26385295 | Purpose |
 | --- | --- |
 | `47C12C0` / `47C1DE0` | Core rating calculation / accumulation of native participation duration by category mask |
 | `37F80` | Native category-history parsing and union of masks |
@@ -67,64 +73,66 @@ Let `C=*(moduleBase+0x58215C8)`. The configuration-record vector is at `C+8/+0x1
 | `+0x80` | Base score; if -1, fall back to `i32[M+0xA84]*10` |
 | `+0x84` | Configuration version; the native code selects the first record in the array satisfying `version <= u32[M+0xA3A]` |
 
-The default frontend configuration is:
+Steam build `27314995` contains the five vanilla profiles below. Each row has 52 signed 16-bit coefficients. All five profiles use a base score of 6700 and the same 11 context-multiplier pairs.
 
-| version (original uint32) | Category mappings | Distinct weight rows | Base score |
-| ---: | ---: | ---: | ---: |
-| **436732957** | 40 | **35** | 6700 |
+| Profile version | Packed version | Category mappings | Weight rows |
+| --- | --- | ---: | ---: |
+| 27.1.0.48 | `0x1B010030` | 40 | 36 |
+| 27.0.3.27 | `0x1B00031B` | 40 | 34 |
+| 26.8.4.29 | `0x1A08041D` | 40 | 35 |
+| 26.1.4.10 | `0x1A01040A` | 40 | 30 |
+| 26.0.6.0 | `0x1A000600` | 40 | 30 |
 
-35 is the row count for version 436732957. Among the 40 categories, some share rows: 4/35, 5/48, 6/49, 9/56, and 10/40. Every row contains the complete set of 52 coefficients.
+Live and replay breakdowns default to vanilla `27.1.0.48`. The displayed game score comes from native capture. The API and archive lack the active profile identity, so breakdowns for historical matches and custom weights use the same fallback.
 
-The native mapping chain is **Tactical role → Historical rating category → Configuration lookup table → Weight row**.
+The calculator strips duty flags from the in-possession tactical role, resolves the rating category, then looks up the coefficient row. All five profiles use the same 40 category masks. Relative to `27.0.3.27`, five categories (53?57) move to different rows. After resolving the rows by category, only `W00` changes across 18 categories.
 
-`observedWeightsByCategoryBit` stores the complete coefficients expanded by category; a category bit is not the same as a native row number.
-
-`ratingRoleCategoryBits` removes duty before looking up the category by IP role, producing 40 entries. The row numbers and W00 values below refer to configuration 436732957; indexing starts at 0.
+Row indices below start at zero. The category bit and the weight-row index are separate values.
 
 | Category bit | Mask | IP role | Weight row | Example (W00) |
 | --- | --- | --- | ---: | ---: |
-| 0 | `0x1` | Goalkeeper | 0 | -750 |
-| 1 | `0x2` | Central Defender | 1 | -530 |
-| 2 | `0x4` | Full-Back | 2 | -430 |
-| 3 | `0x8` | Wing-Back | 3 | -690 |
-| 4 | `0x10` | Defensive Midfielder | 4 | -640 |
-| 5 | `0x20` | Central Midfielder | 5 | -380 |
-| 6 | `0x40` | Wide Midfielder | 6 | -570 |
-| 7 | `0x80` | Winger | 7 | -760 |
+| 0 | `0x1` | Goalkeeper | 0 | -820 |
+| 1 | `0x2` | Central Defender | 1 | -590 |
+| 2 | `0x4` | Full-Back | 2 | -460 |
+| 3 | `0x8` | Wing-Back | 3 | -720 |
+| 4 | `0x10` | Defensive Midfielder | 4 | -660 |
+| 5 | `0x20` | Central Midfielder | 5 | -420 |
+| 6 | `0x40` | Wide Midfielder | 6 | -640 |
+| 7 | `0x80` | Winger | 7 | -840 |
 | 9 | `0x200` | Attacking Midfielder | 8 | -700 |
-| 10 | `0x400` | Deep-Lying Forward | 9 | -620 |
-| 11 | `0x800` | Centre-Forward | 10 | -690 |
-| 12 | `0x1000` | Ball-Playing Goalkeeper | 11 | -800 |
+| 10 | `0x400` | Deep-Lying Forward | 9 | -612 |
+| 11 | `0x800` | Centre-Forward | 10 | -640 |
+| 12 | `0x1000` | Ball-Playing Goalkeeper | 11 | -850 |
 | 14 | `0x4000` | Libero | 12 | -650 |
-| 15 | `0x8000` | Deep-Lying Playmaker | 13 | -570 |
-| 16 | `0x10000` | Box-to-Box Midfielder | 14 | -500 |
-| 17 | `0x20000` | Advanced Playmaker | 15 | -630 |
-| 18 | `0x40000` | Target Man | 16 | -570 |
-| 19 | `0x80000` | Poacher | 17 | -630 |
-| 24 | `0x1000000` | Ball-Playing Defender | 18 | -580 |
+| 15 | `0x8000` | Deep-Lying Playmaker | 13 | -590 |
+| 16 | `0x10000` | Box-to-Box Midfielder | 14 | -570 |
+| 17 | `0x20000` | Advanced Playmaker | 15 | -680 |
+| 18 | `0x40000` | Target Man | 16 | -580 |
+| 19 | `0x80000` | Poacher | 17 | -680 |
+| 24 | `0x1000000` | Ball-Playing Defender | 18 | -610 |
 | 27 | `0x8000000` | Inside Forward | 19 | -730 |
-| 29 | `0x20000000` | No-Nonsense Centre-Back | 20 | -480 |
+| 29 | `0x20000000` | No-Nonsense Centre-Back | 20 | -530 |
 | 31 | `0x80000000` | Channel Forward | 21 | -620 |
-| 32 | `0x100000000` | Trequartista | 22 | -580 |
-| 35 | `0x800000000` | Half-Back | 4 | -640 |
-| 38 | `0x4000000000` | Advanced Wing-Back | 23 | -700 |
-| 40 | `0x10000000000` | False Nine | 9 | -620 |
+| 32 | `0x100000000` | Trequartista | 22 | -800 |
+| 35 | `0x800000000` | Half-Back | 4 | -660 |
+| 38 | `0x4000000000` | Advanced Wing-Back | 23 | -730 |
+| 40 | `0x10000000000` | False Nine | 9 | -612 |
 | 41 | `0x20000000000` | Shadow Striker | 24 | -650 |
-| 43 | `0x80000000000` | Wide Playmaker | 25 | -470 |
-| 44 | `0x100000000000` | Inverted Wing-Back | 26 | -570 |
+| 43 | `0x80000000000` | Wide Playmaker | 25 | -350 |
+| 44 | `0x100000000000` | Inverted Wing-Back | 26 | -580 |
 | 45 | `0x200000000000` | Wide Forward | 27 | -860 |
-| 46 | `0x400000000000` | Box-to-Box Playmaker | 28 | -630 |
-| 48 | `0x1000000000000` | Wide Central Midfielder | 5 | -380 |
-| 49 | `0x2000000000000` | Inverted Winger | 6 | -570 |
-| 51 | `0x8000000000000` | Wide Centre-Back | 29 | -480 |
+| 46 | `0x400000000000` | Box-to-Box Playmaker | 28 | -730 |
+| 48 | `0x1000000000000` | Wide Central Midfielder | 5 | -420 |
+| 49 | `0x2000000000000` | Inverted Winger | 6 | -640 |
+| 51 | `0x8000000000000` | Wide Centre-Back | 29 | -600 |
 | 52 | `0x10000000000000` | Inverted Full-Back | 30 | -640 |
-| 53 | `0x20000000000000` | No-Nonsense Goalkeeper | 31 | -720 |
-| 54 | `0x40000000000000` | Overlapping Centre-Back | 32 | -620 |
-| 55 | `0x80000000000000` | Playmaking Wing-Back | 33 | -610 |
-| 56 | `0x100000000000000` | Channel Midfielder | 8 | -700 |
-| 57 | `0x200000000000000` | Midfield Playmaker | 34 | -430 |
+| 53 | `0x20000000000000` | No-Nonsense Goalkeeper | 31 | -750 |
+| 54 | `0x40000000000000` | Overlapping Centre-Back | 32 | -490 |
+| 55 | `0x80000000000000` | Playmaking Wing-Back | 33 | -660 |
+| 56 | `0x100000000000000` | Channel Midfielder | 34 | -730 |
+| 57 | `0x200000000000000` | Midfield Playmaker | 35 | -450 |
 
-## Memory Layout and Capture
+## Historical Memory Layout and Capture
 
 Let `P=MatchPlayer`, `S=*(P+0x1880)`, `M=*(P+0x280)`, `A=*(P+0x288)`, and `B=*(P+0x290)`. See [Offsets.cs](../../src/FMMatchLens.Plugin/Memory/Offsets.cs) for the complete field definitions.
 

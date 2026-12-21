@@ -15,7 +15,7 @@ import type { PlayerAttributeRanges, PlayerAttributes, PlayerPositionFamiliariti
 import { playerPositionLabels } from "@/types/match"
 import {
   deriveRatingClassification,
-  observedRatingWeightConfiguration,
+  defaultRatingWeightConfiguration,
   type RatingClassificationState,
 } from "@/lib/ratingCalculator"
 
@@ -199,7 +199,7 @@ export async function parseArchiveFile(buffer: ArrayBuffer, fileName: string): P
     metadata,
     metadataTimeline,
     frames,
-    ratingConfiguration: observedRatingWeightConfiguration,
+    ratingConfiguration: defaultRatingWeightConfiguration,
   }
 }
 

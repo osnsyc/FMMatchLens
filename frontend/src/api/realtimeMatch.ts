@@ -23,7 +23,7 @@ import {
   decodeArchiveRatingInputs,
   decodeRealtimeRatingInputs,
   decodeLiveRatingInputs,
-  observedRatingWeightConfiguration,
+  defaultRatingWeightConfiguration,
   type RatingWeightConfiguration,
 } from "@/lib/ratingCalculator"
 import {
@@ -461,7 +461,7 @@ export function useRealtimeMatch(
     let disposed = false
     let historyRatingInputs = new Map<number, ArchiveRatingInputs>()
     const liveRatingContributions = new RatingContributionResolverCache()
-    const ratingConfiguration = observedRatingWeightConfiguration
+    const ratingConfiguration = defaultRatingWeightConfiguration
     let historyMatchId = ""
     let historyLastTick = -1
     let historyLastSequence = -1

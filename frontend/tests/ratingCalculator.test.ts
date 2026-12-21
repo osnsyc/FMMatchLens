@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest"
+import vanillaRatingProfile from "../src/lib/player_ratings_data.json"
 import fm27Capture from "./fixtures/rating/fm27-211-4-0.json"
 import type { ArchiveRatingInputs } from "@/api/realtimeMatch"
 
@@ -8,7 +9,8 @@ import {
   decodeLiveRatingInputs,
   decodeRealtimeRatingInputs,
   deriveRatingClassification,
-  observedRatingWeightConfiguration,
+  defaultRatingWeightConfiguration,
+  ratingRoleCategoryBits,
   selectFactorIndex,
   type RatingCalculationInput,
 } from "@/lib/ratingCalculator"
@@ -91,17 +93,17 @@ describe("rating reconstruction", () => {
   // Keep the fixture unchanged as fixed input. These expectations use the
   // current weights; captured historical ratings are only residual references.
   const expectedScores: Record<string, number> = {
-    "David Raya": 8145,
+    "David Raya": 8055,
     "Noni Madueke": 8709,
-    "Bukayo Saka": 9125,
-    "Kai Havertz": 8090,
-    "Daniel Bentley": 6157,
+    "Bukayo Saka": 9055,
+    "Kai Havertz": 8140,
+    "Daniel Bentley": 6057,
     "Bukayo Saka at Tick 144": 6698,
-    "Bukayo Saka at Tick 4119": 7325,
-    "Bukayo Saka at Tick 8061": 7291,
-    "Bukayo Saka at Tick 11562": 7888,
-    "Bukayo Saka at Tick 16411": 7884,
-    "Bukayo Saka at Tick 21534": 8066,
+    "Bukayo Saka at Tick 4119": 7312,
+    "Bukayo Saka at Tick 8061": 7265,
+    "Bukayo Saka at Tick 11562": 7851,
+    "Bukayo Saka at Tick 16411": 7831,
+    "Bukayo Saka at Tick 21534": 7997,
   }
 
   it.each(fm27Capture.cases)("calculates $name with current weights from fixed test inputs", ({ name, tick, player, rating, model }) => {
@@ -120,11 +122,26 @@ describe("rating reconstruction", () => {
     expect(result.reconstructionResidual).toBe(rating.internalScore - expectedScores[name])
   })
 
-  it("loads the frontend-owned merged observed weight table", () => {
-    expect(observedRatingWeightConfiguration.weightsByCategoryBit.size).toBe(40)
-    observedRatingWeightConfiguration.weightsByCategoryBit.forEach((weights) => {
-      expect(weights).toHaveLength(52)
-    })
+  it("keeps the native dimensions of the latest vanilla profile", () => {
+    const { coefficients, factors, roleRows, rows } = vanillaRatingProfile
+    expect(coefficients).toHaveLength(52)
+    expect(factors).toHaveLength(11)
+    expect(rows).toHaveLength(36)
+    expect(rows.every((row) => row.length === coefficients.length)).toBe(true)
+    expect(Object.keys(roleRows)).toHaveLength(40)
+    expect(Object.values(roleRows).every((index) => index >= 0 && index < rows.length)).toBe(true)
+  })
+
+  it("uses 27.1.0.48 weights through the role masks, including remapped rows", () => {
+    expect(vanillaRatingProfile.version).toBe("0x1B010030")
+    for (const [role, categoryBit, w00] of [
+      [0x1n, 0, -820], [0x80n, 7, -840], [0x800n, 11, -640],
+      [0x20000000000000n, 53, -750], [0x100000000000000n, 56, -730],
+      [0x200000000000000n, 57, -450],
+    ] as const) {
+      expect(ratingRoleCategoryBits.get(role)).toBe(categoryBit)
+      expect(defaultRatingWeightConfiguration.weightsByCategoryBit.get(categoryBit)?.[0]).toBe(w00)
+    }
   })
 
   it("classifies W01-W06 and W0C rating-event rewards as Shooting", () => {
