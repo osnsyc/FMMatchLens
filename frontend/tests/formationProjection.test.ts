@@ -6,7 +6,11 @@ import {
   playerFormation,
 } from "@/components/formation/formationProjection"
 import { TacticalWireState } from "@/components/formation/tactics"
-import { focusFormationPositions } from "@/components/formation/focus"
+import {
+  focusFormationPositions,
+  focusPlayerInstructions,
+  focusTeamInstructions,
+} from "@/components/formation/focus"
 import { formationSnapshotsAt, toMatchSnapshot } from "@/api/realtimeMatch"
 import { preprocessReplayArchive } from "@/api/replay/replayPreprocessor"
 import { ReplaySession } from "@/api/replay/replaySession"
@@ -207,6 +211,57 @@ describe("formation projection", () => {
         match.players[0]
       )
     ).toBe(false)
+  })
+  it("presents team and player instructions in game order for both phases", () => {
+    const config = toMatchSnapshot(tacticalFrame(1)).tactics!.home.processing!
+    const groups = (instructions: ReturnType<typeof focusTeamInstructions>) =>
+      instructions.map(({ groupKey }) => groupKey.split(".").pop())
+
+    expect(groups(focusTeamInstructions(config, "inPossession"))).toEqual([
+      "PassingDirectness",
+      "Tempo",
+      "AttackingWidth",
+      "AttackingTransition",
+      "CreativeFreedom",
+      "TimeWasting",
+      "PlayForSetPieces",
+      "Patience",
+      "ShotsFromDistance",
+      "Crossing",
+      "Dribbling",
+      "SupportingRuns",
+      "SupportingRunsSecondary",
+      "ProgressThrough",
+      "PassReception",
+      "BuildUpStrategy",
+      "GoalKicks",
+      "GoalkeeperDistributionSpeed",
+      "GoalkeeperDistributionTarget",
+    ])
+    expect(groups(focusTeamInstructions(config, "outOfPossession"))).toEqual([
+      "LineOfEngagement",
+      "DefensiveLine",
+      "DefensiveLineBehaviour",
+      "TriggerPress",
+      "DefensiveTransition",
+      "Tackling",
+      "PreventShortGKDistribution",
+      "PressingTrap",
+      "CrossEngagement",
+    ])
+    expect(
+      groups(
+        focusPlayerInstructions(config.inPossession.positions[0], "inPossession")
+      )
+    ).toEqual(["0", "1", "2", "3", "4", "5", "6", "8", "7", "10", "9", "15", "16"])
+    expect(
+      groups(
+        focusPlayerInstructions(
+          config.outOfPossession.positions[0],
+          "outOfPossession"
+        )
+      )
+    ).toEqual(["11", "12", "13", "14"])
   })
   it("separates explicit unsupported-build fallback from missing revision gaps", () => {
     const stream = new TacticalWireState()

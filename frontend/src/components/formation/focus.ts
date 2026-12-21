@@ -125,6 +125,50 @@ export type FocusInstruction = {
     policy?: number
   }[]
 }
+const instructionGroupOrder = new Map<string, number>(
+  [
+    // Team IP
+    "PassingDirectness",
+    "Tempo",
+    "AttackingWidth",
+    "AttackingTransition",
+    "CreativeFreedom",
+    "TimeWasting",
+    "PlayForSetPieces",
+    "Patience",
+    "ShotsFromDistance",
+    "Crossing",
+    "Dribbling",
+    "SupportingRuns",
+    "SupportingRunsSecondary",
+    "ProgressThrough",
+    "PassReception",
+    "BuildUpStrategy",
+    "GoalKicks",
+    "GoalkeeperDistributionSpeed",
+    "GoalkeeperDistributionTarget",
+    // Team OOP
+    "LineOfEngagement",
+    "DefensiveLine",
+    "DefensiveLineBehaviour",
+    "TriggerPress",
+    "DefensiveTransition",
+    "Tackling",
+    "PreventShortGKDistribution",
+    "PressingTrap",
+    "CrossEngagement",
+    // Player IP
+    "0", "1", "2", "3", "4", "5", "6", "8", "7", "10", "9", "15", "16",
+    // Player OOP
+    "11", "12", "13", "14",
+  ].map((group, index) => [group, index])
+)
+const instructionGroupsInDisplayOrder = [...lookup.instructionGroups].sort(
+  (a, b) =>
+    (instructionGroupOrder.get(a.group) ?? instructionGroupOrder.size) -
+    (instructionGroupOrder.get(b.group) ?? instructionGroupOrder.size)
+)
+
 const teamGroupPhase = (phase: number | null) =>
   [4, 5, 7, 10].includes(phase ?? -1) ? "outOfPossession" : "inPossession"
 const teamChoiceLabel = (id: number, group: string) => {
@@ -139,7 +183,7 @@ export function focusTeamInstructions(
   config: FocusConfiguration,
   phase: FocusPhase
 ): FocusInstruction[] {
-  const groups = lookup.instructionGroups.filter(
+  const groups = instructionGroupsInDisplayOrder.filter(
     (g) => g.family === "team" && teamGroupPhase(g.phase) === phase
   )
   const result: FocusInstruction[] = groups.flatMap((group) => {
@@ -217,7 +261,7 @@ export function focusPlayerInstructions(
   position: FocusConfiguration["inPossession"]["positions"][number],
   phase: FocusPhase
 ): FocusInstruction[] {
-  return lookup.instructionGroups
+  return instructionGroupsInDisplayOrder
     .filter(
       (g) =>
         g.family === "player" &&
