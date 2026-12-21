@@ -1,5 +1,7 @@
 import { ConnectionContext, useConnection } from "@/api/useConnection"
 import { useAppSettings } from "@/lib/appSettings"
+import { defaultRatingWeightConfiguration } from "@/lib/ratingCalculator"
+import { useCustomRatingWeights } from "@/lib/customRatingWeights"
 import { useStoredChoice, useStoredPreference } from "@/hooks/useStoredPreference"
 import { defaultKeyStatOrder, defaultKeyStatSelection, parseKeyStatOrder } from "@/lib/playerStatMetrics"
 import { parseMetricSelection } from "@/lib/preferences"
@@ -163,6 +165,10 @@ function AnimatedDashboardCard({
 
 export function App() {
   const appSettings = useAppSettings()
+  const customRatingWeightConfiguration = useCustomRatingWeights()
+  const ratingConfiguration = appSettings.ratingWeights === "custom"
+    ? customRatingWeightConfiguration ?? defaultRatingWeightConfiguration
+    : defaultRatingWeightConfiguration
   const { t } = useTranslation()
   const [keyStatSelection, setKeyStatSelection] = useStoredPreference(
     "squad.keyStats",
@@ -196,7 +202,8 @@ export function App() {
     replayMatch === null && liveConnectionEnabled && !!v1,
     backendUrl,
     liveMotionSource,
-    v1
+    v1,
+    ratingConfiguration
   )
   const [startupArchive, setStartupArchive] = useState<ReplayArchive>()
   const [tacticalReplayFrames, setTacticalReplayFrames] = useState<
@@ -310,10 +317,11 @@ export function App() {
       setReplayMatch(
         buildInitialReplaySnapshot(archive, {
           allowLocalAssets: liveConnectionEnabled,
+          ratingConfiguration,
         })
       )
     },
-    [liveConnectionEnabled]
+    [liveConnectionEnabled, ratingConfiguration]
   )
   const openStartupArchive = useCallback(
     async (file: File) => {
@@ -1124,6 +1132,7 @@ export function App() {
                   onReplayFrame={showReplayFrame}
                   onReplayFramesChange={setTacticalReplayFrames}
                   replayMotionSource={replayMotionSource}
+                  ratingConfiguration={ratingConfiguration}
                   onLive={returnToLive}
                 />
               </Card>

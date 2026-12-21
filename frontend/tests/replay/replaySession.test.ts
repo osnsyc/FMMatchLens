@@ -103,6 +103,17 @@ describe("ReplaySession", () => {
       expect(player.stats.sprints).toBe(index * 3)
       expect(player.ratingContribution?.groupContributionsPreFactor.Shooting).toBe(index * 100)
     }
+    session.seek(2)
+    const processed = session.processedFrameCount
+    const newWeights = [...weights]
+    newWeights[10] = 350
+    const changed = session.setRatingConfiguration({ weightsByCategoryBit: new Map([[7, newWeights]]) })
+    expect(changed?.players[0].ratingContribution?.groupContributionsPreFactor.Shooting).toBe(700)
+    expect(session.currentIndex).toBe(2)
+    expect(session.processedFrameCount).toBe(processed)
+    expect(session.seek(1).players[0].ratingContribution?.groupContributionsPreFactor.Shooting).toBe(350)
+    expect(session.seek(2).players[0].ratingContribution?.groupContributionsPreFactor.Shooting).toBe(700)
+    expect(session.setRatingConfiguration(undefined)?.players[0].ratingContribution?.groupContributionsPreFactor.Shooting).toBe(200)
     expect(archive.frames[0].players[0].ratingInputs).toBeUndefined()
     expect(archive.frames[0].players[0].archiveRatingInputs).toBeDefined()
     expect(fixture.frames).toEqual(original)

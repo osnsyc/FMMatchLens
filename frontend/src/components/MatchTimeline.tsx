@@ -24,6 +24,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 
 import type { ArchiveSummary } from "@/api/archiveTypes"
 import type { RealtimeFrame } from "@/api/realtimeMatch"
+import type { RatingWeightConfiguration } from "@/lib/ratingCalculator"
 import { parseLocalArchive } from "@/api/localArchive"
 import type { ReplayArchive } from "@/api/replay/replayTypes"
 import type { ReplayMotionSource } from "@/api/replay/replayMotionSource"
@@ -61,6 +62,7 @@ type MatchTimelineProps = {
   onReplayFrame: (snapshot: MatchSnapshot) => void
   onReplayFramesChange: (frames: readonly RealtimeFrame[]) => void
   replayMotionSource: ReplayMotionSource
+  ratingConfiguration?: RatingWeightConfiguration
   onLive: () => void
 }
 
@@ -72,6 +74,7 @@ export function MatchTimeline({
   onReplayFrame,
   onReplayFramesChange,
   replayMotionSource,
+  ratingConfiguration,
   onLive,
 }: MatchTimelineProps) {
   const { t, i18n } = useTranslation()
@@ -123,7 +126,7 @@ export function MatchTimeline({
     dispose: disposeReplay,
     preprocessing,
     progress: preprocessingProgress,
-  } = useReplaySession(onReplayFrame, localConnectionEnabled)
+  } = useReplaySession(onReplayFrame, localConnectionEnabled, ratingConfiguration)
 
   const refresh = useCallback(
     async (requestedPage = 0, explicit = false) => {

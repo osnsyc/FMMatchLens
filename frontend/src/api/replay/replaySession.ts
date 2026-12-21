@@ -11,6 +11,7 @@ import {
   type RatingContribution,
 } from "@/api/realtimeMatch"
 import type { MatchSnapshot } from "@/types/match"
+import type { RatingWeightConfiguration } from "@/lib/ratingCalculator"
 
 type ReplayCheckpoint = {
   index: number
@@ -21,6 +22,7 @@ export type ReplaySessionOptions = {
   checkpointInterval?: number
   maxCheckpoints?: number
   allowLocalAssets?: boolean
+  ratingConfiguration?: RatingWeightConfiguration
 }
 
 export class ReplaySession {
@@ -35,11 +37,13 @@ export class ReplaySession {
   private disposed = false
   private readonly archive: ReplayArchive
   private readonly allowLocalAssets: boolean
+  private ratingConfiguration?: RatingWeightConfiguration
   private processedFrames = 0
 
   constructor(archive: ReplayArchive, options: ReplaySessionOptions = {}) {
     this.archive = archive
     this.allowLocalAssets = options.allowLocalAssets ?? true
+    this.ratingConfiguration = options.ratingConfiguration ?? archive.ratingConfiguration
     this.frameCount = archive.frameCount
     this.checkpointInterval = Math.max(1, options.checkpointInterval ?? 2_400)
     this.maxCheckpoints = Math.max(1, options.maxCheckpoints ?? 4)
@@ -55,6 +59,15 @@ export class ReplaySession {
 
   get processedFrameCount() {
     return this.processedFrames
+  }
+
+  setRatingConfiguration(configuration: RatingWeightConfiguration | undefined) {
+    this.assertActive()
+    const next = configuration ?? this.archive.ratingConfiguration
+    if (next === this.ratingConfiguration) return undefined
+    this.ratingConfiguration = next
+    this.ratingKeyframes.clear()
+    if (this.index >= 0) return this.buildSnapshot()
   }
 
   advanceTo(frameIndex: number): MatchSnapshot {
@@ -136,6 +149,7 @@ export class ReplaySession {
       this.derivations,
       this.cachedSnapshot,
       this.allowLocalAssets,
+      this.ratingConfiguration,
       ratingContributions,
     )
     return this.cachedSnapshot
@@ -154,7 +168,7 @@ export class ReplaySession {
     }
     const calculated = calculateFrameRatingContributions(
       this.archive.frames[index],
-      this.archive.ratingConfiguration,
+      this.ratingConfiguration,
     )
     this.ratingKeyframes.set(index, calculated)
     while (this.ratingKeyframes.size > this.maxCheckpoints) {
@@ -219,7 +233,7 @@ export class ReplaySession {
 /** Builds the bootstrap screen without creating a second persistent session. */
 export function buildInitialReplaySnapshot(
   archive: ReplayArchive,
-  options: Pick<ReplaySessionOptions, "allowLocalAssets"> = {}
+  options: Pick<ReplaySessionOptions, "allowLocalAssets" | "ratingConfiguration"> = {}
 ) {
   if (archive.frameCount === 0) throw new Error("Replay archive has no frames")
   const derivations = new HistoricalDerivations()
@@ -229,7 +243,8 @@ export function buildInitialReplaySnapshot(
     0,
     derivations,
     undefined,
-    options.allowLocalAssets ?? true
+    options.allowLocalAssets ?? true,
+    options.ratingConfiguration
   )
 }
 
@@ -239,6 +254,7 @@ function replaySnapshot(
   derivations: HistoricalDerivations,
   previous?: MatchSnapshot,
   allowLocalAssets = true,
+  ratingConfiguration = archive.ratingConfiguration,
   ratingContributions?: readonly (RatingContribution | undefined)[]
 ) {
   const frame = archive.frames[index]
@@ -266,7 +282,7 @@ function replaySnapshot(
     ),
     previous,
     allowLocalAssets,
-    archive.ratingConfiguration,
+    ratingConfiguration,
     ratingContributions
   )
   return {

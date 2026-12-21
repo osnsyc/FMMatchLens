@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest"
+import { readFileSync } from "node:fs"
 import vanillaRatingProfile from "../src/lib/player_ratings_data.json"
 import fm27Capture from "./fixtures/rating/fm27-211-4-0.json"
 import type { ArchiveRatingInputs } from "@/api/realtimeMatch"
@@ -14,6 +15,7 @@ import {
   selectFactorIndex,
   type RatingCalculationInput,
 } from "@/lib/ratingCalculator"
+import { parseCustomRatingWeights } from "@/lib/customRatingWeights"
 
 describe("frontend rating classification", () => {
   it("classifies the four defenders after the verified live tactical changes", () => {
@@ -90,6 +92,19 @@ function input(weights: number[], overrides: Partial<RatingCalculationInput> = {
 }
 
 describe("rating reconstruction", () => {
+  it("uses the standalone custom asset with the Game Rules role mapping", () => {
+    const asset = readFileSync(new URL("../public/player_ratings_data.custom.json", import.meta.url), "utf8")
+    const profile = JSON.parse(asset)
+    const configuration = parseCustomRatingWeights(asset)
+    expect(configuration.weightsByCategoryBit.size).toBe(40)
+    expect(configuration.weightsByCategoryBit.get(56)?.[0]).toBe(-726)
+    expect(configuration.weightsByCategoryBit.get(57)?.[0]).toBe(-1077)
+    const older = { ...profile, version: "0x1B00031B" }
+    expect(() => parseCustomRatingWeights(JSON.stringify(older))).toThrow("Expected rating profile")
+    const invalid = { ...profile, roleRows: {} }
+    expect(() => parseCustomRatingWeights(JSON.stringify(invalid))).toThrow("role mapping")
+  })
+
   // Keep the fixture unchanged as fixed input. These expectations use the
   // current weights; captured historical ratings are only residual references.
   const expectedScores: Record<string, number> = {

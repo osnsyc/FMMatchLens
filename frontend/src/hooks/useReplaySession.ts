@@ -7,16 +7,25 @@ import {
 import { ReplaySession } from "@/api/replay/replaySession"
 import type { ReplayArchive } from "@/api/replay/replayTypes"
 import type { MatchSnapshot } from "@/types/match"
+import type { RatingWeightConfiguration } from "@/lib/ratingCalculator"
 
 export function useReplaySession(
   onSnapshot: (snapshot: MatchSnapshot) => void,
-  allowLocalAssets = true
+  allowLocalAssets = true,
+  ratingConfiguration?: RatingWeightConfiguration
 ) {
   const sessionRef = useRef<ReplaySession | undefined>(undefined)
   const abortRef = useRef<AbortController | undefined>(undefined)
   const generationRef = useRef(0)
+  const ratingConfigurationRef = useRef(ratingConfiguration)
   const [preprocessing, setPreprocessing] = useState(false)
   const [progress, setProgress] = useState(0)
+
+  useEffect(() => {
+    ratingConfigurationRef.current = ratingConfiguration
+    const snapshot = sessionRef.current?.setRatingConfiguration(ratingConfiguration)
+    if (snapshot) onSnapshot(snapshot)
+  }, [ratingConfiguration, onSnapshot])
 
   const dispose = useCallback(() => {
     generationRef.current += 1
@@ -36,7 +45,10 @@ export function useReplaySession(
       setPreprocessing(false)
       setProgress(0)
       sessionRef.current?.dispose()
-      const session = new ReplaySession(archive, { allowLocalAssets })
+      const session = new ReplaySession(archive, {
+        allowLocalAssets,
+        ratingConfiguration: ratingConfigurationRef.current,
+      })
       sessionRef.current = session
       if (archive.frameCount > 0) onSnapshot(session.advanceTo(0))
       return archive

@@ -20,11 +20,15 @@ const roleRows = Object.entries(vanillaRatingProfile.roleRows).map(([mask, rowIn
   return { role, categoryBit, rowIndex }
 })
 
-export const defaultRatingWeightConfiguration: RatingWeightConfiguration = {
-  weightsByCategoryBit: new Map(roleRows.map(({ categoryBit, rowIndex }) =>
-    [categoryBit, vanillaRatingProfile.rows[rowIndex]],
-  )),
+export function ratingWeightConfiguration(rows: number[][]): RatingWeightConfiguration {
+  return {
+    weightsByCategoryBit: new Map(roleRows.map(({ categoryBit, rowIndex }) =>
+      [categoryBit, rows[rowIndex]],
+    )),
+  }
 }
+
+export const defaultRatingWeightConfiguration = ratingWeightConfiguration(vanillaRatingProfile.rows)
 
 // Strip duty flags before resolving an in-possession role to its rating category.
 export const ratingDutyMask = 0x200000n | 0x400000n | 0x800000n

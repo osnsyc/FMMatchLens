@@ -441,12 +441,19 @@ export function useRealtimeMatch(
   enabled = true,
   backendUrl = defaultBackendUrl,
   motionSource?: LiveMotionSource,
-  v1?: V1Client
+  v1?: V1Client,
+  ratingConfiguration = defaultRatingWeightConfiguration
 ): MatchSnapshot | null {
   const [match, setMatch] = useState<{ value: MatchSnapshot; backendUrl: string; v1?: V1Client } | null>(null)
   const metadata = useRef<RealtimeMatchMetadata | null>(null)
   const enabledRef = useRef(enabled)
+  const ratingConfigurationRef = useRef(ratingConfiguration)
+  const republishForWeights = useRef<() => void>(undefined)
 
+  useEffect(() => {
+    ratingConfigurationRef.current = ratingConfiguration
+    republishForWeights.current?.()
+  }, [ratingConfiguration])
   useEffect(() => {
     enabledRef.current = enabled
   }, [enabled])
@@ -461,7 +468,6 @@ export function useRealtimeMatch(
     let disposed = false
     let historyRatingInputs = new Map<number, ArchiveRatingInputs>()
     const liveRatingContributions = new RatingContributionResolverCache()
-    const ratingConfiguration = defaultRatingWeightConfiguration
     let historyMatchId = ""
     let historyLastTick = -1
     let historyLastSequence = -1
@@ -491,7 +497,7 @@ export function useRealtimeMatch(
           ),
           publishedSnapshot,
           true,
-          ratingConfiguration,
+          ratingConfigurationRef.current,
           undefined,
           liveRatingContributions
         )
@@ -531,6 +537,9 @@ export function useRealtimeMatch(
     let tail = new LiveTail()
     metadata.current = null
     let current: RealtimeFrame | undefined
+    republishForWeights.current = () => {
+      if (current) publish(current, false)
+    }
     const hydrate = (raw: RealtimeFrame) =>
       hydrateRealtimeRatingFrame(hydratePitchDimensions(raw, metadata.current), historyRatingInputs)
     const commitHistory = (frames: RealtimeFrame[]) => {
@@ -622,6 +631,7 @@ export function useRealtimeMatch(
     })
     return () => {
       disposed = true
+      republishForWeights.current = undefined
       stop()
       motionSource?.reset()
       motionSource?.resetMovement()

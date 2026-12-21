@@ -21,6 +21,7 @@ import { Switch } from "@/components/ui/switch"
 import { Kbd, KbdGroup } from "@/components/ui/kbd"
 import { LanguageSelect } from "@/components/LanguageSelect"
 import { changeLanguage } from "@/i18n"
+import { importCustomRatingWeights, useCustomRatingWeights } from "@/lib/customRatingWeights"
 import { defaultLanguage, getLanguage, languages } from "@/i18n/languages"
 import {
   appShortcuts,
@@ -66,6 +67,9 @@ export function SettingsDialog() {
   const { t, i18n } = useTranslation()
   const currentLanguage = getLanguage(i18n.language)
   const settings = useAppSettings()
+  const customRatingWeightConfiguration = useCustomRatingWeights()
+  const [ratingImporting, setRatingImporting] = useState(false)
+  const [ratingImportFailed, setRatingImportFailed] = useState(false)
   const reducedMotion = useReducedMotion()
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState<AppShortcut["id"] | null>(null)
@@ -221,6 +225,69 @@ export function SettingsDialog() {
                     </TabsList>
                   </Tabs>
                 </div>
+                <div className="flex items-center justify-between gap-3 text-sm">
+                  <span id="rating-weights-label">{t("settings.ratingWeights")}</span>
+                  <Tabs
+                    value={customRatingWeightConfiguration ? settings.ratingWeights : "game"}
+                    onValueChange={(value) => {
+                      if (value === "game" || value === "custom")
+                        updateAppSettings({ ...settings, ratingWeights: value })
+                    }}
+                  >
+                    <TabsList aria-labelledby="rating-weights-label">
+                      <TabsTrigger value="game">
+                        {t("settings.ratingWeightsGame")}
+                      </TabsTrigger>
+                      <TabsTrigger value="custom" disabled={!customRatingWeightConfiguration}>
+                        {t("settings.ratingWeightsCustom")}
+                      </TabsTrigger>
+                    </TabsList>
+                  </Tabs>
+                </div>
+                {!customRatingWeightConfiguration && (
+                  <p className="text-xs text-muted-foreground">
+                    {t("settings.customWeightsUnavailable")}
+                  </p>
+                )}
+                {location.protocol === "file:" && (
+                  <div className="space-y-1">
+                    <Button
+                      render={<label />}
+                      nativeButton={false}
+                      variant="outline"
+                      size="sm"
+                      className="relative focus-within:ring-2 focus-within:ring-ring"
+                    >
+                      {t("settings.importRatingWeights")}
+                      <input
+                        type="file"
+                        accept=".json,application/json"
+                        aria-label={t("settings.importRatingWeights")}
+                        disabled={ratingImporting}
+                        className="absolute inset-0 size-full cursor-pointer opacity-0"
+                        onChange={async (event) => {
+                          const file = event.currentTarget.files?.[0]
+                          event.currentTarget.value = ""
+                          if (!file) return
+                          setRatingImporting(true)
+                          setRatingImportFailed(false)
+                          try {
+                            await importCustomRatingWeights(file)
+                          } catch {
+                            setRatingImportFailed(true)
+                          } finally {
+                            setRatingImporting(false)
+                          }
+                        }}
+                      />
+                    </Button>
+                    {ratingImportFailed && (
+                      <p role="alert" className="text-xs text-destructive">
+                        {t("settings.ratingWeightsImportFailed")}
+                      </p>
+                    )}
+                  </div>
+                )}
               </section>
               <section className="overflow-hidden rounded-2xl border border-border/60 bg-background/45">
                 <div className="space-y-3 p-4">
@@ -476,6 +543,7 @@ export function SettingsDialog() {
                   onClick={() => {
                     updateAppSettings({
                       dataCompleteness: defaultAppSettings.dataCompleteness,
+                      ratingWeights: defaultAppSettings.ratingWeights,
                       toolbar: { ...defaultAppSettings.toolbar },
                       shortcuts: {},
                     })

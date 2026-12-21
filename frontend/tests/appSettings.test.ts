@@ -31,6 +31,11 @@ describe("app settings", () => {
     })
   })
 
+  it("keeps a valid rating profile choice and defaults invalid values to Game Rules", () => {
+    expect(parseAppSettings({ ratingWeights: "custom" }).ratingWeights).toBe("custom")
+    expect(parseAppSettings({ ratingWeights: "other" }).ratingWeights).toBe("game")
+  })
+
   it("preserves disabled controls, cleared bindings and valid key swaps", () => {
     const saved = parseAppSettings({
       toolbar: { tour: false, report: false },

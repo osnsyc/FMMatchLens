@@ -5,8 +5,10 @@ import "./index.css"
 import App from "./App.tsx"
 import { ThemeProvider } from "@/components/theme-provider.tsx"
 import { i18nReady } from "@/i18n"
+import { loadCustomRatingWeights } from "@/lib/customRatingWeights"
 
 const container = document.getElementById("root")!
+void loadCustomRatingWeights()
 
 void i18nReady.then(
   () => {
