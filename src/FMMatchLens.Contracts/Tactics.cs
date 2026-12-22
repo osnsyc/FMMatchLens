@@ -4,7 +4,13 @@ public sealed record TacticsSnapshot(int ObservedTick, long CapturedUnixMillisec
     TeamTactics Home, TeamTactics Away);
 public sealed record TeamTactics(string Status, TacticConfiguration? Processing, TacticConfiguration? Command,
     IReadOnlyList<byte>? PersonalOpposition, IReadOnlyList<OppositionPosition>? PositionOpposition,
-    IReadOnlyList<TacticalPlayer> Players);
+    IReadOnlyList<TacticalPlayer> Players)
+{
+    public IReadOnlyList<TacticalTweak>? ActiveTweaks { get; init; }
+}
+public sealed record TacticalTweak(byte Id, byte TargetSelectionIndex, byte Axis, byte AdditionalState,
+    IReadOnlyList<TweakInstruction> AbsoluteOverrides, IReadOnlyList<TweakInstruction> ShiftOverrides, int? PlayerSlot);
+public readonly record struct TweakInstruction(byte Instruction, byte Value);
 public sealed record TacticConfiguration(IReadOnlyList<byte> TeamInstructions, uint StyleKey, string? Name,
     byte AdditionalState, byte Mentality, IReadOnlyList<byte> PhaseSlotMapping,
     IReadOnlyList<TacticPosition> InPossession, IReadOnlyList<TacticPosition> OutOfPossession,

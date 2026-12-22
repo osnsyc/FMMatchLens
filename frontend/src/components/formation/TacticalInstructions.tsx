@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react"
+import { useState, type CSSProperties, type ReactNode } from "react"
 import { FootballPitchIcon } from "@hugeicons/core-free-icons"
 import { cn } from "@/lib/utils"
 import {
@@ -101,74 +101,21 @@ function LevelBar({ count, selected }: { count: number; selected: number }) {
 }
 
 export function InstructionGrid({
-  count,
+  style,
   children,
 }: {
-  count: number
+  style?: CSSProperties
   children: ReactNode
 }) {
-  const ref = useRef<HTMLDivElement>(null)
-  const [size, setSize] = useState({ width: 0, height: 0 })
-  useLayoutEffect(() => {
-    const element = ref.current
-    if (!element) return
-    const observer = new ResizeObserver(([entry]) => {
-      const width = Math.round(entry.contentRect.width),
-        height = Math.round(entry.contentRect.height)
-      setSize((previous) =>
-        previous.width === width && previous.height === height
-          ? previous
-          : { width, height }
-      )
-    })
-    observer.observe(element)
-    return () => observer.disconnect()
-  }, [])
-  const grid = instructionGrid(count, size.width, size.height)
   return (
     <div
-      ref={ref}
       className="formation-focus-instruction-grid"
       data-compact-instructions
-      style={
-        size.width > 0 && size.height > 0
-          ? {
-              gridTemplateColumns: `repeat(${grid.columns}, minmax(0, 1fr))`,
-              gridTemplateRows: `repeat(${grid.rows}, minmax(0, 1fr))`,
-            }
-          : undefined
-      }
+      style={style}
     >
       {children}
     </div>
   )
-}
-
-/** Fit the actual instruction count; reserve three text/bar rows and give the icon the remaining space. */
-function instructionGrid(count: number, width: number, height: number) {
-  if (
-    count < 1 ||
-    !Number.isFinite(width) ||
-    !Number.isFinite(height) ||
-    width <= 0 ||
-    height <= 0
-  )
-    return { columns: 1, rows: 1 }
-  let best = { columns: 1, rows: count }
-  let score = -Infinity
-  for (let columns = 1; columns <= count; columns++) {
-    const rows = Math.ceil(count / columns)
-    const cardWidth = (width - (columns - 1) * 4) / columns
-    const cardHeight = (height - (rows - 1) * 4) / rows
-    const icon = Math.max(0, Math.min(cardWidth - 8, (cardHeight - 34) * 1.7))
-    const occupancy = count / (columns * rows)
-    const candidate = icon * occupancy * Math.min(1, cardWidth / 48)
-    if (candidate > score) {
-      best = { columns, rows }
-      score = candidate
-    }
-  }
-  return best
 }
 
 export function TacticalIcon({

@@ -4,9 +4,10 @@ import { V1Client, type Batch } from "@/api/v1Client"
 import { LiveTail } from "@/api/liveClient"
 import { parseLocalArchive } from "@/api/localArchive"
 import type { Capabilities, Live, Status } from "@/api/v1.types"
-import fixture from "./fixtures/binary-history.json"
+import fixtures from "./fixtures/binary-history.json"
 
-// Synthetic archive emitted by BinarySnapshotFreezesHistoryAndResumesBeforeMutableTail.
+// Frozen 2.15 response emitted by BinarySnapshotFreezesHistoryAndResumesBeforeMutableTail.
+const fixture = fixtures.legacyHistory
 const bytes = Uint8Array.from(atob(fixture.body), (value) =>
   value.charCodeAt(0)
 )
@@ -47,6 +48,32 @@ function response(overrides: Record<string, string> = {}) {
   })
 }
 afterEach(() => vi.unstubAllGlobals())
+
+it("replays applied tweaks, override changes, removals, and unavailable readings from 2.17 chunks", async () => {
+  const archive = Uint8Array.from(atob(fixtures.tacticalTweaks.body), (byte) =>
+    byte.charCodeAt(0)
+  )
+  const replay = await parseLocalArchive(archive.buffer, "tactical-tweaks.fmlens")
+  const tactics = replay.frames.map(({ tactics }) => tactics!)
+
+  expect(tactics.map(({ revision }) => revision)).toEqual([1, 1, 2, 2, 3, 4])
+  expect(tactics[0].home.activeTweaks).toEqual([{
+    id: 14, targetSelectionIndex: 0, axis: 1, additionalState: 7, playerSlot: 0,
+    absoluteOverrides: [{ instruction: 8, value: 4 }], shiftOverrides: [],
+  }])
+  expect(tactics[1]).toBe(tactics[0])
+  expect(tactics[2].home.activeTweaks?.[0].absoluteOverrides).toEqual([
+    { instruction: 8, value: 3 },
+  ])
+  expect(tactics[2].away.activeTweaks).toBe(tactics[0].away.activeTweaks)
+  expect(tactics[3]).toEqual(tactics[2])
+  expect(tactics[3]).not.toBe(tactics[2])
+  expect(tactics[4].home.activeTweaks).toEqual([])
+  expect(tactics[5].home.activeTweaks).toBeNull()
+  expect(tactics[5].away.activeTweaks?.[0].shiftOverrides).toEqual([
+    { instruction: 2, value: 1 },
+  ])
+})
 
 it("reads legacy 2.15 and preserves game-formatted value and wage text in 2.16 scouting metadata", async () => {
   const legacy = await parseLocalArchive(bytes.slice().buffer, "legacy.fmlens")

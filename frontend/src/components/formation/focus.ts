@@ -12,6 +12,82 @@ export type FocusConfiguration = NonNullable<
   DecodedTacticalSnapshot["home"]["processing"]
 >
 export type FocusPhase = "inPossession" | "outOfPossession"
+
+export function focusInstructionGrid(
+  width: number,
+  panes: readonly {
+    inset: number
+    height: number
+    gap: number
+    count: number
+    maxColumns?: number
+  }[]
+) {
+  if (
+    !Number.isFinite(width) ||
+    width <= 0 ||
+    !panes?.length ||
+    panes.some(({ height }) => height <= 0)
+  )
+    return undefined
+
+  const counts = panes.map(({ count }) => Math.max(1, count))
+  const minimumRows = Math.max(
+    ...panes.map(({ maxColumns }, i) =>
+      Math.ceil(counts[i] / (maxColumns ?? counts[i]))
+    )
+  )
+  const total = counts.reduce((sum, count) => sum + count, 0)
+  let best
+  let score = -Infinity
+  for (let rows = minimumRows; rows <= Math.max(...counts); rows++) {
+    const columns = counts.map((count) => Math.ceil(count / rows))
+    const extraWidths = panes.map(
+      ({ inset, gap }, i) => inset + (columns[i] - 1) * gap
+    )
+    const totalColumns = columns.reduce((sum, count) => sum + count, 0)
+    const cardWidth = Math.floor(
+      (width - extraWidths.reduce((sum, extra) => sum + extra, 0)) / totalColumns
+    )
+    const cardHeight = Math.floor(
+      Math.min(
+        ...panes.map(({ height, gap }) => (height - (rows - 1) * gap) / rows)
+      )
+    )
+    if (cardWidth <= 0 || cardHeight <= 0) continue
+
+    // Keep the existing preference for legible labels and room for icons.
+    const icon = Math.max(0, Math.min(cardWidth - 8, (cardHeight - 34) * 1.7))
+    const occupancy = total / (rows * totalColumns)
+    const candidate = icon * occupancy * Math.min(1, cardWidth / 48)
+    if (candidate > score) {
+      const widths = columns.map(
+        (count, i) => count * cardWidth + extraWidths[i]
+      )
+      best = { columns, rows, cardWidth, cardHeight, widths }
+      score = candidate
+    }
+  }
+  return best
+}
+
+export function focusTacticalTweaks(
+  team: DecodedTacticalSnapshot[TeamSide] | undefined,
+  playerId?: number
+) {
+  return (
+    team?.activeTweaks?.filter((tweak) =>
+      playerId === undefined
+        ? tweak.axis === 0
+        : tweak.axis === 1 &&
+          team.players.some(
+            (player) =>
+              player.slot === tweak.playerSlot && player.playerId === playerId
+          )
+    ) ?? null
+  )
+}
+
 export function focusFormationPositions(
   match: Pick<MatchSnapshot, "tactics"> & {
     players: readonly Pick<

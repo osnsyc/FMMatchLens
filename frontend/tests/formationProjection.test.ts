@@ -1,4 +1,9 @@
 import { describe, expect, it } from "vitest"
+import { createElement } from "react"
+import { renderToStaticMarkup } from "react-dom/server"
+import { createInstance } from "i18next"
+import { I18nextProvider } from "react-i18next"
+import { FormationFocus } from "@/components/formation/FormationFocus"
 import {
   decodeAssignment,
   FormationTimeline,
@@ -8,7 +13,9 @@ import {
 import { TacticalWireState } from "@/components/formation/tactics"
 import {
   focusFormationPositions,
+  focusInstructionGrid,
   focusPlayerInstructions,
+  focusTacticalTweaks,
   focusTeamInstructions,
 } from "@/components/formation/focus"
 import { formationSnapshotsAt, toMatchSnapshot } from "@/api/realtimeMatch"
@@ -124,6 +131,98 @@ function tacticalFrame(
 }
 
 describe("formation projection", () => {
+  it("keeps a locked tweak pane beside locked IP and OOP panes in game mode", async () => {
+    const state = tactics()
+    state.home.activeTweaks = [
+      {
+        id: 0,
+        targetSelectionIndex: 255,
+        axis: 0,
+        additionalState: 0,
+        playerSlot: null,
+        absoluteOverrides: [],
+        shiftOverrides: [],
+      },
+    ]
+    const match = toMatchSnapshot(tacticalFrame(1, state))
+    match.home.manager = { isHumanControlled: false }
+    const i18n = createInstance()
+    await i18n.init({
+      lng: "en",
+      resources: {
+        en: {
+          translation: {
+            settings: { instructionsHidden: "Instructions locked" },
+            teamTactics: { tweakNames: { 0: "Take a Breather" } },
+          },
+        },
+      },
+    })
+    const markup = renderToStaticMarkup(
+      createElement(I18nextProvider, {
+        i18n,
+        children: createElement(FormationFocus, { match }),
+      })
+    )
+    const tweakPane = markup.match(
+      /<section[^>]*data-tactical-tweaks[^>]*>(.*?)<\/section>/
+    )?.[0]
+    expect(tweakPane).toContain('data-instructions-hidden="true"')
+    expect(tweakPane).toContain('aria-label="Instructions locked"')
+    expect(tweakPane).toContain("<svg")
+    expect(tweakPane).not.toContain("Take a Breather")
+    expect(markup.match(/aria-label="Instructions locked"/g)).toHaveLength(3)
+  })
+
+  it("uses the default grid while measurements are missing during a hot update", () => {
+    const previousPanes = [{ width: 300, height: 140, gap: 4, count: 9 }]
+    expect(Reflect.apply(focusInstructionGrid, undefined, [previousPanes])).toBeUndefined()
+    expect(Reflect.apply(focusInstructionGrid, undefined, [300])).toBeUndefined()
+    expect(focusInstructionGrid(300, [])).toBeUndefined()
+  })
+
+  it.each([
+    [760, 184, 4, 20],
+    [392, 141, 3, 12],
+  ])("fits seven IP columns and three OOP columns with one card size", (width, height, gap, inset) => {
+    const panes = [
+      { inset, height, gap, count: 19, maxColumns: 7 },
+      { inset, height, gap, count: 9, maxColumns: 3 },
+    ]
+    const grid = focusInstructionGrid(width, panes)!
+    expect(grid.columns).toEqual([7, 3])
+    expect(grid.cardWidth).toBeGreaterThan(0)
+    expect(grid.cardHeight).toBeGreaterThan(0)
+    expect(grid.widths[0] + grid.widths[1]).toBeLessThanOrEqual(width)
+    panes.forEach(({ count }, index) => {
+      const columns = grid.columns[index]
+      expect(grid.rows * columns).toBeGreaterThanOrEqual(count)
+      expect(grid.widths[index]).toBe(columns * grid.cardWidth + (columns - 1) * gap + inset)
+      expect(grid.rows * grid.cardHeight + (grid.rows - 1) * gap).toBeLessThanOrEqual(height)
+    })
+  })
+
+  it("separates team tweaks from individual tweaks by captured player binding", () => {
+    const state = tactics()
+    const tweak = {
+      additionalState: 0,
+      absoluteOverrides: [],
+      shiftOverrides: [],
+    }
+    state.home.activeTweaks = [
+      { ...tweak, id: 0, axis: 0, targetSelectionIndex: 255, playerSlot: null },
+      { ...tweak, id: 14, axis: 1, targetSelectionIndex: 0, playerSlot: 1 },
+      { ...tweak, id: 16, axis: 1, targetSelectionIndex: 1, playerSlot: 2 },
+      { ...tweak, id: 19, axis: 1, targetSelectionIndex: 1, playerSlot: null },
+    ]
+    const snapshot = toMatchSnapshot(tacticalFrame(1, state)).tactics!
+    expect(focusTacticalTweaks(snapshot.home)?.map(({ id }) => id)).toEqual([0])
+    expect(focusTacticalTweaks(snapshot.home, 101)?.map(({ id }) => id)).toEqual([14])
+    expect(focusTacticalTweaks(snapshot.home, 102)?.map(({ id }) => id)).toEqual([16])
+    expect(focusTacticalTweaks(snapshot.home, 103)).toEqual([])
+    expect(focusTacticalTweaks(snapshot.away)).toBeNull()
+  })
+
   it("repairs missing substitute assignments only for legacy input", () => {
     const metadata = replayFixture().metadata
     metadata.players[0].inPossession = decodeAssignment(1, hex(1n), true)

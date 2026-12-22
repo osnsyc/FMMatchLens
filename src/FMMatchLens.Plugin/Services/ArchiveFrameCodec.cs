@@ -150,7 +150,7 @@ internal static partial class ArchiveFrameCodec
         var supportedPlayerFields = structureMinor >= 15 ? CompactPlayerFields : structureMinor >= 12 ? Version212PlayerFields & ~DistanceField : structureMinor >= 8 ? Version28CompactPlayerFields : structureMinor >= 7 ? Version27CompactPlayerFields :
             structureMinor >= 6 ? Version27PlayerFields : LegacyPlayerFields;
         RealtimeTickFrame? previous = null;
-        var tacticsCodec = new ArchiveTacticsBinaryCodec();
+        var tacticsCodec = new ArchiveTacticsBinaryCodec(structureMinor >= 17);
         for (var frameIndex = 0; frameIndex < frames.Length; frameIndex++)
         {
             var flags = reader.ReadByte();
@@ -1217,6 +1217,10 @@ internal static partial class ArchiveFrameCodec
     private static bool ValidTacticalTeam(TacticalTeamData? team) => team is not null && team.Status is "complete" or "partial" or "unavailable" &&
         ValidTacticalConfiguration(team.Processing) && ValidTacticalConfiguration(team.Command) && (team.PersonalOpposition is null || team.PersonalOpposition.Length == 78) &&
         (team.PositionOpposition is null || team.PositionOpposition.Length <= 25 && team.PositionOpposition.All(p => p is not null && p.PackedInstructions <= 0xFFFFFF)) &&
+        (team.ActiveTweaks is null || team.ActiveTweaks.Length <= TacticalTweakState.MaxRecords && team.ActiveTweaks.All(t =>
+            t is not null && t.PlayerSlot is null or >= 0 and < 64 &&
+            t.AbsoluteOverrides is { Length: <= TacticalTweakState.MaxInstructions } &&
+            t.ShiftOverrides is { Length: <= TacticalTweakState.MaxInstructions })) &&
         team.Players is { Length: <= 64 } && team.Players.Select(p => p?.Slot).Distinct().Count() == team.Players.Length && team.Players.All(p => p is not null && p.Slot is >= 0 and < 64 &&
             p.RosterSlot is null or >= -128 and <= 127 && p.TacticSlot is null or >= -128 and <= 127);
     private static bool ValidTacticalConfiguration(TacticalConfiguration? config) => config is null ||

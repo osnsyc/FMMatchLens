@@ -10,7 +10,8 @@ import type {
   RealtimeTeamMetadata,
 } from "@/api/realtimeMatch"
 import type { ParsedLocalArchive } from "@/api/localArchive"
-import { parseTacticalSnapshot, readTacticalDelta } from "@/components/formation/tactics"
+import { maxTacticalTweaks, maxTweakInstructions, parseTacticalSnapshot, readTacticalDelta } from "@/components/formation/tactics"
+import type { TacticalTweak } from "@/types/match"
 import type { PlayerAttributeRanges, PlayerAttributes, PlayerPositionFamiliarities, PlayerProfile, PlayerSeasonDetailedStats, PlayerSeasonStats, PlayerSeasonStatsSlot, PlayerTacticalAssignment, TeamSide, TacticalConfiguration, TacticalPersonalOverride, TacticalPlayerSlot, TacticalPosition, TacticalSnapshot, TacticalTeamData } from "@/types/match"
 import { playerPositionLabels } from "@/types/match"
 import {
@@ -22,7 +23,7 @@ import {
 const magic = "FMLENS2\0"
 const archiveStructureMajor = 2
 const firstSupportedStructureMinor = 1
-const archiveStructureMinor = 16
+const archiveStructureMinor = 17
 const legacy21FramePayloadMarker = 1
 const legacy21BlockStructure = 1
 const metadataRecord = 1
@@ -345,7 +346,7 @@ function readFrames(
   }
   const frames: RealtimeFrame[] = []
   let previous: RealtimeFrame | undefined
-  const tacticsReader = new TacticalArchiveReader((bytes) => new ArchiveBufferReader(bytes))
+  const tacticsReader = new TacticalArchiveReader((bytes) => new ArchiveBufferReader(bytes), structureMinor)
   const previousRatingPlayers = new Map<number, RatingWirePlayerState>()
   let previousRatingMatch: RatingWireMatchState | undefined
   for (let frameIndex = 0; frameIndex < frameCount; frameIndex += 1) {
@@ -1444,7 +1445,11 @@ export class TacticalArchiveReader {
   private readonly positions: TacticalPosition[] = []
   private readonly configurations: TacticalConfiguration[] = []
   private readonly createReader: (bytes: Uint8Array) => TacticalBinaryReader
-  constructor(createReader: (bytes: Uint8Array) => TacticalBinaryReader) { this.createReader = createReader }
+  private readonly teamMask: number
+  constructor(createReader: (bytes: Uint8Array) => TacticalBinaryReader, structureMinor: number) {
+    this.createReader = createReader
+    this.teamMask = structureMinor >= 17 ? 0x7f : 0x3f
+  }
 
   read(source: TacticalBinaryReader, previous: TacticalSnapshot | null | undefined, keyframe: boolean): TacticalSnapshot | null {
     const marker = source.readByte()
@@ -1496,7 +1501,7 @@ export class TacticalArchiveReader {
 
   private team(r: TacticalBinaryReader, prior: TacticalTeamData | null | undefined): TacticalTeamData {
     const mask = r.readByte()
-    if (mask > 63 || !prior && mask !== 63) invalid()
+    if ((mask & ~this.teamMask) !== 0 || !prior && mask !== this.teamMask) invalid()
     const status = (mask & 1) === 0 ? prior!.status : ["complete", "partial", "unavailable"][countByte(r, 2)] as TacticalTeamData["status"]
     return {
       status,
@@ -1505,6 +1510,27 @@ export class TacticalArchiveReader {
       personalOpposition: (mask & 8) !== 0 ? bytes(r, 78) : prior!.personalOpposition,
       positionOpposition: (mask & 16) !== 0 ? array(r, 25, () => ({ positionKey: uint(r), packedInstructions: uint(r) })) : prior!.positionOpposition,
       players: (mask & 32) !== 0 ? this.players(r, prior?.players) : prior!.players,
+      activeTweaks: (mask & 0x40) !== 0
+        ? array(r, maxTacticalTweaks, () => this.tweak(r))
+        : prior?.activeTweaks ?? null,
+    }
+  }
+
+  private tweak(r: TacticalBinaryReader): TacticalTweak {
+    const id = r.readByte()
+    const targetSelectionIndex = r.readByte()
+    const axis = r.readByte()
+    const additionalState = r.readByte()
+    const playerSlot = count(r, 64)
+    const readInstructions = () => Array.from({ length: count(r, maxTweakInstructions) }, () => ({
+      instruction: r.readByte(),
+      value: r.readByte(),
+    }))
+    return {
+      id, targetSelectionIndex, axis, additionalState,
+      playerSlot: playerSlot === 0 ? null : playerSlot - 1,
+      absoluteOverrides: readInstructions(),
+      shiftOverrides: readInstructions(),
     }
   }
 

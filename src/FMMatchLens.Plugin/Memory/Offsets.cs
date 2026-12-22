@@ -208,6 +208,7 @@ internal static class Offsets
     {
         // Pointer to the team's manager wrapper. Manager.Person resolves to the
         // shared Person subobject for both human managers and AI staff.
+        // The wrapper also holds the tactical context, including Tactics.Context.ActiveTweaks.
         public const int Manager = 0x638;
         // Inline table of MATCH_PLAYER pointers. MomentumEvent player slots are
         // zero-based indexes into this table.
@@ -905,6 +906,35 @@ internal static class Offsets
             public const int PersonalOpposition = 0x16E8;
             public const int PositionOppositionCount = 0x1738;
             public const int PositionOppositionEntries = 0x173C;
+            // Applied team and individual tweaks. Inline Tactics.Vector header.
+            // Statically verified on Steam 27154886 and 27314995; see docs/TacticalTweak.md.
+            public const int ActiveTweaks = 0x2F00;
+        }
+
+        public static class TacticalTweak
+        {
+            public const int Size = 0x48;
+            public const int Id = 0x00; // u8; 0..20, 0xFF=invalid
+            // u8; 0xFF for team scope. The individual consumer uses this as a player-table index.
+            public const int TargetSelectionIndex = 0x01;
+            public const int Axis = 0x08; // u8; 0=team, 1=individual
+            public const int AbsoluteOverrides = 0x10; // inline vector of 2-byte pairs
+            public const int ShiftOverrides = 0x28; // inline vector of 2-byte pairs
+            public const int AdditionalStateUnconfirmed = 0x40; // u8; preserve raw value
+        }
+
+        public static class TweakAbsoluteOverride
+        {
+            public const int Size = 2;
+            public const int Instruction = 0; // u8; translated native key
+            public const int Value = 1; // u8; translated native value
+        }
+
+        public static class TweakShiftOverride
+        {
+            public const int Size = 2;
+            public const int Instruction = 0; // u8; translated native key
+            public const int Direction = 1; // u8; 0=up, 1=down
         }
 
         public static class Configuration

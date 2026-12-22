@@ -650,6 +650,16 @@ export type TacticalConfiguration = {
   outOfPossessionOverrides: TacticalPersonalOverride[] | null
 }
 export type TacticalPlayerSlot = { slot: number; playerId: number; rosterSlot: number | null; tacticSlot: number | null; oppositionPositionKey: number | null }
+export type TacticalTweakInstruction = { instruction: number; value: number }
+export type TacticalTweak = {
+  id: number
+  targetSelectionIndex: number
+  axis: number
+  additionalState: number
+  absoluteOverrides: TacticalTweakInstruction[]
+  shiftOverrides: TacticalTweakInstruction[]
+  playerSlot: number | null
+}
 export type TacticalTeamData = {
   status: "complete" | "partial" | "unavailable"
   processing: TacticalConfiguration | null
@@ -657,6 +667,7 @@ export type TacticalTeamData = {
   personalOpposition: string | null
   positionOpposition: { positionKey: number; packedInstructions: number }[] | null
   players: TacticalPlayerSlot[]
+  activeTweaks?: TacticalTweak[] | null
 }
 export type TacticalSnapshot = {
   revision: number

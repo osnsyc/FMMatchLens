@@ -3885,14 +3885,16 @@ internal sealed partial class GameMatchTickHook : IDisposable
                     _awayContext = awayContext;
                 }
                 var next = new TacticalSnapshot(frame.Tick, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
-                    ReadTeam(homeContext, TeamSide.Home, frame, players), ReadTeam(awayContext, TeamSide.Away, frame, players));
+                    ReadTeam(home, homeContext, TeamSide.Home, frame, players),
+                    ReadTeam(away, awayContext, TeamSide.Away, frame, players));
                 if (!TacticalSnapshotEquality.Same(_snapshot, next)) _snapshot = next with { Revision = ++_revision };
                 return _snapshot;
             }
             finally { Monitor.Exit(_gate); }
         }
 
-        private TacticalTeamData ReadTeam(nint context, TeamSide side, RawRealtimeTickFrame frame, ReadOnlySpan<nint> pointers)
+        private TacticalTeamData ReadTeam(nint team, nint context, TeamSide side, RawRealtimeTickFrame frame,
+            ReadOnlySpan<nint> pointers)
         {
             var players = new List<TacticalPlayerSlot>();
             for (var i = 0; i < frame.PlayerCount; i++)
@@ -3920,9 +3922,61 @@ internal sealed partial class GameMatchTickHook : IDisposable
                     positions[i] = new(unchecked((uint)Marshal.ReadInt32(record + Tactics.OppositionPosition.PositionKey)), packed);
                 }
             }
+            var tweaks = ReadActiveTweaks(team, context, side, frame, pointers);
             var complete = processing is not null && command is not null && personal is not null && positions is not null &&
+                tweaks is not null &&
                 Complete(processing) && Complete(command) && players.All(p => p.RosterSlot.HasValue && p.TacticSlot.HasValue && p.OppositionPositionKey.HasValue);
-            return new(complete ? "complete" : "partial", processing, command, personal, positions, players.ToArray());
+            return new(complete ? "complete" : "partial", processing, command, personal, positions, players.ToArray())
+            {
+                ActiveTweaks = tweaks,
+            };
+        }
+
+        private TacticalTweakState[]? ReadActiveTweaks(nint team, nint context, TeamSide side,
+            RawRealtimeTickFrame frame, ReadOnlySpan<nint> pointers)
+        {
+            var vector = context + Tactics.Context.ActiveTweaks;
+            if (!TryVector(vector, Tactics.TacticalTweak.Size, TacticalTweakState.MaxRecords, out var begin, out var count, out var header))
+                return null;
+            var tweaks = new TacticalTweakState[count];
+            for (var i = 0; i < count; i++)
+            {
+                var record = begin + i * Tactics.TacticalTweak.Size;
+                var id = Marshal.ReadByte(record + Tactics.TacticalTweak.Id);
+                var target = Marshal.ReadByte(record + Tactics.TacticalTweak.TargetSelectionIndex);
+                var axis = Marshal.ReadByte(record + Tactics.TacticalTweak.Axis);
+                var additionalState = Marshal.ReadByte(record + Tactics.TacticalTweak.AdditionalStateUnconfirmed);
+                var absolute = ReadTweakInstructions(record + Tactics.TacticalTweak.AbsoluteOverrides,
+                    Tactics.TweakAbsoluteOverride.Size, Tactics.TweakAbsoluteOverride.Instruction, Tactics.TweakAbsoluteOverride.Value);
+                var shift = ReadTweakInstructions(record + Tactics.TacticalTweak.ShiftOverrides,
+                    Tactics.TweakShiftOverride.Size, Tactics.TweakShiftOverride.Instruction, Tactics.TweakShiftOverride.Direction);
+                if (absolute is null || shift is null) return null;
+
+                int? playerSlot = null;
+                if (axis == 1 && target < Tactics.PersonalOppositionCount &&
+                    _reader.TryReadPointer(team + Offsets.Team.PlayerTable + target * IntPtr.Size, out var player) && player != 0)
+                {
+                    var index = pointers[..frame.PlayerCount].IndexOf(player);
+                    if (index >= 0 && frame.Players[index].Team == side) playerSlot = frame.Players[index].Slot;
+                }
+                tweaks[i] = new(id, target, axis, additionalState, absolute, shift, playerSlot);
+            }
+            // A changed header indicates a concurrent edit. The sampling scope
+            // and these checks do not make native vector reads atomic.
+            return TryReadVectorHeader(vector, out var after) && after == header ? tweaks : null;
+        }
+
+        private TacticalTweakInstruction[]? ReadTweakInstructions(nint vector, int stride, int instructionOffset, int valueOffset)
+        {
+            if (!TryVector(vector, stride, TacticalTweakState.MaxInstructions, out var begin, out var count, out var header))
+                return null;
+            var instructions = new TacticalTweakInstruction[count];
+            for (var i = 0; i < count; i++)
+            {
+                var pair = begin + i * stride;
+                instructions[i] = new(Marshal.ReadByte(pair + instructionOffset), Marshal.ReadByte(pair + valueOffset));
+            }
+            return TryReadVectorHeader(vector, out var after) && after == header ? instructions : null;
         }
 
         private static bool Complete(TacticalConfiguration config) => config.NameUtf8 is not null && config.InPossessionOverrides is not null && config.OutOfPossessionOverrides is not null &&
@@ -3995,13 +4049,15 @@ internal sealed partial class GameMatchTickHook : IDisposable
         }
 
         private bool TryVector(nint vector, int stride, int maximum, out nint begin, out int count)
+            => TryVector(vector, stride, maximum, out begin, out count, out _);
+
+        private bool TryVector(nint vector, int stride, int maximum, out nint begin, out int count,
+            out (nint Begin, nint End, nint Capacity) header)
         {
             begin = 0;
             count = 0;
-            if (!VirtualMemory.IsReadable(vector, Tactics.Vector.Size)) return false;
-            begin = Marshal.ReadIntPtr(vector + Tactics.Vector.Begin);
-            var end = Marshal.ReadIntPtr(vector + Tactics.Vector.End);
-            var capacity = Marshal.ReadIntPtr(vector + Tactics.Vector.Capacity);
+            if (!TryReadVectorHeader(vector, out header)) return false;
+            (begin, var end, var capacity) = header;
             if (begin == 0) return end == default && capacity == default;
             var bytes = (long)end - (long)begin;
             var capacityBytes = (long)capacity - (long)begin;
@@ -4010,6 +4066,15 @@ internal sealed partial class GameMatchTickHook : IDisposable
             if (bytes > 0 && !VirtualMemory.IsReadable(begin, (int)bytes)) return false;
             _remainingVectorBytes -= (int)bytes;
             count = (int)(bytes / stride);
+            return true;
+        }
+
+        private static bool TryReadVectorHeader(nint vector, out (nint Begin, nint End, nint Capacity) header)
+        {
+            header = default;
+            if (!VirtualMemory.IsReadable(vector, Tactics.Vector.Size)) return false;
+            header = (Marshal.ReadIntPtr(vector + Tactics.Vector.Begin), Marshal.ReadIntPtr(vector + Tactics.Vector.End),
+                Marshal.ReadIntPtr(vector + Tactics.Vector.Capacity));
             return true;
         }
 

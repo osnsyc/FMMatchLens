@@ -5,9 +5,12 @@ namespace FMMatchLens.Plugin.Services;
 
 // One context per chunk. Definitions never refer to another chunk or native memory.
 // Token 0=null, 1=inline, 2+2*id=reference, 3+2*id=new definition.
-internal sealed class ArchiveTacticsBinaryCodec
+internal sealed class ArchiveTacticsBinaryCodec(bool includeActiveTweaks = true)
 {
     private const int MaxDefinitions = 4096;
+    private const int LegacyTeamMask = 0x3F;
+    private const int ActiveTweaksField = 0x40;
+    private readonly int _teamMask = includeActiveTweaks ? LegacyTeamMask | ActiveTweaksField : LegacyTeamMask;
     private readonly Definitions<TacticalPosition> _positions = new(PositionEqual, PositionHash);
     private readonly Definitions<TacticalConfiguration> _configurations = new(TacticalSnapshotEquality.Config, ConfigurationHash);
 
@@ -30,13 +33,14 @@ internal sealed class ArchiveTacticsBinaryCodec
 
     private void WriteTeam(BinaryWriter w, TacticalTeamData? prior, TacticalTeamData value)
     {
-        var mask = prior is null ? 63 :
+        var mask = prior is null ? _teamMask :
             (prior.Status != value.Status ? 1 : 0) |
             (!TacticalSnapshotEquality.Config(prior.Processing, value.Processing) ? 2 : 0) |
             (!TacticalSnapshotEquality.Config(prior.Command, value.Command) ? 4 : 0) |
             (!Equal(prior.PersonalOpposition, value.PersonalOpposition) ? 8 : 0) |
             (!Equal(prior.PositionOpposition, value.PositionOpposition) ? 16 : 0) |
-            (!Equal(prior.Players, value.Players) ? 32 : 0);
+            (!Equal(prior.Players, value.Players) ? 32 : 0) |
+            (includeActiveTweaks && !TacticalSnapshotEquality.Tweaks(prior.ActiveTweaks, value.ActiveTweaks) ? ActiveTweaksField : 0);
         w.Write((byte)mask);
         if ((mask & 1) != 0) w.Write(value.Status switch { "complete" => (byte)0, "partial" => (byte)1, _ => (byte)2 });
         if ((mask & 2) != 0) WriteConfiguration(w, value.Processing);
@@ -44,19 +48,64 @@ internal sealed class ArchiveTacticsBinaryCodec
         if ((mask & 8) != 0) WriteBytes(w, value.PersonalOpposition);
         if ((mask & 16) != 0) WriteArray(w, value.PositionOpposition, p => { U(w, p.PositionKey); U(w, p.PackedInstructions); });
         if ((mask & 32) != 0) WritePlayers(w, prior?.Players, value.Players);
+        if ((mask & ActiveTweaksField) != 0) WriteArray(w, value.ActiveTweaks, tweak => WriteTweak(w, tweak));
     }
 
     private TacticalTeamData ReadTeam(BinaryReader r, TacticalTeamData? prior)
     {
         var mask = r.ReadByte();
-        if ((mask & ~63) != 0 || prior is null && mask != 63) throw Invalid("Invalid team mask.");
+        if ((mask & ~_teamMask) != 0 || prior is null && mask != _teamMask) throw Invalid("Invalid team mask.");
         var status = (mask & 1) == 0 ? prior!.Status : r.ReadByte() switch { 0 => "complete", 1 => "partial", 2 => "unavailable", _ => throw Invalid("Invalid team status.") };
         return new(status,
             (mask & 2) != 0 ? ReadConfiguration(r) : prior!.Processing,
             (mask & 4) != 0 ? ReadConfiguration(r) : prior!.Command,
             (mask & 8) != 0 ? ReadBytes(r, 78) : prior!.PersonalOpposition,
             (mask & 16) != 0 ? ReadArray(r, 25, () => new TacticalOppositionPosition(UInt(r), UInt(r))) : prior!.PositionOpposition,
-            (mask & 32) != 0 ? ReadPlayers(r, prior?.Players) : prior!.Players);
+            (mask & 32) != 0 ? ReadPlayers(r, prior?.Players) : prior!.Players)
+        {
+            ActiveTweaks = (mask & ActiveTweaksField) != 0
+                ? ReadArray(r, TacticalTweakState.MaxRecords, () => ReadTweak(r))
+                : prior?.ActiveTweaks,
+        };
+    }
+
+    private static void WriteTweak(BinaryWriter w, TacticalTweakState tweak)
+    {
+        w.Write(tweak.Id);
+        w.Write(tweak.TargetSelectionIndex);
+        w.Write(tweak.Axis);
+        w.Write(tweak.AdditionalState);
+        U(w, (ulong)((tweak.PlayerSlot ?? -1) + 1));
+        WriteInstructions(w, tweak.AbsoluteOverrides);
+        WriteInstructions(w, tweak.ShiftOverrides);
+    }
+
+    private static TacticalTweakState ReadTweak(BinaryReader r)
+    {
+        var id = r.ReadByte();
+        var target = r.ReadByte();
+        var axis = r.ReadByte();
+        var state = r.ReadByte();
+        var slot = Count(r, 64);
+        return new(id, target, axis, state, ReadInstructions(r), ReadInstructions(r), slot == 0 ? null : slot - 1);
+    }
+
+    private static void WriteInstructions(BinaryWriter w, TacticalTweakInstruction[] instructions)
+    {
+        U(w, (ulong)instructions.Length);
+        foreach (var instruction in instructions)
+        {
+            w.Write(instruction.Instruction);
+            w.Write(instruction.Value);
+        }
+    }
+
+    private static TacticalTweakInstruction[] ReadInstructions(BinaryReader r)
+    {
+        var instructions = new TacticalTweakInstruction[Count(r, TacticalTweakState.MaxInstructions)];
+        for (var i = 0; i < instructions.Length; i++)
+            instructions[i] = new(r.ReadByte(), r.ReadByte());
+        return instructions;
     }
 
     private void WriteConfiguration(BinaryWriter w, TacticalConfiguration? value) => _configurations.Write(w, value, c =>

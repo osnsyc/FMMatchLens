@@ -1,5 +1,13 @@
-import { useState, type CSSProperties, type ReactNode } from "react"
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+  type RefObject,
+} from "react"
 import { useTranslation } from "react-i18next"
+import { useTheme } from "@/components/theme-provider"
 import { HugeiconsIcon } from "@hugeicons/react"
 import {
   SquareLock01Icon,
@@ -28,8 +36,10 @@ import { tacticalPitchPoints } from "./formationDecoder"
 import {
   focusPlayerPosition,
   focusFormationPositions,
+  focusInstructionGrid,
   focusTeamInstructions,
   focusPlayerInstructions,
+  focusTacticalTweaks,
   oppositionAgainstPlayer,
   oppositionDimensions,
   oppositionOption,
@@ -65,9 +75,10 @@ export function FormationFocus({
   const { dataCompleteness } = useAppSettings()
   const [side, setSide] = useState<TeamSide>("home")
   const [playerId, setPlayerId] = useState<number | null>(null)
-  const instructionsVisible =
+  const showInstructions = (teamSide: TeamSide) =>
     dataCompleteness === "all" ||
-    match[side].manager?.isHumanControlled === true
+    match[teamSide].manager?.isHumanControlled === true
+  const instructionsVisible = showInstructions(side)
   const team = match.tactics?.[side]
   const config = team?.processing
   const selected =
@@ -76,20 +87,25 @@ export function FormationFocus({
       : match.players.find(
           (p) => p.team === side && (p.id === playerId || p.uid === playerId)
         )
-  // Both phases reserve the same cells so every instruction card has the same size.
-  const capacity = Math.max(
-    1,
-    ...(["inPossession", "outOfPossession"] as const).map((phase) => {
-      if (!config) return 0
-      if (!selected)
-        return focusTeamInstructions(config, phase).filter(instructionVisible)
-          .length
-      const position = focusPlayerPosition(config, phase, selected.id)
-      return position
-        ? focusPlayerInstructions(position, phase).filter(instructionVisible)
-            .length
-        : 0
-    })
+  const phases = ["inPossession", "outOfPossession"] as const
+  const counts = phases.map((phase) => {
+    if (!config) return 0
+    if (!selected)
+      return focusTeamInstructions(config, phase).filter(instructionVisible)
+        .length
+    const position = focusPlayerPosition(config, phase, selected.id)
+    return position
+      ? focusPlayerInstructions(position, phase).filter(instructionVisible).length
+      : 0
+  })
+  const instructionPanes = useRef<HTMLDivElement>(null)
+  const instructionLayout = useInstructionGridLayout(
+    instructionPanes,
+    phases.map((phase, index) => ({
+      count: counts[index],
+      maxColumns: phase === "inPossession" ? 7 : 3,
+    })),
+    instructionsVisible
   )
   return (
     <section
@@ -121,6 +137,7 @@ export function FormationFocus({
             <FocusRow
               key={`${teamSide}-${phase}`}
               mode="pitch"
+              hidden={!showInstructions(teamSide)}
               phase={phase}
               outfieldKit={kits?.[teamSide === "home" ? 0 : 2]}
               goalkeeperKit={kits?.[teamSide === "home" ? 1 : 3]}
@@ -153,11 +170,15 @@ export function FormationFocus({
             color={match[side].color}
             teamName={match[side].name}
           />
-          <div className="formation-focus-command-panes">
-            {(["inPossession", "outOfPossession"] as const).map((phase) => (
+          <div
+            ref={instructionPanes}
+            className="formation-focus-command-panes"
+            style={instructionLayout?.paneStyle}
+          >
+            {phases.map((phase, index) => (
               <FocusRow
                 key={phase}
-                capacity={capacity}
+                instructionGridStyle={instructionLayout?.gridStyles[index]}
                 mode="instructions"
                 hidden={!instructionsVisible}
                 phase={phase}
@@ -169,10 +190,146 @@ export function FormationFocus({
                 onClear={() => setPlayerId(null)}
               />
             ))}
+            <TacticalTweaksPane
+              hidden={!instructionsVisible}
+              tweaks={
+                instructionsVisible
+                  ? focusTacticalTweaks(team, selected?.id)
+                  : null
+              }
+            />
           </div>
         </div>
       </div>
     </section>
+  )
+}
+
+function useInstructionGridLayout(
+  ref: RefObject<HTMLDivElement | null>,
+  panes: readonly { count: number; maxColumns?: number }[],
+  visible: boolean
+) {
+  const [size, setSize] = useState<{
+    width: number
+    grids: { inset: number; height: number; gap: number }[]
+  }>()
+  useLayoutEffect(() => {
+    const container = ref.current
+    if (!visible || !container) return
+    const grids = Array.from(
+      container.querySelectorAll<HTMLElement>("[data-compact-instructions]")
+    )
+    const observer = new ResizeObserver(() => {
+      const style = getComputedStyle(container)
+      const width = Number.parseFloat(style.width)
+      const gap = Number.parseFloat(style.columnGap)
+      const next = {
+        // Reserve a readable minimum for tweaks. Its track receives all spare space.
+        width: width - grids.length * gap - Math.max(88, width * 0.18),
+        grids: grids.map((grid) => {
+          const { height, columnGap } = getComputedStyle(grid)
+          const panel = getComputedStyle(grid.parentElement!)
+          const inset = [
+            panel.paddingLeft,
+            panel.paddingRight,
+            panel.borderLeftWidth,
+            panel.borderRightWidth,
+          ].reduce((sum, value) => sum + Number.parseFloat(value), 0)
+          return {
+            inset,
+            height: Number.parseFloat(height),
+            gap: Number.parseFloat(columnGap),
+          }
+        }),
+      }
+      setSize((previous) =>
+        previous?.width === next.width &&
+        previous.grids?.length === next.grids.length &&
+        next.grids.every(
+          (grid, i) =>
+            grid.inset === previous.grids[i]?.inset &&
+            grid.height === previous.grids[i]?.height &&
+            grid.gap === previous.grids[i]?.gap
+        )
+          ? previous
+          : next
+      )
+    })
+    observer.observe(container)
+    grids.forEach((grid) => observer.observe(grid))
+    return () => observer.disconnect()
+  }, [ref, visible])
+  if (!visible || size?.grids?.length !== panes.length) return
+  const layout = focusInstructionGrid(
+    size.width,
+    size.grids.map((grid, index) => ({ ...grid, ...panes[index] }))
+  )
+  if (!layout) return
+  return {
+    paneStyle: {
+      gridTemplateColumns: `${layout.widths.map((width) => `${width}px`).join(" ")} minmax(0, 1fr)`,
+    },
+    gridStyles: layout.columns.map((columns): CSSProperties => ({
+      gridTemplateColumns: `repeat(${columns}, ${layout.cardWidth}px)`,
+      gridTemplateRows: `repeat(${layout.rows}, ${layout.cardHeight}px)`,
+    })),
+  }
+}
+
+function TacticalTweaksPane({
+  hidden,
+  tweaks,
+}: {
+  hidden: boolean
+  tweaks: ReturnType<typeof focusTacticalTweaks>
+}) {
+  const { t } = useTranslation()
+  return (
+    <section
+      className="formation-focus-tweaks"
+      aria-label={t("teamTactics.tacticalTweaks")}
+      data-tactical-tweaks
+      data-instructions-hidden={hidden || undefined}
+    >
+      {hidden ? (
+        <TacticalInstructionsLock />
+      ) : tweaks?.length ? (
+        <ul>
+          {tweaks.map(({ id }, index) => (
+            <li key={`${id}-${index}`}>
+              {tacticalTweakIcons[id] && (
+                <TacticalTweakIcon file={tacticalTweakIcons[id]} size={16} />
+              )}
+              <span>
+                {t(`teamTactics.tweakNames.${id}`, {
+                  defaultValue: t("teamTactics.value", { value: id }),
+                })}
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p>{t(tweaks ? "teamTactics.noTacticalTweaks" : "teamTactics.notRead")}</p>
+      )}
+    </section>
+  )
+}
+
+function TacticalInstructionsLock() {
+  const { t } = useTranslation()
+  const label = t("settings.instructionsHidden")
+  return (
+    <HoverCard>
+      <HoverCardTrigger
+        render={<span tabIndex={0} className="inline-flex" aria-label={label} />}
+      >
+        <HugeiconsIcon icon={SquareLock01Icon} size={28} strokeWidth={1.5} />
+      </HoverCardTrigger>
+      <HoverCardContent side="top" className="w-auto max-w-72">
+        {label}
+      </HoverCardContent>
+    </HoverCard>
   )
 }
 
@@ -239,7 +396,7 @@ function instructionVisible(instruction: FocusInstruction) {
 function FocusRow({
   mode,
   hidden = false,
-  capacity = 1,
+  instructionGridStyle,
   outfieldKit,
   goalkeeperKit,
   fallback,
@@ -253,7 +410,7 @@ function FocusRow({
 }: {
   mode: "pitch" | "instructions"
   hidden?: boolean
-  capacity?: number
+  instructionGridStyle?: CSSProperties
   outfieldKit?: MatchKit
   goalkeeperKit?: MatchKit
   fallback?: readonly {
@@ -365,6 +522,18 @@ function FocusRow({
                   (position.positionMask & 1) !== 0
                     ? goalkeeperKit
                     : outfieldKit
+                const tweakIcons =
+                  !hidden && player
+                    ? focusTacticalTweaks(
+                        match.tactics?.[side],
+                        player.id
+                      )?.flatMap(({ id }) => {
+                        const file = tacticalTweakIcons[id]
+                        return file
+                          ? [{ file, label: t(`teamTactics.tweakNames.${id}`) }]
+                          : []
+                      })
+                    : undefined
                 return (
                   <button
                     type="button"
@@ -380,13 +549,20 @@ function FocusRow({
                       position: position.position,
                     })}
                     aria-pressed={!!player && selected?.id === player.id}
+                    aria-description={
+                      tweakIcons?.map(({ label }) => label).join(", ") ||
+                      undefined
+                    }
                     disabled={!player}
                     onClick={(event) => {
                       event.stopPropagation()
                       if (player) onSelect(player.id)
                     }}
                   >
-                    <FormationPlayerMarker attributes={player?.attributes}>
+                    <FormationPlayerMarker
+                      attributes={player?.attributes}
+                      tweakIcons={tweakIcons}
+                    >
                       <FormationPlayerShirt
                         kit={kit}
                         number={player?.shirtNumber}
@@ -412,27 +588,8 @@ function FocusRow({
       )}
       {mode === "instructions" &&
         (hidden ? (
-          <div className="formation-focus-instructions flex items-center justify-center text-muted-foreground">
-            <HoverCard>
-              <HoverCardTrigger
-                render={
-                  <span
-                    tabIndex={0}
-                    className="inline-flex"
-                    aria-label={t("settings.instructionsHidden")}
-                  />
-                }
-              >
-                <HugeiconsIcon
-                  icon={SquareLock01Icon}
-                  size={28}
-                  strokeWidth={1.5}
-                />
-              </HoverCardTrigger>
-              <HoverCardContent side="top" className="w-auto max-w-72">
-                {t("settings.instructionsHidden")}
-              </HoverCardContent>
-            </HoverCard>
+          <div className="formation-focus-instructions" data-instructions-hidden>
+            <TacticalInstructionsLock />
           </div>
         ) : (
           <div
@@ -444,7 +601,7 @@ function FocusRow({
                 {personalNote}
               </p>
             )}
-            <InstructionGrid count={capacity}>
+            <InstructionGrid style={instructionGridStyle}>
               {instructions.map((instruction) => (
                 <TacticalInstructionCard
                   key={instruction.key}
@@ -572,17 +729,76 @@ function OppositionSetting({
   )
 }
 
+const tacticalTweakIcons: readonly (string | undefined)[] = [
+  "00-TakeABreather.webp",
+  "01-PlayOutTheBack.webp",
+  "02-ThrowTheKitchenSink.webp",
+  "03-LockItDown.webp",
+  "04-GkUpForSetPieces.webp",
+  "05-GoLong.webp",
+  "06-PlayWithMoreUrgency.webp",
+  "07-PlayWithMorePatience.webp",
+  "08-GetPhysical.webp",
+  "09-ExploitTheWidth.webp",
+  "10-GoNarrower.webp",
+  "11-Disrupt.webp",
+  "12-PressLessAggressively.webp",
+  "13-PressAggressively.webp",
+  "14-KeepItSimple.webp",
+  "15-MakeSomethingHappen.webp",
+  "16-ExpressYourself.webp",
+  "17-StickToThePlan.webp",
+  "18-EngageYourOpponent.webp",
+  "19-EaseOff.webp",
+  "20-SwapWings.webp",
+]
+
+function TacticalTweakIcon({
+  file,
+  size,
+}: {
+  file: string
+  size: number
+}) {
+  const { resolvedScheme } = useTheme()
+  return (
+    <img
+      className="formation-focus-tweak-icon"
+      src={`${import.meta.env.BASE_URL}tactical-tweak/${resolvedScheme}/${file}`}
+      alt=""
+      width={size}
+      height={size}
+      draggable={false}
+    />
+  )
+}
+
 function FormationPlayerMarker({
   attributes,
+  tweakIcons,
   children,
 }: {
   attributes?: MatchPlayer["attributes"]
+  tweakIcons?: readonly { file: string; label: string }[]
   children: ReactNode
 }) {
   return (
     <span className="formation-player-marker formation-player-marker-focus">
       <span className="formation-player-kit">{children}</span>
-      <FootAbilityPair attributes={attributes} />
+      <span className="formation-focus-marker-feet">
+        {tweakIcons?.length ? (
+          <span className="formation-focus-marker-tweaks">
+            {tweakIcons.map(({ file }, index) => (
+              <TacticalTweakIcon
+                key={`${file}-${index}`}
+                file={file}
+                size={12}
+              />
+            ))}
+          </span>
+        ) : null}
+        <FootAbilityPair attributes={attributes} />
+      </span>
     </span>
   )
 }

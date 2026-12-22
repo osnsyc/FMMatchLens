@@ -340,6 +340,7 @@ export function decodeTacticalSnapshot(
       ...resolveOpposition(value, p.rosterSlot, p.oppositionPositionKey),
     })),
     players: value.players,
+    activeTweaks: value.activeTweaks ?? null,
   })
   return {
     revision: raw.revision,
@@ -473,6 +474,18 @@ function config(v: unknown): boolean {
       overrides(v.outOfPossessionOverrides)
   )
 }
+
+export const maxTacticalTweaks = 256
+export const maxTweakInstructions = 128
+
+function tweakInstructions(value: unknown) {
+  return list(value, maxTweakInstructions, (instruction) =>
+    object(instruction) &&
+    integer(instruction.instruction, 0, 255) &&
+    integer(instruction.value, 0, 255)
+  )
+}
+
 function team(v: unknown): boolean {
   return (
     object(v) &&
@@ -490,6 +503,18 @@ function team(v: unknown): boolean {
           integer(r.packedInstructions, 0, 0xffffff)
       )
     ) &&
+    (v.activeTweaks === undefined || nullable(v.activeTweaks, (values) =>
+      list(values, maxTacticalTweaks, (tweak) =>
+        object(tweak) &&
+        integer(tweak.id, 0, 255) &&
+        integer(tweak.targetSelectionIndex, 0, 255) &&
+        integer(tweak.axis, 0, 255) &&
+        integer(tweak.additionalState, 0, 255) &&
+        nullable(tweak.playerSlot, (slot) => integer(slot, 0, 63)) &&
+        tweakInstructions(tweak.absoluteOverrides) &&
+        tweakInstructions(tweak.shiftOverrides)
+      )
+    )) &&
     list(
       v.players,
       64,

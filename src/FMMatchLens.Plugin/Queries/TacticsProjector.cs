@@ -16,7 +16,14 @@ internal sealed partial class MatchView
             t.PersonalOpposition == null ? null : Freeze(t.PersonalOpposition),
             t.PositionOpposition == null ? null : Freeze(t.PositionOpposition.Select(p =>
                 new OppositionPosition(p.PositionKey, p.PackedInstructions))),
-            Freeze(t.Players.Select(p => new TacticalPlayer(p.Slot, p.PlayerId, p.RosterSlot, p.TacticSlot, p.OppositionPositionKey))));
+            Freeze(t.Players.Select(p => new TacticalPlayer(p.Slot, p.PlayerId, p.RosterSlot, p.TacticSlot, p.OppositionPositionKey))))
+        {
+            ActiveTweaks = t.ActiveTweaks is null ? null : Freeze(t.ActiveTweaks.Select(tweak => new TacticalTweak(
+                tweak.Id, tweak.TargetSelectionIndex, tweak.Axis, tweak.AdditionalState,
+                Freeze(tweak.AbsoluteOverrides.Select(i => new TweakInstruction(i.Instruction, i.Value))),
+                Freeze(tweak.ShiftOverrides.Select(i => new TweakInstruction(i.Instruction, i.Value))),
+                tweak.PlayerSlot))),
+        };
 
     private static TacticConfiguration? Config(TacticalConfiguration? c) => c == null ? null :
         new(Freeze(c.TeamInstructions), c.StyleKey, c.NameUtf8 == null ? null : Encoding.UTF8.GetString(c.NameUtf8),

@@ -52,7 +52,11 @@ public sealed partial class V1Tests
         using var repeated = await _http.GetAsync($"live/{sid}/history?profile=analysis&at={at}");
         Assert.Equal(bytes, await repeated.Content.ReadAsByteArrayAsync());
         if (Environment.GetEnvironmentVariable("FMML_BINARY_FIXTURE") is { Length: > 0 } fixture)
-            File.WriteAllText(fixture, JsonSerializer.Serialize(new { body = Convert.ToBase64String(bytes), matchId = scan.Summary.MatchId }));
+        {
+            // Export the current response to a new file, preserving the frozen 2.15 fixture.
+            using var output = new FileStream(fixture, FileMode.CreateNew);
+            JsonSerializer.Serialize(output, new { body = Convert.ToBase64String(bytes), matchId = scan.Summary.MatchId });
+        }
         _now += 31_000;
         Assert.Equal(HttpStatusCode.Gone, (await _http.GetAsync($"live/{sid}/history?at={at}")).StatusCode);
     }
