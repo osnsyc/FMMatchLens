@@ -829,19 +829,22 @@
     aspect-ratio: var(--pitch-aspect-ratio, 1.5441);
   }
 
-  /* Use the same static tile for the menu swatches and the pitch below Pixi. */
+  /* Share mowing patterns between the pitch and its menu swatches. */
   [data-pitch-texture] {
+    background-image: var(--tactical-pitch-pattern, none);
     background-repeat: round;
     background-size: 8px 8px;
   }
 
   .tactical-pitch [data-pitch-texture] {
     /* Fit eight pairs of stripes and round to complete rows of near-square checks. */
-    background-size: 12.5% calc(12.5% * var(--pitch-aspect-ratio));
+    background-image: url("/pitch-grain.webp"), var(--tactical-pitch-pattern, none);
+    background-repeat: repeat, round;
+    background-size: 128px 128px, 12.5% calc(12.5% * var(--pitch-aspect-ratio));
   }
 
   [data-pitch-texture="stripes"] {
-    background-image: linear-gradient(
+    --tactical-pitch-pattern: linear-gradient(
       to right,
       var(--tactical-grass-light) 50%,
       var(--tactical-grass-dark) 50%
@@ -849,7 +852,7 @@
   }
 
   [data-pitch-texture="checkerboard"] {
-    background-image: repeating-conic-gradient(
+    --tactical-pitch-pattern: repeating-conic-gradient(
       var(--tactical-grass-dark) 0 25%,
       var(--tactical-grass-light) 25% 50%
     );
