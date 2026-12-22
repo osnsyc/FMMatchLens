@@ -1,6 +1,16 @@
 import { AssetImage } from "@/components/AssetImage"
 import { useState } from "react"
 import type { MatchArchive, Competition } from "./types"
+
+export function LiveMatchLabel({ title, clock }: { title: string; clock: string }) {
+  return (
+    <span className="flex min-w-0 flex-1 items-baseline gap-1 whitespace-nowrap">
+      <span className="min-w-0 truncate font-medium" title={title}>{title}</span>
+      <span className="shrink-0 text-muted-foreground tabular-nums">· {clock}</span>
+    </span>
+  )
+}
+
 export function Logo({
   name,
   src,

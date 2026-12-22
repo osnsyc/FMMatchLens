@@ -56,6 +56,7 @@ import {
 import { cn } from "@/lib/utils"
 import { exploreTourCloseOverlaysEventName } from "@/features/explore-tour/exploreTourEvents"
 import { MatchLibraryDialog } from "@/components/match-library/MatchLibraryDialog"
+import { LiveMatchLabel } from "@/components/match-library/presentation"
 import { createLibraryRepository } from "@/components/match-library/repository"
 
 type ArchivePickerProps = {
@@ -106,6 +107,7 @@ export function ArchivePicker({
   onPageChange,
 }: ArchivePickerProps) {
   const { t } = useTranslation()
+  const liveClock = `${liveMinute}:${String(liveSecond).padStart(2, "0")}`
   const [open, setOpen] = useState(false)
   const [detailed, setDetailed] = useState(() => {
     try {
@@ -224,7 +226,7 @@ export function ArchivePicker({
         onOpenChange={setLibraryOpen}
         repository={repository}
         selectedId={selectedId}
-        liveClock={`${liveMinute}:${String(liveSecond).padStart(2, "0")}`}
+        liveClock={liveClock}
         onSelectArchive={onSelectArchive}
         onSelectLive={onSelectLive}
         onOpenLocalFile={onOpenLocalFile}
@@ -350,9 +352,7 @@ export function ArchivePicker({
               selected={!selectedId}
               icon={LiveStreaming01Icon}
               title={t("timeline.liveMatch")}
-              subtitle={t("timeline.liveClock", {
-                time: `${liveMinute}:${String(liveSecond).padStart(2, "0")}`,
-              })}
+              clock={liveClock}
               onClick={() => choose(onSelectLive)}
             />
             {localArchive ? (
@@ -447,13 +447,13 @@ function SourceButton({
   selected,
   icon,
   title,
-  subtitle,
+  clock,
   onClick,
 }: {
   selected: boolean
   icon: typeof LiveStreaming01Icon
   title: string
-  subtitle: string
+  clock: string
   onClick: () => void
 }) {
   return (
@@ -467,12 +467,7 @@ function SourceButton({
       onClick={onClick}
     >
       <HugeiconsIcon icon={icon} className="size-4 shrink-0 text-primary" />
-      <span className="min-w-0 flex-1">
-        <span className="block font-medium text-foreground">{title}</span>
-        <span className="block text-[10px] text-muted-foreground tabular-nums">
-          {subtitle}
-        </span>
-      </span>
+      <LiveMatchLabel title={title} clock={clock} />
       {selected ? (
         <HugeiconsIcon icon={Tick02Icon} className="size-4 text-primary" />
       ) : null}

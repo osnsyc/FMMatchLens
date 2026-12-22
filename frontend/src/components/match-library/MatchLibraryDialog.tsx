@@ -6,6 +6,7 @@ const formatDate = (s: string) => s || "\u2014"
 
 import {
   useEffect,
+  useMemo,
   useState,
   useRef,
   type ReactNode,
@@ -30,12 +31,6 @@ import {
   ViewIcon,
   MinimizeScreenIcon,
 } from "@hugeicons/core-free-icons"
-import {
-  useReactTable,
-  getCoreRowModel,
-  flexRender,
-  type ColumnDef,
-} from "@tanstack/react-table"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -70,12 +65,17 @@ import {
   type Scope,
   type SortKey,
 } from "./types"
-import { CompetitionLogo, Logo } from "./presentation"
+import { CompetitionLogo, LiveMatchLabel, Logo } from "./presentation"
 import { MatchPreview } from "./MatchPreview"
 import { DateRangePicker } from "./DateRangePicker"
 import { Checkbox } from "@/components/ui/checkbox"
 const prefKey = "fmmatchlens.library-ui-v1"
 type Prefs = { query: LibraryQuery; preview: boolean }
+type ArchiveColumn = {
+  id: string
+  header?: ReactNode
+  cell: (match: MatchArchive) => ReactNode
+}
 function readPrefs(): Prefs {
   const defaults = { query: defaultQuery, preview: false }
   try {
@@ -107,9 +107,11 @@ function Choice({
         if (v !== null) onChange(String(v))
       }}
     >
-      <SelectTrigger aria-label={label} className={cn("h-8", className)}>
-        <SelectValue>
-          {options.find((o) => o.value === value)?.label ?? value}
+      <SelectTrigger aria-label={label} className={cn("h-8 min-w-0 max-w-full", className)}>
+        <SelectValue className="min-w-0">
+          <span className="min-w-0 truncate">
+            {options.find((o) => o.value === value)?.label ?? value}
+          </span>
         </SelectValue>
       </SelectTrigger>
       <SelectContent>
@@ -158,7 +160,7 @@ function Nav({
       aria-current={selected ? "true" : undefined}
       onClick={onClick}
       className={cn(
-        "flex h-auto w-full items-center justify-start gap-2 rounded-[var(--radius-control)] border border-transparent px-2 py-1.5 text-left text-xs transition-none hover:bg-muted/60 active:translate-y-0 active:not-aria-[haspopup]:translate-y-0",
+        "flex h-auto w-full min-w-0 items-center justify-start gap-2 rounded-[var(--radius-control)] border border-transparent px-2 py-1.5 text-left text-xs transition-none hover:bg-muted/60 active:translate-y-0 active:not-aria-[haspopup]:translate-y-0",
         selected && "border-transparent bg-primary/8 text-foreground"
       )}
     >
@@ -235,12 +237,14 @@ export function MatchLibraryDialog({
   const [search, setSearch] = useState(initial.query.search)
   const [preview, setPreview] = useState(initial.preview)
   const [result, setResult] = useState<LibraryResult>()
-  const [previewMatch, setPreviewMatch] = useState<MatchArchive>()
-  const [previewError, setPreviewError] = useState("")
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState("")
+  const [refreshing, setRefreshing] = useState(false)
   const [revision, setRevision] = useState(0)
   const [requestedPreview, setRequestedPreview] = useState("")
+  const [wasOpen, setWasOpen] = useState(open)
+  if (wasOpen !== open) {
+    setWasOpen(open)
+    if (!open) setRequestedPreview("")
+  }
   const select = (id: string) => {
     setActiveId(id)
     setRequestedPreview(id)
@@ -267,14 +271,23 @@ export function MatchLibraryDialog({
       /* View preferences are optional. */
     }
   }, [query, preview])
+  const listRequest = useMemo(
+    () => (open ? { query, repository, selectedId, revision } : undefined),
+    [open, query, repository, selectedId, revision]
+  )
+  const [settledListRequest, setSettledListRequest] =
+    useState<typeof listRequest>()
+  const [failure, setFailure] = useState<{
+    request: typeof listRequest
+    message: string
+  }>()
+  const listPending = !!listRequest && listRequest !== settledListRequest
+  const busy = refreshing || listPending
+  const error = failure?.request === listRequest ? failure?.message ?? "" : ""
   useEffect(() => {
-    if (!open) setRequestedPreview("")
-  }, [open, repository])
-  useEffect(() => {
-    if (!open) return
+    if (!listRequest) return
+    const { query, repository, selectedId } = listRequest
     const controller = new AbortController()
-    setBusy(true)
-    setError("")
     repository
       .list(query, controller.signal)
       .then((r) => {
@@ -290,15 +303,15 @@ export function MatchLibraryDialog({
       })
       .catch((e) => {
         if (!controller.signal.aborted) {
-          setError(String(e))
+          setFailure({ request: listRequest, message: String(e) })
           setResult(undefined)
         }
       })
       .finally(() => {
-        if (!controller.signal.aborted) setBusy(false)
+        if (!controller.signal.aborted) setSettledListRequest(listRequest)
       })
     return () => controller.abort()
-  }, [open, query, repository, revision, selectedId])
+  }, [listRequest])
   const active = result?.items.find((m) => m.matchId === activeId)
   const competitions = result?.competitions ?? []
   const pageRows = result?.items ?? []
@@ -312,40 +325,62 @@ export function MatchLibraryDialog({
     const controller = new AbortController()
     refreshController.current = controller
     if (repository.refresh) {
-      setBusy(true)
+      setRefreshing(true)
       try {
         await repository.refresh(controller.signal)
         if (controller.signal.aborted) return
       } catch (e) {
         if (!controller.signal.aborted) {
-          setError(String(e))
-          setBusy(false)
+          setFailure({ request: listRequest, message: String(e) })
         }
         return
+      } finally {
+        if (refreshController.current === controller) setRefreshing(false)
       }
     }
     repository.invalidate?.()
     setChecked(new Set())
     setRevision((r) => r + 1)
   }
+  const previewRequest = useMemo(
+    () =>
+      open &&
+      preview &&
+      active &&
+      requestedPreview === active.matchId &&
+      repository.preview
+        ? { active, repository }
+        : undefined,
+    [active, open, preview, repository, requestedPreview]
+  )
+  const [previewResult, setPreviewResult] = useState<{
+    request: NonNullable<typeof previewRequest>
+    match?: MatchArchive
+    error?: string
+  }>()
+  const currentPreview =
+    previewResult?.request === previewRequest ? previewResult : undefined
   useEffect(() => {
-    setPreviewMatch(undefined)
-    setPreviewError("")
-    if (!open || !preview || !active || requestedPreview !== active.matchId || !repository.preview) return
+    if (!previewRequest) return
+    const { active, repository } = previewRequest
     const controller = new AbortController()
     repository
-      .preview(active, controller.signal)
+      .preview?.(active, controller.signal)
       .then((m) => {
-        if (!controller.signal.aborted) setPreviewMatch(m)
+        if (!controller.signal.aborted) {
+          setPreviewResult({ request: previewRequest, match: m })
+        }
       })
       .catch((e) => {
-        if (!controller.signal.aborted) setPreviewError(String(e))
+        if (!controller.signal.aborted) {
+          setPreviewResult({ request: previewRequest, error: String(e) })
+        }
       })
     return () => controller.abort()
-  }, [open, preview, active, repository, requestedPreview])
+  }, [previewRequest])
   const action = async (fn: () => Promise<void>) => {
     setMutating(true)
-    setError("")
+    setFailure(undefined)
     try {
       await fn()
       setResult(await repository.list(query))
@@ -354,7 +389,7 @@ export function MatchLibraryDialog({
         setResult(undefined)
         setChecked(new Set())
       }
-      setError(String(e))
+      setFailure({ request: listRequest, message: String(e) })
     } finally {
       setMutating(false)
     }
@@ -398,10 +433,10 @@ export function MatchLibraryDialog({
       />
     </button>
   )
-  const columns: ColumnDef<MatchArchive>[] = [
+  const columns: ArchiveColumn[] = [
     {
       id: "check",
-      header: () => (
+      header: (
         <Check
           checked={allChecked}
           mixed={someChecked && !allChecked}
@@ -411,18 +446,18 @@ export function MatchLibraryDialog({
           }}
         />
       ),
-      cell: ({ row }) => (
+      cell: (m) => (
         <Check
-          checked={checked.has(row.original.matchId)}
-          label={`${t("matchLibrary.select")} ${row.original.homeName} vs ${row.original.awayName}`}
-          onChange={(v) => toggle(row.original.matchId, v)}
+          checked={checked.has(m.matchId)}
+          label={`${t("matchLibrary.select")} ${m.homeName} vs ${m.awayName}`}
+          onChange={(v) => toggle(m.matchId, v)}
         />
       ),
     },
     {
       id: "date",
-      header: () => sortHead(t("matchLibrary.date"), "matchDate"),
-      cell: ({ row: { original: m } }) => (
+      header: sortHead(t("matchLibrary.date"), "matchDate"),
+      cell: (m) => (
         <span className="font-mono text-[11px] whitespace-nowrap">
           {formatDate(m.matchDate)}
         </span>
@@ -430,8 +465,8 @@ export function MatchLibraryDialog({
     },
     {
       id: "competition",
-      header: () => sortHead(t("matchLibrary.competition"), "competitionName"),
-      cell: ({ row: { original: m } }) => (
+      header: sortHead(t("matchLibrary.competition"), "competitionName"),
+      cell: (m) => (
         <div className="flex items-center gap-1.5">
           <CompetitionLogo
             competition={competitions.find((c) => c.uid === m.competitionUid)}
@@ -446,8 +481,8 @@ export function MatchLibraryDialog({
     },
     {
       id: "stage",
-      header: () => t("matchLibrary.stage"),
-      cell: ({ row: { original: m } }) => (
+      header: t("matchLibrary.stage"),
+      cell: (m) => (
         <span className="block truncate text-[11px] whitespace-nowrap">
           {[m.stageName, m.roundName, m.legName].filter(Boolean).join(" ") ||
             "—"}
@@ -456,22 +491,15 @@ export function MatchLibraryDialog({
     },
     {
       id: "match",
-      header: () => (
-        <div className="flex justify-start">
-          {sortHead(t("matchLibrary.match"), "homeName")}
-        </div>
-      ),
-      cell: ({ row }) => (
-        <MatchScoreboard match={row.original} />
-      ),
+      header: sortHead(t("matchLibrary.match"), "homeName"),
+      cell: (m) => <MatchScoreboard match={m} />,
     },
     {
       id: "favorite",
-      header: "",
-      cell: ({ row: { original: m } }) => (
+      cell: (m) => (
         <Button
           variant="ghost"
-          className="transition-none hover:bg-transparent active:not-aria-[haspopup]:translate-y-0 dark:hover:bg-transparent"
+          className="transition-none hover:bg-transparent active:not-aria-[haspopup]:translate-y-0 disabled:opacity-100 dark:hover:bg-transparent"
           size="icon-sm"
           aria-label={
             m.favorite
@@ -498,15 +526,6 @@ export function MatchLibraryDialog({
       ),
     },
   ]
-  // eslint-disable-next-line react-hooks/incompatible-library -- TanStack manages the table model; it is not passed to memoized components.
-  const table = useReactTable({
-    data: pageRows,
-    columns,
-    getCoreRowModel: getCoreRowModel(),
-    getRowId: (m) => m.matchId,
-    manualPagination: true,
-    manualSorting: true,
-  })
   const scopeOptions: {
     value: Scope
     label: string
@@ -546,6 +565,7 @@ export function MatchLibraryDialog({
 
   const go = (p: number) =>
     patch({ page: Math.max(0, Math.min(pageCount - 1, p)) })
+  const hasFilters = Boolean(query.from || query.to || search)
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
@@ -613,14 +633,14 @@ export function MatchLibraryDialog({
         </header>
         <div
           className={cn(
-            "relative grid min-h-0 flex-1 grid-cols-[210px_minmax(0,1fr)] max-[1100px]:grid-cols-[180px_minmax(0,1fr)] max-[760px]:grid-cols-[142px_minmax(0,1fr)]",
+            "relative grid min-h-0 flex-1 grid-cols-[210px_minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] max-[1100px]:grid-cols-[180px_minmax(0,1fr)] max-[760px]:grid-cols-[142px_minmax(0,1fr)]",
             preview &&
               "min-[761px]:max-[1100px]:grid-cols-[180px_minmax(0,1fr)_240px] min-[1101px]:grid-cols-[210px_minmax(0,1fr)_286px]"
           )}
           data-preview={preview}
         >
-          <aside className="flex min-h-0 flex-col border-r bg-background max-[760px]:text-[10px]">
-            <div className="border-b p-2">
+          <aside className="row-span-2 grid min-h-0 min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-subgrid border-r bg-background max-[760px]:text-[10px]">
+            <div className="flex min-w-0 flex-col justify-center border-b px-2 py-1">
               <Nav
                 selected={!selectedId}
                 onClick={() => {
@@ -632,14 +652,7 @@ export function MatchLibraryDialog({
                   icon={LiveStreaming01Icon}
                   className="size-4 shrink-0 text-primary"
                 />
-                <span className="min-w-0">
-                  <span className="block font-medium">
-                    {t("matchLibrary.liveMatch")}
-                  </span>
-                  <span className="block font-mono text-[10px] text-muted-foreground">
-                    {t("matchLibrary.live")} · {liveClock}
-                  </span>
-                </span>
+                <LiveMatchLabel title={t("matchLibrary.liveMatch")} clock={liveClock} />
               </Nav>
               {localArchiveName && (
                 <Nav
@@ -653,151 +666,135 @@ export function MatchLibraryDialog({
                     icon={FileUploadIcon}
                     className="size-4 shrink-0"
                   />
-                  <span className="truncate" title={localArchiveName}>
+                  <span className="min-w-0 flex-1 truncate" title={localArchiveName}>
                     {localArchiveName}
                   </span>
                 </Nav>
               )}
             </div>
-            <div className="min-h-0 flex-1 [scrollbar-width:thin] [scrollbar-color:var(--border)_transparent] space-y-4 overflow-y-auto p-2">
-              <section>
-                <h3 className="mb-1.5 px-2 text-[10px] font-medium tracking-wider text-muted-foreground uppercase">
-                  {t("matchLibrary.library")}
-                </h3>
-                {scopeOptions.map((s) => (
-                  <Nav
-                    key={s.value}
-                    selected={query.scope === s.value}
-                    onClick={() =>
-                      patch({ scope: s.value, competitionUid: null })
-                    }
-                  >
-                    <HugeiconsIcon icon={s.icon} className="size-4 shrink-0" />
-                    <span className="min-w-0 flex-1 truncate">{s.label}</span>
-                    {query.scope === s.value && (
-                      <span className="font-mono text-[10px] text-muted-foreground">
-                        {result?.scopeCount.toLocaleString()}
-                      </span>
-                    )}
-                  </Nav>
-                ))}
-              </section>
-              <section>
-                <h3 className="mb-1.5 px-2 text-[10px] font-medium tracking-wider text-muted-foreground uppercase">
-                  {t("matchLibrary.season")}
-                </h3>
-                <Choice
-                  className="w-full"
-                  label={t("matchLibrary.season")}
-                  value={query.season}
-                  options={[
-                    { value: "all", label: t("matchLibrary.allSeasons") },
-                    ...(result?.seasons ?? []).map((s) => ({
-                      value: s,
-                      label: s,
-                    })),
-                  ]}
-                  onChange={(season) => patch({ season, competitionUid: null })}
-                />
-              </section>
-              {(result?.saves.length ?? 0) > 1 && (
+            <div className="flex min-h-0 min-w-0 flex-col">
+              <div className="min-h-0 min-w-0 flex-1 [scrollbar-width:thin] [scrollbar-color:var(--border)_transparent] space-y-4 overflow-y-auto p-2">
                 <section>
-                  <h3 className="mb-1 text-[10px] text-muted-foreground uppercase">
-                    {t("matchLibrary.career")}
+                  <h3 className="mb-1.5 px-2 text-[10px] font-medium tracking-wider wrap-anywhere text-muted-foreground uppercase">
+                    {t("matchLibrary.library")}
+                  </h3>
+                  {scopeOptions.map((s) => (
+                    <Nav
+                      key={s.value}
+                      selected={query.scope === s.value}
+                      onClick={() =>
+                        patch({ scope: s.value, competitionUid: null })
+                      }
+                    >
+                      <HugeiconsIcon icon={s.icon} className="size-4 shrink-0" />
+                      <span className="min-w-0 flex-1 truncate">{s.label}</span>
+                      {query.scope === s.value && (
+                        <span className="shrink-0 font-mono text-[10px] text-muted-foreground">
+                          {result?.scopeCount.toLocaleString()}
+                        </span>
+                      )}
+                    </Nav>
+                  ))}
+                </section>
+                <section>
+                  <h3 className="mb-1.5 px-2 text-[10px] font-medium tracking-wider wrap-anywhere text-muted-foreground uppercase">
+                    {t("matchLibrary.season")}
                   </h3>
                   <Choice
-                    label={t("matchLibrary.career")}
                     className="w-full"
-                    value={query.saveId}
+                    label={t("matchLibrary.season")}
+                    value={query.season}
                     options={[
-                      { value: "all", label: t("matchLibrary.allCareers") },
-                      ...(result?.saves ?? []).map((s) => ({
+                      { value: "all", label: t("matchLibrary.allSeasons") },
+                      ...(result?.seasons ?? []).map((s) => ({
                         value: s,
                         label: s,
                       })),
                     ]}
-                    onChange={(saveId) => patch({ saveId })}
+                    onChange={(season) => patch({ season, competitionUid: null })}
                   />
                 </section>
-              )}
-              <section>
-                <h3 className="mb-1.5 px-2 text-[10px] font-medium tracking-wider text-muted-foreground uppercase">
-                  {t("matchLibrary.competitions")}
-                </h3>
-                <Nav
-                  selected={query.competitionUid === null}
-                  onClick={() => patch({ competitionUid: null })}
-                >
-                  <HugeiconsIcon
-                    icon={FolderArchiveIcon}
-                    className="size-4 shrink-0"
-                  />
-                  <span className="flex-1 truncate">
-                    {t("matchLibrary.allMatches")}
-                  </span>
-                  <span className="font-mono text-[10px] text-muted-foreground">
-                    {result?.scopeCount.toLocaleString()}
-                  </span>
-                </Nav>
-                {competitions.map((c) => (
+                {(result?.saves.length ?? 0) > 1 && (
+                  <section>
+                    <h3 className="mb-1 text-[10px] wrap-anywhere text-muted-foreground uppercase">
+                      {t("matchLibrary.career")}
+                    </h3>
+                    <Choice
+                      label={t("matchLibrary.career")}
+                      className="w-full"
+                      value={query.saveId}
+                      options={[
+                        { value: "all", label: t("matchLibrary.allCareers") },
+                        ...(result?.saves ?? []).map((s) => ({
+                          value: s,
+                          label: s,
+                        })),
+                      ]}
+                      onChange={(saveId) => patch({ saveId })}
+                    />
+                  </section>
+                )}
+                <section>
+                  <h3 className="mb-1.5 px-2 text-[10px] font-medium tracking-wider wrap-anywhere text-muted-foreground uppercase">
+                    {t("matchLibrary.competitions")}
+                  </h3>
                   <Nav
-                    key={c.uid}
-                    selected={query.competitionUid === c.uid}
-                    onClick={() => patch({ competitionUid: c.uid })}
+                    selected={query.competitionUid === null}
+                    onClick={() => patch({ competitionUid: null })}
                   >
-                    <CompetitionLogo competition={c} size={22} />
-                    <span className="min-w-0 flex-1 truncate" title={c.name}>
-                      {c.name}
+                    <HugeiconsIcon
+                      icon={FolderArchiveIcon}
+                      className="size-4 shrink-0"
+                    />
+                    <span className="min-w-0 flex-1 truncate">
+                      {t("matchLibrary.allMatches")}
                     </span>
-                    <span className="font-mono text-[10px] text-muted-foreground">
-                      {c.count.toLocaleString()}
+                    <span className="shrink-0 font-mono text-[10px] text-muted-foreground">
+                      {result?.scopeCount.toLocaleString()}
                     </span>
                   </Nav>
-                ))}
-              </section>
-            </div>
-            <div className="border-t p-3 text-[11px] text-muted-foreground">
-              <div>{t("matchLibrary.archiveStorage")}</div>
-              <div className="mt-1 font-mono text-sm text-foreground">
-                {formatSize(result?.storageBytes ?? 0)}
+                  {competitions.map((c) => (
+                    <Nav
+                      key={c.uid}
+                      selected={query.competitionUid === c.uid}
+                      onClick={() => patch({ competitionUid: c.uid })}
+                    >
+                      <CompetitionLogo competition={c} size={22} />
+                      <span className="min-w-0 flex-1 truncate" title={c.name}>
+                        {c.name}
+                      </span>
+                      <span className="shrink-0 font-mono text-[10px] text-muted-foreground">
+                        {c.count.toLocaleString()}
+                      </span>
+                    </Nav>
+                  ))}
+                </section>
+              </div>
+              <div className="min-w-0 border-t p-3 text-[11px] wrap-anywhere text-muted-foreground">
+                <div>{t("matchLibrary.archiveStorage")}</div>
+                <div className="mt-1 font-mono text-sm text-foreground">
+                  {formatSize(result?.storageBytes ?? 0)}
+                </div>
               </div>
             </div>
           </aside>
-          <main className="flex min-h-0 min-w-0 flex-col">
-            <div className="shrink-0 border-b px-3 py-3">
-              <div className="flex flex-wrap items-center gap-1.5">
-                {checked.size > 0 && (
-                  <div className="flex flex-wrap items-center gap-2 text-xs">
-                    <strong>
-                      {checked.size} {t("matchLibrary.selected")}
-                    </strong>
-                    <div className="flex flex-wrap gap-1">
-                      <Button
-                        variant="outline"
-                        disabled={mutating}
-                        onClick={() =>
-                          void action(() =>
-                            repository.setFavorite([...checked], true)
-                          )
-                        }
-                      >
-                        <HugeiconsIcon icon={StarIcon} />{" "}
-                        {t("matchLibrary.favorite")}
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        onClick={() => {
-                          setChecked(new Set())
-                        }}
-                      >
-                        {t("matchLibrary.clear")}
-                      </Button>
-                    </div>
-                  </div>
-                )}
-                <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
-                  {" "}
-                  <div className="relative w-48 min-w-32 shrink-0">
+          <main className="row-span-2 grid min-h-0 min-w-0 grid-rows-subgrid">
+            <div className="flex flex-col justify-center border-b px-2 py-1">
+              <div className="overflow-x-auto [scrollbar-width:thin]">
+                <div className="flex w-max min-w-full items-center gap-1.5 p-0.5">
+                  <Button
+                    size="lg"
+                    variant="ghost"
+                    className={cn(!hasFilters && "invisible")}
+                    onClick={() => {
+                      setSearch("")
+                      patch({ from: "", to: "", search: "" })
+                    }}
+                  >
+                    <HugeiconsIcon icon={Cancel01Icon} />
+                    {t("matchLibrary.clearFilters")}
+                  </Button>
+                  <div className="relative ml-auto w-48 shrink-0">
                     <HugeiconsIcon
                       icon={Search01Icon}
                       className="pointer-events-none absolute top-2 left-2 size-4 text-muted-foreground"
@@ -811,7 +808,7 @@ export function MatchLibraryDialog({
                       )}
                       aria-label={t("matchLibrary.searchMatches")}
                     />
-                  </div>{" "}
+                  </div>
                   <Choice
                     label={t("matchLibrary.sortOrder")}
                     value={`${query.sort}:${query.desc}`}
@@ -864,22 +861,8 @@ export function MatchLibraryDialog({
                     <HugeiconsIcon icon={ViewIcon} />{" "}
                     {t("matchLibrary.preview")}
                   </Button>
-                </div>{" "}
-              </div>
-              {(query.from || query.to || query.search) && (
-                <div className="mt-2 flex items-center gap-2">
-                  <Button
-                    variant="ghost"
-                    onClick={() => {
-                      setSearch("")
-                      patch({ from: "", to: "", search: "" })
-                    }}
-                  >
-                    <HugeiconsIcon icon={Cancel01Icon} />{" "}
-                    {t("matchLibrary.clearFilters")}
-                  </Button>
                 </div>
-              )}
+              </div>
 
               {error && (
                 <div
@@ -908,28 +891,28 @@ export function MatchLibraryDialog({
                 </div>
               )}
             </div>
-            <div
-              ref={listRef}
-              className="relative min-h-0 flex-1 [scrollbar-width:thin] [scrollbar-color:var(--border)_transparent] overflow-auto px-2"
-              aria-busy={busy}
-            >
-              <Table className="min-w-[900px] table-fixed">
-                <colgroup>
-                  <col className="w-14" />
-                  <col className="w-24" />
-                  <col className="w-[180px]" />
-                  <col className="w-32" />
-                  <col />
-                  <col className="w-10" />
-                </colgroup>
-                <TableHeader>
-                  {table.getHeaderGroups().map((g) => (
-                    <TableRow key={g.id}>
-                      {g.headers.map((h) => (
+            <div className="flex min-h-0 flex-col">
+              <div
+                ref={listRef}
+                className="relative min-h-0 flex-1 [scrollbar-width:thin] [scrollbar-color:var(--border)_transparent] overflow-auto px-2"
+                aria-busy={busy}
+              >
+                <Table className="min-w-[900px] table-fixed">
+                  <colgroup>
+                    <col className="w-14" />
+                    <col className="w-24" />
+                    <col className="w-[180px]" />
+                    <col className="w-32" />
+                    <col />
+                    <col className="w-10" />
+                  </colgroup>
+                  <TableHeader>
+                    <TableRow>
+                      {columns.map((column) => (
                         <TableHead
-                          key={h.id}
+                          key={column.id}
                           onClick={
-                            h.column.id === "check"
+                            column.id === "check"
                               ? (e) => {
                                   if (
                                     (e.target as HTMLElement).closest(
@@ -945,191 +928,210 @@ export function MatchLibraryDialog({
                                 }
                               : undefined
                           }
-                          className={
-                            h.column.id === "check"
-                              ? "w-14 min-w-14 text-left"
-                              : h.column.id === "match"
-                                ? "w-auto"
-                                : undefined
-                          }
+                          className={cn(
+                            "h-9 py-0",
+                            column.id === "check" && "w-14 min-w-14"
+                          )}
                         >
-                          {h.isPlaceholder
-                            ? null
-                            : flexRender(
-                                h.column.columnDef.header,
-                                h.getContext()
-                              )}
+                          <div className="flex items-center">
+                            {column.header}
+                          </div>
                         </TableHead>
                       ))}
                     </TableRow>
-                  ))}
-                </TableHeader>
-                <TableBody>
-                  {table.getRowModel().rows.map((r) => (
-                    <TableRow
-                      key={r.id}
-                      data-active={r.id === activeId}
-                      data-duplicate={
-                        r.original.duplicateGroupId != null || undefined
-                      }
-                      style={
-                        r.original.duplicateGroupId != null
-                          ? {
-                              backgroundColor:
-                                "color-mix(in srgb, var(--status-negative) 18%, transparent)",
+                  </TableHeader>
+                  <TableBody>
+                    {pageRows.map((match) => (
+                      <TableRow
+                        key={match.matchId}
+                        data-active={match.matchId === activeId}
+                        data-duplicate={
+                          match.duplicateGroupId != null || undefined
+                        }
+                        style={
+                          match.duplicateGroupId != null
+                            ? {
+                                backgroundColor:
+                                  "color-mix(in srgb, var(--status-negative) 18%, transparent)",
+                              }
+                            : undefined
+                        }
+                        aria-selected={match.matchId === activeId}
+                        tabIndex={0}
+                        onClick={() => select(match.matchId)}
+                        onKeyDown={(e) => {
+                          if (e.target !== e.currentTarget) return
+                          if (e.key === "Enter" || e.key === " ") {
+                            select(match.matchId)
+                            e.preventDefault()
+                          }
+                          if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                            e.preventDefault()
+                            const next =
+                              e.key === "ArrowDown"
+                                ? e.currentTarget.nextElementSibling
+                                : e.currentTarget.previousElementSibling
+                            if (next instanceof HTMLElement) {
+                              next.focus()
+                              select(next.dataset.id ?? match.matchId)
                             }
-                          : undefined
-                      }
-                      aria-selected={r.id === activeId}
-                      tabIndex={0}
-                      onClick={() => select(r.id)}
-                      onKeyDown={(e) => {
-                        if (e.target !== e.currentTarget) return
-                        if (e.key === "Enter" || e.key === " ") {
-                          select(r.id)
-                          e.preventDefault()
-                        }
-                        if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-                          e.preventDefault()
-                          const next =
-                            e.key === "ArrowDown"
-                              ? e.currentTarget.nextElementSibling
-                              : e.currentTarget.previousElementSibling
-                          if (next instanceof HTMLElement) {
-                            next.focus()
-                            select(next.dataset.id ?? r.id)
                           }
-                        }
-                      }}
-                      data-id={r.id}
-                      className="cursor-pointer outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset data-[active=true]:bg-accent/50"
-                    >
-                      {r.getVisibleCells().map((c) => (
-                        <TableCell
-                          className={cn(
-                            "py-1.5",
-                            c.column.id === "check" &&
-                              "w-14 min-w-14 cursor-pointer text-center"
-                          )}
-                          onClick={
-                            c.column.id === "check"
-                              ? (e) => {
-                                  if (
-                                    (e.target as HTMLElement).closest(
-                                      "[data-slot=checkbox]"
+                        }}
+                        data-id={match.matchId}
+                        className="cursor-pointer outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset data-[active=true]:bg-accent/50"
+                      >
+                        {columns.map((column) => (
+                          <TableCell
+                            className={cn(
+                              "py-1.5",
+                              column.id === "check" &&
+                                "w-14 min-w-14 cursor-pointer text-center"
+                            )}
+                            onClick={
+                              column.id === "check"
+                                ? (e) => {
+                                    if (
+                                      (e.target as HTMLElement).closest(
+                                        "[data-slot=checkbox]"
+                                      )
                                     )
-                                  )
-                                    return
-                                  e.stopPropagation()
-                                  toggle(r.id, !checked.has(r.id))
-                                }
-                              : undefined
-                          }
-                          key={c.id}
-                        >
-                          {flexRender(c.column.columnDef.cell, c.getContext())}
-                        </TableCell>
-                      ))}
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-              {!busy && !pageRows.length && (
-                <div className="grid place-items-center py-16 text-center">
-                  <div>
-                    <div className="text-sm font-medium">
-                      {t("matchLibrary.noMatchingArchives")}
+                                      return
+                                    e.stopPropagation()
+                                    toggle(
+                                      match.matchId,
+                                      !checked.has(match.matchId)
+                                    )
+                                  }
+                                : undefined
+                            }
+                            key={column.id}
+                          >
+                            {column.cell(match)}
+                          </TableCell>
+                        ))}
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+                {!busy && !pageRows.length && (
+                  <div className="grid place-items-center py-16 text-center">
+                    <div>
+                      <div className="text-sm font-medium">
+                        {t("matchLibrary.noMatchingArchives")}
+                      </div>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        {t("matchLibrary.tryAnotherTeamSeasonOrCompetition")}
+                      </p>
+                      <Button
+                        variant="outline"
+                        className="mt-3"
+                        onClick={() => {
+                          setSearch("")
+                          patch({ ...defaultQuery, season: "all" })
+                        }}
+                      >
+                        {t("matchLibrary.clearFilters")}
+                      </Button>
                     </div>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      {t("matchLibrary.tryAnotherTeamSeasonOrCompetition")}
-                    </p>
+                  </div>
+                )}
+              </div>
+              <footer className="flex shrink-0 flex-wrap items-center gap-2 border-t bg-background px-3 py-2 text-[11px] text-muted-foreground">
+                <span className="font-mono">
+                  {count ? currentPage * query.pageSize + 1 : 0}–
+                  {count ? currentPage * query.pageSize + pageRows.length : 0} /{" "}
+                  {count.toLocaleString()}
+                </span>
+                {checked.size > 0 && (
+                  <div className="flex flex-wrap items-center gap-1 text-xs">
+                    <strong className="mr-1">
+                      {checked.size} {t("matchLibrary.selected")}
+                    </strong>
                     <Button
                       variant="outline"
-                      className="mt-3"
-                      onClick={() => {
-                        setSearch("")
-                        patch({ ...defaultQuery, season: "all" })
-                      }}
+                      disabled={mutating}
+                      onClick={() =>
+                        void action(() =>
+                          repository.setFavorite([...checked], true)
+                        )
+                      }
                     >
-                      {t("matchLibrary.clearFilters")}
+                      <HugeiconsIcon icon={StarIcon} />{" "}
+                      {t("matchLibrary.favorite")}
+                    </Button>
+                    <Button variant="ghost" onClick={() => setChecked(new Set())}>
+                      {t("matchLibrary.clear")}
                     </Button>
                   </div>
+                )}
+                <div className="ml-auto flex items-center gap-1">
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={t("matchLibrary.firstPage")}
+                    disabled={currentPage === 0 || busy}
+                    onClick={() => go(0)}
+                  >
+                    <HugeiconsIcon icon={ArrowLeft01Icon} />
+                    <HugeiconsIcon icon={ArrowLeft01Icon} />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={t("matchLibrary.previousPage")}
+                    disabled={currentPage === 0 || busy}
+                    onClick={() => go(currentPage - 1)}
+                  >
+                    <HugeiconsIcon icon={ArrowLeft01Icon} />
+                  </Button>
+                  <span className="font-mono whitespace-nowrap">
+                    {t("matchLibrary.pageLabel")} {currentPage + 1} / {pageCount}
+                  </span>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={t("matchLibrary.nextPage")}
+                    disabled={currentPage >= pageCount - 1 || busy}
+                    onClick={() => go(currentPage + 1)}
+                  >
+                    <HugeiconsIcon icon={ArrowRight01Icon} />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={t("matchLibrary.lastPage")}
+                    disabled={currentPage >= pageCount - 1 || busy}
+                    onClick={() => go(pageCount - 1)}
+                  >
+                    <HugeiconsIcon icon={ArrowRight01Icon} />
+                    <HugeiconsIcon icon={ArrowRight01Icon} />
+                  </Button>
                 </div>
-              )}
+                <Choice
+                  label={t("matchLibrary.pageSize")}
+                  value={String(query.pageSize)}
+                  options={[15, 25, 50, 100, 200].map((n) => ({
+                    value: String(n),
+                    label: `${n} / ${t("matchLibrary.pageUnit")}`,
+                  }))}
+                  onChange={(v) => patch({ pageSize: Number(v) })}
+                />
+                <Button
+                  size="lg"
+                  disabled={!active || busy || !!error}
+                  onClick={() => active && openMatch(active)}
+                >
+                  {t("matchLibrary.openMatch")}
+                </Button>
+              </footer>
             </div>
-            <footer className="flex shrink-0 flex-wrap items-center gap-2 border-t bg-background px-3 py-2 text-[11px] text-muted-foreground">
-              <span className="font-mono">
-                {count ? currentPage * query.pageSize + 1 : 0}–
-                {count ? currentPage * query.pageSize + pageRows.length : 0} /{" "}
-                {count.toLocaleString()}
-              </span>
-              <div className="ml-auto flex items-center gap-1">
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={t("matchLibrary.firstPage")}
-                  disabled={currentPage === 0 || busy}
-                  onClick={() => go(0)}
-                >
-                  <HugeiconsIcon icon={ArrowLeft01Icon} />
-                  <HugeiconsIcon icon={ArrowLeft01Icon} />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={t("matchLibrary.previousPage")}
-                  disabled={currentPage === 0 || busy}
-                  onClick={() => go(currentPage - 1)}
-                >
-                  <HugeiconsIcon icon={ArrowLeft01Icon} />
-                </Button>
-                <span className="font-mono whitespace-nowrap">
-                  {t("matchLibrary.pageLabel")} {currentPage + 1} / {pageCount}
-                </span>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={t("matchLibrary.nextPage")}
-                  disabled={currentPage >= pageCount - 1 || busy}
-                  onClick={() => go(currentPage + 1)}
-                >
-                  <HugeiconsIcon icon={ArrowRight01Icon} />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={t("matchLibrary.lastPage")}
-                  disabled={currentPage >= pageCount - 1 || busy}
-                  onClick={() => go(pageCount - 1)}
-                >
-                  <HugeiconsIcon icon={ArrowRight01Icon} />
-                  <HugeiconsIcon icon={ArrowRight01Icon} />
-                </Button>
-              </div>
-              <Choice
-                label={t("matchLibrary.pageSize")}
-                value={String(query.pageSize)}
-                options={[15, 25, 50, 100, 200].map((n) => ({
-                  value: String(n),
-                  label: `${n} / ${t("matchLibrary.pageUnit")}`,
-                }))}
-                onChange={(v) => patch({ pageSize: Number(v) })}
-              />
-              <Button
-                size="lg"
-                disabled={!active || busy || !!error}
-                onClick={() => active && openMatch(active)}
-              >
-                {t("matchLibrary.openMatch")}
-              </Button>
-            </footer>
           </main>
           {preview && (
             <MatchPreview
-              error={previewError}
+              error={currentPreview?.error ?? ""}
               match={
-                previewMatch?.matchId === active?.matchId
-                  ? previewMatch
+                currentPreview?.match?.matchId === active?.matchId
+                  ? currentPreview?.match
                   : active
               }
             />

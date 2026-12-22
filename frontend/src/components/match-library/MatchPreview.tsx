@@ -243,7 +243,7 @@ export function MatchPreview({
     .filter(Boolean)
     .join(" ")
   return (
-    <aside className="flex min-h-0 flex-col border-l bg-background max-[760px]:absolute max-[760px]:inset-y-0 max-[760px]:right-0 max-[760px]:z-20 max-[760px]:w-[min(300px,75vw)] max-[760px]:shadow-xl">
+    <aside className="flex min-h-0 flex-col border-l bg-background min-[761px]:row-span-2 max-[760px]:absolute max-[760px]:inset-y-0 max-[760px]:right-0 max-[760px]:z-20 max-[760px]:w-[min(300px,75vw)] max-[760px]:shadow-xl">
       {error && (
         <p role="alert" className="px-3 py-2 text-xs text-destructive">
           {error}
