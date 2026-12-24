@@ -1,4 +1,5 @@
 import type { RealtimeFrame } from "@/api/realtimeMatch"
+import { homeAttackDirection, playingPeriod } from "@/api/matchPeriod"
 import type {
   HeatmapGrid,
   HeatmapPhase,
@@ -167,7 +168,7 @@ export class HeatmapDerivations {
   private processFrame(frame: RealtimeFrame) {
     const minute = frameMinute(frame)
     // Stoppage time belongs to its actual period, even after minute 45/90.
-    const nextHalfKey = frame.period
+    const nextHalfKey = playingPeriod(frame, this.halfKey)
     if (nextHalfKey !== this.halfKey) {
       this.halfKey = nextHalfKey
       this.stores.half.clear()
@@ -177,8 +178,10 @@ export class HeatmapDerivations {
     const samples: Sample[] = []
     const halfWidth = validPitchHalf(frame.halfPitchWidth)
     const halfLength = validPitchHalf(frame.halfPitchLength)
-    if (frame.possessionTeam != null && halfWidth && halfLength) {
-      const secondHalf = frame.period === 2
+    const inPlayingPeriod = frame.matchPeriod === undefined ||
+      (frame.matchPeriod != null && frame.matchPeriod >= 6 && frame.matchPeriod <= 9)
+    if (inPlayingPeriod && frame.possessionTeam != null && halfWidth && halfLength) {
+      const homeDirection = homeAttackDirection(nextHalfKey)
       for (const player of frame.players) {
         if (
           !player.isOnPitch ||
@@ -186,9 +189,8 @@ export class HeatmapDerivations {
           !Number.isFinite(player.y)
         )
           continue
-        // Home defends -Y in period 1 and +Y in period 2; away is opposite.
         // Store own goal below and attack upwards for both teams.
-        const direction = (player.team === "home") !== secondHalf ? 1 : -1
+        const direction = player.team === "home" ? -homeDirection : homeDirection
         const x = normalize(
           direction * player.x,
           -halfWidth,

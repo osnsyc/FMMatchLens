@@ -4,7 +4,7 @@ import { disconnectStartupFeed, getStartupDiagnosis, parseStartupSnapshot } from
 const snapshot = {
   configuration: { status: "passed", reason: null },
   hook: { status: "passed" },
-  stages: { status: "skipped", reason: "detailedCaptureDisabled" },
+  stages: { status: "passed" },
   portraits: { status: "passed" },
   settings: {
     logMode: "release",

@@ -1,3 +1,4 @@
+import { playingPeriod } from "@/api/matchPeriod"
 import {
   BallMotion,
   DEFAULT_BALL_RENDER_CONFIG,
@@ -87,7 +88,7 @@ export class ArchiveMotionSession {
       )
     const continuous =
       current.matchId === next.matchId &&
-      current.period === next.period &&
+      playingPeriod(current) === playingPeriod(next) &&
       next.tick > current.tick &&
       next.tick - current.tick <= 4
     const frame =
@@ -122,7 +123,7 @@ export class ArchiveMotionSession {
     const halfWidth = validPitchHalf(raw.halfPitchWidth),
       halfLength = validPitchHalf(raw.halfPitchLength)
     if (!halfWidth || !halfLength) return undefined
-    const rotate = needsMotionDisplayRotation(raw.period)
+    const rotate = needsMotionDisplayRotation(playingPeriod(raw))
     const project = (x: number, y: number) =>
       projectPositionToTacticalBoard(x, y, rotate, halfWidth, halfLength)
     const frame: TacticalMotionFrame = {

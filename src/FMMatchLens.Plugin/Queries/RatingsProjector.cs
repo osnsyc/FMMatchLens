@@ -7,7 +7,7 @@ namespace FMMatchLens.Plugin.Queries;
 internal sealed partial class MatchView
 {
     internal static RatingsSnapshot ProjectRatings(RealtimeTickFrame frame, IEnumerable<PlayerTickData> players) =>
-        new(frame.RatingResearch is { } model ? Project(model) : null,
+        new(frame.RatingResearchForFrame is { } model ? Project(model) : null,
             Array.AsReadOnly(players.Select(p => new PlayerRating(p.Slot, p.PlayerId, Uid(p.PlayerId), (Side)p.Team,
                 p.Rating, p.RatingResearch is { } rating ? Project(rating) : null)).ToArray()));
 

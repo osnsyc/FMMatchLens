@@ -34,10 +34,16 @@ internal static class Offsets
         public const int FourthOfficialTwo = 0x15378;
         public const int DisplayTick = 0x15474;
         public const int Tick = 0x154FC;
+        // Native uint32 flags. Observed 0, 0x4, 0x01000000 and 0x01000004.
+        // Bit 0x4 means simulation finished. The engine also tests 0x100, 0x200
+        // and 0x00800000. Their full meanings are unconfirmed.
         public const int RatingBaseCondition = 0x15510;
-        public const int Period = 0x15557;
         public const int LifecycleStateA = 0x15578;
         public const int LifecycleStateB = 0x15579;
+        // SI.Match.MatchPeriod: 0 kickoff, 1 halftime, 2 extra-time kickoff,
+        // 3 extra-time halftime, 4 penalties, 5 full time, 6 first half,
+        // 7 second half, 8 extra-time first half, 9 extra-time second half.
+        // The managed enum defines Invalid = -1 (raw byte 0xFF).
         public const int LifecycleStateC = 0x1557A;
         public const int LifecycleStateD = 0x1557B;
     }

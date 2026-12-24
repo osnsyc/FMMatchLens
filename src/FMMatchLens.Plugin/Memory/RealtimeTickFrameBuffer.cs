@@ -142,7 +142,8 @@ internal sealed class RawRealtimeTickFrame
     public nint MatchAddress;
     public int Tick;
     public int DisplayTick;
-    public byte Period;
+    public byte? MatchPeriod;
+    public byte? ExecutedStage;
     public byte PlayerCount;
     public TeamSide? PossessionTeam;
     public long BallHolderPlayerId;
@@ -177,7 +178,8 @@ internal sealed class RawRealtimeTickFrame
         destination.MatchAddress = MatchAddress;
         destination.Tick = Tick;
         destination.DisplayTick = DisplayTick;
-        destination.Period = Period;
+        destination.MatchPeriod = MatchPeriod;
+        destination.ExecutedStage = ExecutedStage;
         destination.PlayerCount = PlayerCount;
         destination.PossessionTeam = PossessionTeam;
         destination.BallHolderPlayerId = BallHolderPlayerId;

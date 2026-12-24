@@ -1,5 +1,6 @@
 import { validPitchHalf } from "@/components/tactical/shared/core/frameProjector"
 import type { RealtimeFrame } from "@/api/realtimeMatch"
+import { playingPeriod } from "@/api/matchPeriod"
 import {
   PlayerMovementTracker,
   type PlayerMovementAnalysis,
@@ -14,6 +15,9 @@ export type MotionSample = {
   displayTick: number
   sequence: number
   period: number
+  matchPeriod?: number | null
+  executedStage?: number | null
+  playingPeriod?: number
   receivedAtMs: number
   anchor: boolean
   halfPitchWidth: number
@@ -107,13 +111,17 @@ export class LiveMotionSource {
       Number.isFinite(y) &&
       (!validPitchHalf(halfPitchWidth) || Math.abs(x) <= halfPitchWidth + 20) &&
       (!validPitchHalf(halfPitchLength) || Math.abs(y) <= halfPitchLength + 20)
+    const period = playingPeriod(frame, previous?.matchId === frame.matchId ? previous.period : undefined)
     const sample: MotionSample = {
       generation: this.generation,
       matchId: frame.matchId,
       tick: frame.tick,
       displayTick: frame.displayTick,
       sequence: frame.sequence,
-      period: frame.period,
+      period,
+      matchPeriod: frame.matchPeriod,
+      executedStage: frame.executedStage,
+      playingPeriod: period,
       receivedAtMs,
       anchor,
       halfPitchWidth,

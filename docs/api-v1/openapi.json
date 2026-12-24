@@ -1129,7 +1129,7 @@
         "properties": {
           "configuration": {"$ref":"#/components/schemas/StartupCheck"},
           "hook": {"$ref":"#/components/schemas/StartupCheck"},
-          "stages": {"$ref":"#/components/schemas/StartupCheck"},
+          "stages": {"$ref":"#/components/schemas/StartupCheck", "description":"Installation status of the Windows native Advance branch hooks (1–4)."},
           "portraits": {"$ref":"#/components/schemas/StartupCheck"},
           "database": {"$ref":"#/components/schemas/StartupCheck"},
           "databaseDetails": {
@@ -1281,15 +1281,29 @@
       },
       "SnapshotSource": {
         "type": "object",
-        "required": ["status","captureSequence","tick","displayTick","period","assembledAtUtc"],
+        "required": ["status","captureSequence","tick","displayTick","matchPeriod","executedStage","assembledAtUtc"],
         "properties": {
           "status": {"$ref":"#/components/schemas/LiveStatus"},
           "captureSequence": {"$ref":"#/components/schemas/Int64"},
           "tick": {"type":"integer"},
           "displayTick": {"type":"integer"},
-          "period": {"type":"integer"},
+          "period": {"type":"integer", "deprecated":true, "description":"Legacy half index. Omitted for newly captured frames."},
+          "matchPeriod": {"$ref":"#/components/schemas/MatchPeriod"},
+          "executedStage": {"$ref":"#/components/schemas/ExecutedStage"},
           "assembledAtUtc": {"type":"string", "format":"date-time"}
         }
+      },
+      "MatchPeriod": {
+        "type": ["integer","null"],
+        "minimum": 0,
+        "maximum": 255,
+        "description": "Raw native match period. Values 0–5 are kickoff, halftime, extra-time kickoff, extra-time halftime, penalties, and full time. Values 6–9 are the four playing halves. Null means the value was unavailable."
+      },
+      "ExecutedStage": {
+        "type": ["integer","null"],
+        "minimum": 1,
+        "maximum": 5,
+        "description": "Simulation branch observed for this frame. Null means no branch was attributed to the tick. The current inline stage 5 has no hook."
       },
       "Live": {
         "type": "object",
@@ -1531,6 +1545,11 @@
               {
                 "type": "object",
                 "description": "Full or analysis wire frame. The analysis profile can use deltas after the page baseline.",
+                "properties": {
+                  "matchPeriod": {"$ref":"#/components/schemas/MatchPeriod"},
+                  "executedStage": {"$ref":"#/components/schemas/ExecutedStage"},
+                  "period": {"type":"integer", "deprecated":true, "description":"Legacy half index. Omitted for newly captured frames."}
+                },
                 "additionalProperties": true
               }
             ]

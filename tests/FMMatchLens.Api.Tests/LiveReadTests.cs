@@ -1,10 +1,37 @@
+using System.Text.Json;
+using FMMatchLens.Plugin.Api.V1;
 using FMMatchLens.Plugin.Domain;
 using FMMatchLens.Plugin.Memory;
+using FMMatchLens.Plugin.Queries;
 using FMMatchLens.Plugin.Services;
 using Xunit;
 
 public sealed class LiveReadTests
 {
+    [Fact]
+    public void MatchProgressReplacesLegacyPeriodInLiveJson()
+    {
+        using var f = new LiveFixture();
+        var timeline = f.Timeline;
+        timeline.Begin(1);
+        var raw = LiveFixture.Raw(1);
+        raw.MatchPeriod = 0;
+        raw.ExecutedStage = 1;
+        Assert.True(timeline.Append(raw));
+        var frame = timeline.GetCurrent()!;
+        var status = MatchView.ToStatus(timeline.Reads!.Current.Version, FMMatchLens.Contracts.LensAvailability.Ready);
+        var source = MatchView.Stamp(frame, status);
+        foreach (var wire in new[] { JsonSerializer.SerializeToElement(frame.ToWireFrame(), ApiServer.Json),
+                     JsonSerializer.SerializeToElement(source, ApiServer.Json) })
+        {
+            Assert.False(wire.TryGetProperty("period", out _));
+            Assert.Equal(0, wire.GetProperty("matchPeriod").GetInt32());
+            Assert.Equal(1, wire.GetProperty("executedStage").GetInt32());
+        }
+        var legacy = JsonSerializer.SerializeToElement(source with { Period = 2, MatchPeriod = null }, ApiServer.Json);
+        Assert.Equal(2, legacy.GetProperty("period").GetInt32());
+    }
+
     [Fact]
     public void PublicationIsAtomicAndReplacementDoesNotOverwriteHistory()
     {

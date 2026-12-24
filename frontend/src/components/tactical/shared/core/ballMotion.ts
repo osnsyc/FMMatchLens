@@ -1,5 +1,6 @@
 import type { MotionSample } from "@/api/liveMotionSource"
 import type { RealtimeFrame } from "@/api/realtimeMatch"
+import { playingPeriod } from "@/api/matchPeriod"
 import {
   needsMotionDisplayRotation,
   projectPositionToTacticalBoard,
@@ -176,7 +177,7 @@ function project(
   const { x, y } = projectPositionToTacticalBoard(
     ball.x,
     ball.y,
-    needsMotionDisplayRotation(sample.period),
+    needsMotionDisplayRotation(playingPeriod(sample)),
     sample.halfPitchWidth,
     sample.halfPitchLength
   )
@@ -194,7 +195,7 @@ function continuous(a: Sample, b: Sample, config: BallRenderConfig) {
   const ticks = b.tick - a.tick
   return (
     a.matchId === b.matchId &&
-    a.period === b.period &&
+    playingPeriod(a) === playingPeriod(b) &&
     ticks > 0 &&
     ticks * 0.25 <= config.maxRotationGapSec
   )

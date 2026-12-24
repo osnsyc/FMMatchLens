@@ -1,3 +1,4 @@
+import { playingPeriod } from "@/api/matchPeriod"
 import { initialMomentumPeriods, updateMomentumPeriods } from "@/api/replay/momentumPeriods"
 import { HeatmapDerivations, type HeatmapDerivationsState } from "@/api/heatmap"
 import {
@@ -910,7 +911,7 @@ function nativeMomentumEventDisplayTick(
   const reverseDirection = (item.flags & 0x100) !== 0
   const secondPeriodDirection =
     item.team === "home" ? reverseDirection : !reverseDirection
-  if (!secondPeriodDirection || frame.period < 2) return Math.max(0, item.tick)
+  if (!secondPeriodDirection || playingPeriod(frame) < 2) return Math.max(0, item.tick)
   return Math.max(0, item.tick - Math.max(0, frame.tick - frame.displayTick))
 }
 

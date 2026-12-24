@@ -10,6 +10,7 @@ import type {
   RealtimeTeamMetadata,
 } from "@/api/realtimeMatch"
 import type { ParsedLocalArchive } from "@/api/localArchive"
+import { playingPeriod } from "@/api/matchPeriod"
 import { maxTacticalTweaks, maxTweakInstructions, parseTacticalSnapshot, readTacticalDelta } from "@/components/formation/tactics"
 import type { TacticalTweak } from "@/types/match"
 import type { PlayerAttributeRanges, PlayerAttributes, PlayerPositionFamiliarities, PlayerProfile, PlayerSeasonDetailedStats, PlayerSeasonStats, PlayerSeasonStatsSlot, PlayerTacticalAssignment, TeamSide, TacticalConfiguration, TacticalPersonalOverride, TacticalPlayerSlot, TacticalPosition, TacticalSnapshot, TacticalTeamData } from "@/types/match"
@@ -23,7 +24,7 @@ import {
 const magic = "FMLENS2\0"
 const archiveStructureMajor = 2
 const firstSupportedStructureMinor = 1
-const archiveStructureMinor = 17
+const archiveStructureMinor = 18
 const legacy21FramePayloadMarker = 1
 const legacy21BlockStructure = 1
 const metadataRecord = 1
@@ -159,7 +160,7 @@ export async function parseArchiveFile(buffer: ArrayBuffer, fileName: string): P
       const payload = await decompressBlock(block)
       frames.push(...readFrames(
         payload, header.matchId, block.frameCount, block.startTick, block.endTick,
-        header.structureMinor, ratingModelMetadata, ratingClassificationBySlot,
+        header.structureMinor, ratingModelMetadata, ratingClassificationBySlot, frames.at(-1)?.playingPeriod,
       ))
     } catch (error) {
       blockError = error
@@ -327,6 +328,7 @@ function readFrames(
   structureMinor: number,
   ratingModelMetadata: RatingModelMetadata | undefined,
   ratingClassificationBySlot: Map<number, RatingClassificationState>,
+  previousPlayingPeriod?: number,
 ) {
   const reader = new ArchiveBufferReader(payload)
   const supportedTeamFields = structureMinor >= 6 ? allTeamFields : legacyTeamFields
@@ -359,7 +361,18 @@ function readFrames(
     const tick = addSafe(previous?.tick ?? 0, reader.readVarInt())
     const displayTick = addSafe(previous?.displayTick ?? 0, reader.readVarInt())
     const capturedUnixMilliseconds = addSafe(previous?.capturedUnixMilliseconds ?? 0, reader.readVarInt())
-    const period = addSafe(previous?.period ?? 0, reader.readVarInt())
+    const hasMatchPeriod = structureMinor >= 18
+    const period = hasMatchPeriod ? undefined : addSafe(previous?.period ?? 0, reader.readVarInt())
+    let matchPeriod: number | null | undefined
+    let executedStage: number | null | undefined
+    if (hasMatchPeriod) {
+      const rawPeriod = addSafe(previous?.matchPeriod ?? -1, reader.readVarInt())
+      const stage = addSafe(previous?.executedStage ?? 0, reader.readVarInt())
+      if (rawPeriod < -1 || rawPeriod > 255 || stage < 0 || stage > 5)
+        throw new ArchiveError("Invalid match period or executed stage")
+      matchPeriod = rawPeriod === -1 ? null : rawPeriod
+      executedStage = stage === 0 ? null : stage
+    }
     const possessionRaw = reader.readByte()
     const possessionTeam: TeamSide | undefined = possessionRaw === 1 ? "home" : possessionRaw === 2 ? "away" : undefined
     if (possessionRaw > 2) throw new ArchiveError("Invalid frame possession team")
@@ -438,17 +451,21 @@ function readFrames(
     const rollingMomentum = readTail(reader, previous?.rollingMomentum, readMomentum)
     if (structureMinor >= 8) previousRatingMatch = readRatingResearch(
       reader, players, ratingModelMetadata,
-      previousRatingPlayers, previous?.players, previousRatingMatch, ratingClassificationBySlot,
+      previousRatingPlayers, previous?.players, previousRatingMatch, ratingClassificationBySlot, matchPeriod,
     )
     const frame: RealtimeFrame = {
       tactics: structureMinor >= 10 ? tacticsReader.read(reader, previous?.tactics, !previous) : undefined,
-      sequence, matchId, tick, displayTick, period, capturedUnixMilliseconds, possessionTeam, ballHolderPlayerId,
+      sequence, matchId, tick, displayTick, period, matchPeriod, executedStage, capturedUnixMilliseconds, possessionTeam, ballHolderPlayerId,
       ballXCentimeters, ballYCentimeters, ballZCentimeters,
       halfPitchWidth, halfPitchLength, momentumEvents, momentum, rollingMomentum, home, away, players,
       ratingModel: previousRatingMatch && ratingModelMetadata ? {
         ...previousRatingMatch,
         ...ratingModelMetadata,
       } : undefined,
+    }
+    if (matchPeriod !== undefined) {
+      frame.playingPeriod = playingPeriod(frame, previousPlayingPeriod)
+      previousPlayingPeriod = frame.playingPeriod
     }
     frames.push(frame)
     previous = frame
@@ -501,6 +518,7 @@ function readRatingResearch(
   previousFramePlayers: RealtimePlayer[] | undefined,
   previousMatch: RatingWireMatchState | undefined,
   classificationBySlot: Map<number, RatingClassificationState>,
+  matchPeriod?: number | null,
 ) {
   if (!reader.readBoolean()) {
     previousPlayers.clear()
@@ -508,11 +526,12 @@ function readRatingResearch(
   }
   if (!modelMetadata) throw new ArchiveError("Rating research data has no archive-level rating model metadata")
   const matchMask = reader.readVarUintBig()
-  if ((matchMask >> 3n) !== 0n) throw new ArchiveError("Rating match mask contains unknown fields")
-  if (!previousMatch && matchMask !== 0x7n) throw new ArchiveError("Rating match chunk keyframe is incomplete")
+  const supportedMask = matchPeriod === undefined ? 0x7n : 0x5n
+  if ((matchMask & ~supportedMask) !== 0n) throw new ArchiveError("Rating match mask contains unknown fields")
+  if (!previousMatch && matchMask !== supportedMask) throw new ArchiveError("Rating match chunk keyframe is incomplete")
   const match: RatingWireMatchState = {
     ratingBaseCondition: readXorUint(0, previousMatch?.ratingBaseCondition ?? 0),
-    matchPhase: readByte(1, previousMatch?.matchPhase ?? 0),
+    matchPhase: matchPeriod === undefined ? readByte(1, previousMatch?.matchPhase ?? 0) : matchPeriod ?? 255,
     eventRewardBranch: readByte(2, previousMatch?.eventRewardBranch ?? 0),
   }
   for (let index = 0; index < players.length; index += 1) {

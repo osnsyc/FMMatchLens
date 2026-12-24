@@ -173,7 +173,7 @@ internal sealed class RealtimeMatchTimeline
                 MatchId: _matchId,
                 Tick: raw.Tick,
                 DisplayTick: raw.DisplayTick,
-                Period: raw.Period,
+                Period: 0,
                 CapturedUnixMilliseconds: DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
                 PossessionTeam: raw.PossessionTeam,
                 BallHolderPlayerId: raw.BallHolderPlayerId == 0 ? null : raw.BallHolderPlayerId,
@@ -191,6 +191,8 @@ internal sealed class RealtimeMatchTimeline
                 MomentumEventUpdates: momentumEventUpdates)
             {
                 BallPositionValid = raw.BallPositionValid,
+                MatchPeriod = raw.MatchPeriod,
+                ExecutedStage = raw.ExecutedStage ?? (replaceFinalTick ? _current?.ExecutedStage : null),
                 RatingResearch = raw.RatingResearch,
                 Tactics = raw.Tactics,
                 LegacyFormation = raw.LegacyFormation,

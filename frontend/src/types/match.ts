@@ -587,6 +587,8 @@ export type MatchSnapshot = {
     elapsedTick: number
   }
   period: number
+  matchPeriod?: number | null
+  executedStage?: number | null
   momentumPeriods?: readonly MomentumPeriod[]
   score: { home: number; away: number }
   home: {

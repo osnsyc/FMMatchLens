@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace FMMatchLens.Contracts;
 
 [Flags]
@@ -37,8 +39,15 @@ public readonly record struct Position3(float X, float Y, float Z = 0);
 public sealed record PlayerMovementSnapshot(float SpeedMetersPerSecond, ushort AngleDegrees);
 
 /// <summary>CaptureSequence can skip or reorder. AssembledAtUtc is when the managed frame was built.</summary>
+/// <remarks>Period is the legacy archive half index. It is zero on live frames and archives written as 2.18 or later.</remarks>
 public sealed record SnapshotSource(LensStatus Status, long CaptureSequence, int Tick, int DisplayTick,
-    int Period, DateTimeOffset AssembledAtUtc);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Period, DateTimeOffset AssembledAtUtc)
+{
+    /// <summary>Raw native SI.Match.MatchPeriod byte, or null when unavailable.</summary>
+    public byte? MatchPeriod { get; init; }
+    /// <summary>Advance branch directly observed for this tick, or null when unavailable.</summary>
+    public byte? ExecutedStage { get; init; }
+}
 public interface ILensStateSnapshot { SnapshotSource Source { get; } }
 
 public sealed record MotionPlayerSnapshot(int Slot, long PlayerId, uint? Uid, TeamSide Team,

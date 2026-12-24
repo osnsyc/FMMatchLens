@@ -239,7 +239,7 @@ internal sealed partial class GameMatchTickHook : IDisposable
             stage = "detour_apply";
             _detour.Apply();
             LogStage("detour_applied");
-            InstallMode1MatchHooks(moduleBase, modulePath, build, supportedBuild);
+            InstallMatchStageHooks(moduleBase, modulePath, build, supportedBuild);
             _started = true;
             StartCaptureWorkers();
             LogStage("capture_started");
@@ -396,9 +396,11 @@ internal sealed partial class GameMatchTickHook : IDisposable
             if (excluded)
             {
                 var previousScope = _mode1MatchScope;
+                var previousMode0 = _mode0StageObservation;
                 _mode1MatchScope = null;
+                _mode0StageObservation = default;
                 try { original(match, mode, targetTick); }
-                finally { _mode1MatchScope = previousScope; }
+                finally { _mode1MatchScope = previousScope; _mode0StageObservation = previousMode0; }
                 return;
             }
             InvokeAllowedMatch(original, match, mode, targetTick);
@@ -422,10 +424,11 @@ internal sealed partial class GameMatchTickHook : IDisposable
         Interlocked.Exchange(ref _lastParam2, mode);
         Interlocked.Exchange(ref _lastTargetTick, targetTick);
         Interlocked.Increment(ref _callCount);
-        CaptureUpdatedMatch(match, mode, targetTick, timing);
+        CaptureUpdatedMatch(match, mode, targetTick, timing, nativeReturn.ExecutedStage, nativeReturn.StageTick);
     }
 
-    private void CaptureUpdatedMatch(nint match, uint mode, int targetTick, in AdvanceCallTiming timing)
+    private void CaptureUpdatedMatch(nint match, uint mode, int targetTick, in AdvanceCallTiming timing,
+        byte? executedStage, int stageTick)
     {
         var identityStarted = PerformanceTimestamp;
         var captured = TryCaptureTickRecord(match, mode, out var record, out var homeValues, out var awayValues);
@@ -439,7 +442,8 @@ internal sealed partial class GameMatchTickHook : IDisposable
             return;
         }
         var observation = ObserveInstanceIdentity(record);
-        record = record with { InstanceGeneration = observation.Generation, Identity = observation.Identity };
+        record = record with { InstanceGeneration = observation.Generation, Identity = observation.Identity,
+            ExecutedStage = record.Tick == stageTick ? executedStage : null };
         if (_hookPerformance.Active)
         {
             _hookPerformance.Generation = record.InstanceGeneration;
@@ -534,12 +538,11 @@ internal sealed partial class GameMatchTickHook : IDisposable
         var homePlayerCountRead = TryReadTeamPlayerCount(homeTeam, out var homePlayerCount);
         var awayPlayerCountRead = TryReadTeamPlayerCount(awayTeam, out var awayPlayerCount);
         _memoryReader.TryReadInt32(match + Offsets.GameMatch.DisplayTick, out var displayTick);
-        _memoryReader.TryReadByte(match + Offsets.GameMatch.Period, out var period);
+        var matchPeriodRead = _memoryReader.TryReadByte(match + Offsets.GameMatch.LifecycleStateC, out var matchPeriod);
         var finishedByFlags = _memoryReader.TryReadUInt32(match + Offsets.GameMatch.RatingBaseCondition, out var matchFlags) &&
                               (matchFlags & 4) != 0;
         _memoryReader.TryReadByte(match + Offsets.GameMatch.LifecycleStateA, out var lifecycleStateA);
         _memoryReader.TryReadByte(match + Offsets.GameMatch.LifecycleStateB, out var lifecycleStateB);
-        _memoryReader.TryReadByte(match + Offsets.GameMatch.LifecycleStateC, out var lifecycleStateC);
         _memoryReader.TryReadByte(match + Offsets.GameMatch.LifecycleStateD, out var lifecycleStateD);
         _memoryReader.TryReadPointer(match + Offsets.GameMatch.PossessionTeam, out var possessionTeam);
         _memoryReader.TryReadPointer(match + Offsets.GameMatch.CurrentBallHolder, out var currentBallHolder);
@@ -603,10 +606,9 @@ internal sealed partial class GameMatchTickHook : IDisposable
             IsTerminal: isTerminal,
             Tick: tick,
             DisplayTick: displayTick,
-            Period: period,
+            MatchPeriod: matchPeriodRead ? matchPeriod : null,
             LifecycleStateA: lifecycleStateA,
             LifecycleStateB: lifecycleStateB,
-            LifecycleStateC: lifecycleStateC,
             LifecycleStateD: lifecycleStateD,
             HomePlayerCount: homePlayerCount,
             AwayPlayerCount: awayPlayerCount,
@@ -665,7 +667,8 @@ internal sealed partial class GameMatchTickHook : IDisposable
             frame.MatchAddress = record.MatchAddress;
             frame.Tick = record.Tick;
             frame.DisplayTick = record.DisplayTick;
-            frame.Period = record.Period;
+            frame.MatchPeriod = record.MatchPeriod;
+            frame.ExecutedStage = record.ExecutedStage;
             frame.PlayerCount = 0;
             // Native events are deltas: never replay the previous sample's
             // events on intermediate frames. Other slow fields are held.
@@ -1365,12 +1368,11 @@ internal sealed partial class GameMatchTickHook : IDisposable
     private RatingResearchMatchData? CaptureRatingMatchData(nint match)
     {
         _memoryReader.TryReadUInt32(match + Offsets.GameMatch.RatingBaseCondition, out var baseCondition);
-        _memoryReader.TryReadByte(match + Offsets.GameMatch.LifecycleStateC, out var matchPhase);
         _memoryReader.TryReadByte(match + Offsets.GameMatch.EventRewardBranch, out var eventRewardBranch);
         if (!TryGetOrCaptureRatingBackground(match, out var background)) return null;
         return new RatingResearchMatchData(
             baseCondition,
-            matchPhase,
+            byte.MaxValue, // MatchPeriod is captured independently on every frame.
             eventRewardBranch,
             ActiveRatingBaseline,
             background.Home,

@@ -22,6 +22,8 @@ internal static partial class ArchiveFrameCodec
         TeamTickData? home = null, away = null;
         long sequence = 0, captured = 0;
         int display = 0, period = 0;
+        byte? matchPeriod = null, executedStage = null;
+        var hasMatchPeriod = minor >= 18;
         float halfWidth = 0, halfLength = 0;
         var playerFields = minor >= 15 ? CompactPlayerFields : minor >= 12 ? Version212PlayerFields & ~DistanceField : minor >= 8 ? Version28CompactPlayerFields
             : minor >= 7 ? Version27CompactPlayerFields : minor >= 6 ? Version27PlayerFields : LegacyPlayerFields;
@@ -36,7 +38,8 @@ internal static partial class ArchiveFrameCodec
             if (frame == 0) first = tick;
             display = checked(display + (int)ArchiveBinary.ReadVarInt64(r));
             captured = checked(captured + ArchiveBinary.ReadVarInt64(r));
-            period = checked(period + (int)ArchiveBinary.ReadVarInt64(r));
+            if (!hasMatchPeriod) period = checked(period + (int)ArchiveBinary.ReadVarInt64(r));
+            (matchPeriod, executedStage) = ReadMatchProgress(r, minor, matchPeriod, executedStage);
             if (r.ReadByte() > 2) throw new ArchiveFormatException("invalid_team", "Invalid possession.");
             ArchiveBinary.ReadVarUInt64(r, 5);
             if (minor >= 7) for (var bit = 2; bit <= 4; bit++) if ((flags & (1 << bit)) != 0) ArchiveBinary.ReadVarInt64(r);
@@ -110,7 +113,8 @@ internal static partial class ArchiveFrameCodec
             if (minor >= 8 && r.ReadBoolean())
             {
                 var matchMask = ArchiveBinary.ReadVarUInt64(r);
-                if ((matchMask & ~7UL) != 0) throw new ArchiveFormatException("invalid_rating_research", "Invalid rating mask.");
+                if ((matchMask & ~(hasMatchPeriod ? 5UL : 7UL)) != 0)
+                    throw new ArchiveFormatException("invalid_rating_research", "Invalid rating mask.");
                 if ((matchMask & 1) != 0) ArchiveBinary.ReadVarUInt64(r, 5);
                 if ((matchMask & 2) != 0) r.ReadByte();
                 if ((matchMask & 4) != 0) r.ReadByte();
@@ -151,8 +155,20 @@ internal static partial class ArchiveFrameCodec
         var projection = preview ? new RealtimeTickFrame(sequence, string.Empty, tick, display, period, captured,
             null, null, 0, 0, 0, halfWidth, halfLength, Array.Empty<NativeMomentumEventData>(),
             Array.Empty<MomentumTickData>(), Array.Empty<MomentumTickData>(), home.GetValueOrDefault(), away.GetValueOrDefault(),
-            playerStates.Take(players).ToArray()) : null;
+            playerStates.Take(players).ToArray())
+            { MatchPeriod = matchPeriod, ExecutedStage = executedStage } : null;
         return (first, tick, projection, halfWidth, halfLength);
+    }
+
+    private static (byte? MatchPeriod, byte? ExecutedStage) ReadMatchProgress(BinaryReader reader, ushort minor,
+        byte? previousPeriod, byte? previousStage)
+    {
+        if (minor < 18) return (null, null);
+        var matchPeriod = checked((previousPeriod ?? -1) + ArchiveBinary.ReadVarInt64(reader));
+        var executedStage = checked((previousStage ?? 0) + ArchiveBinary.ReadVarInt64(reader));
+        if (matchPeriod is < -1 or > byte.MaxValue || executedStage is < 0 or > 5)
+            throw new ArchiveFormatException("invalid_match_progress", "Invalid match period or executed stage.");
+        return (matchPeriod < 0 ? null : (byte)matchPeriod, executedStage == 0 ? null : (byte)executedStage);
     }
 
     private static void Skip(BinaryReader r, ulong count, int maximum)

@@ -11,7 +11,6 @@ internal enum StartupReason
     GameBuildReadFailed,
     HookInstallFailed,
     RequiresHook,
-    DetailedCaptureDisabled,
     StagesWindowsOnly,
     StageResolutionFailed,
     StageInstallFailed,
@@ -33,7 +32,7 @@ internal sealed record StartupConfiguration(
 internal sealed record StartupSnapshot(
     StartupCheck Configuration,
     StartupCheck Hook,
-    StartupCheck Stages,
+    StartupCheck Stages, // Startup result for installing Advance branch hooks 1–4.
     StartupCheck Portraits,
     StartupConfiguration? Settings)
 {
@@ -57,17 +56,12 @@ internal sealed class StartupDiagnostics
     {
         lock (_gate)
         {
-            var stages = settings.CaptureDetailedMatches
-                ? _snapshot.Stages
-                : new StartupCheck(StartupStatus.Skipped, StartupReason.DetailedCaptureDisabled);
-
             Update(_snapshot with
             {
                 Settings = settings,
                 Configuration = logModeValid
                     ? new(StartupStatus.Passed)
-                    : new(StartupStatus.Warning, StartupReason.LogModeFallback),
-                Stages = stages
+                    : new(StartupStatus.Warning, StartupReason.LogModeFallback)
             });
         }
     }

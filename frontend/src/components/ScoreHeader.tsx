@@ -1,4 +1,5 @@
 import { AssetImage } from "@/components/AssetImage"
+import { periodEndSeconds } from "@/api/matchPeriod"
 import { useTranslation } from "react-i18next"
 import {
   Tooltip,
@@ -186,7 +187,7 @@ export function ScoreHeader({
 
 function formatMatchClock(match: MatchSnapshot) {
   const displaySeconds = match.clock.minute * 60 + match.clock.second
-  const plannedSeconds = (match.period >= 2 ? 90 : 45) * 60
+  const plannedSeconds = periodEndSeconds(match.period, match.matchPeriod)
   if (displaySeconds <= plannedSeconds) {
     return `${match.clock.minute}:${String(match.clock.second).padStart(2, "0")}`
   }

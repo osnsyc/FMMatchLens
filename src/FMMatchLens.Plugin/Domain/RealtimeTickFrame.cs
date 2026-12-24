@@ -12,7 +12,7 @@ internal sealed record RealtimeTickFrame(
     string MatchId,
     int Tick,
     int DisplayTick,
-    int Period,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Period,
     long CapturedUnixMilliseconds,
     TeamSide? PossessionTeam,
     long? BallHolderPlayerId,
@@ -31,6 +31,8 @@ internal sealed record RealtimeTickFrame(
     IReadOnlyList<MomentumEventUpdate>? MomentumEventUpdates = null)
 {
     [JsonIgnore] public bool BallPositionValid { get; init; }
+    public byte? MatchPeriod { get; init; }
+    public byte? ExecutedStage { get; init; }
 
     [JsonPropertyName("ratingModel")]
     public RatingResearchMatchData? RatingResearch { get; init; }
@@ -60,11 +62,18 @@ internal sealed record RealtimeTickFrame(
         }).ToArray();
         // Periodic baselines also recover clients that joined between revisions
         // while their initial HTTP snapshot raced an incoming WebSocket frame.
+        var frame = this with { Players = players, RatingResearch = RatingResearchForFrame };
         return previous is not null && previous.MatchId == MatchId && Tactics is not null && ReferenceEquals(previous.Tactics, Tactics) &&
             CapturedUnixMilliseconds / 5_000 == previous.CapturedUnixMilliseconds / 5_000
-            ? this with { Players = players, Tactics = null, TacticsUnchangedFrom = Tactics.Revision }
-            : this with { Players = players };
+            ? frame with { Tactics = null, TacticsUnchangedFrom = Tactics.Revision }
+            : frame;
     }
+
+    [JsonIgnore]
+    public RatingResearchMatchData? RatingResearchForFrame =>
+        RatingResearch is { } rating && MatchPeriod is { } period && rating.MatchPhase != period
+            ? rating with { MatchPhase = period }
+            : RatingResearch;
 }
 
 internal sealed record RatingResearchMatchData(

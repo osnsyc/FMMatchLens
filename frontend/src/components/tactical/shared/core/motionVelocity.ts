@@ -1,4 +1,6 @@
-type Observation = { tick: number; period: number; matchId: string }
+import { playingPeriod } from "@/api/matchPeriod"
+
+type Observation = { tick: number; period?: number; matchId: string; displayTick?: number; matchPeriod?: number | null; playingPeriod?: number }
 type Position = { x: number; y: number }
 
 /** FM angle zero points along +longitudinal Y, matching the board's +X. */
@@ -31,7 +33,7 @@ export function motionVelocity(
     !neighbor ||
     !otherPosition ||
     current.matchId !== neighbor.matchId ||
-    current.period !== neighbor.period
+    playingPeriod(current) !== playingPeriod(neighbor)
   )
     return undefined
   const ticks = current.tick - neighbor.tick

@@ -61,7 +61,8 @@ internal static partial class ArchiveFrameCodec
             ArchiveBinary.WriteVarInt64(writer, frame.Tick - (previous?.Tick ?? 0));
             ArchiveBinary.WriteVarInt64(writer, frame.DisplayTick - (previous?.DisplayTick ?? 0));
             ArchiveBinary.WriteVarInt64(writer, frame.CapturedUnixMilliseconds - (previous?.CapturedUnixMilliseconds ?? 0));
-            ArchiveBinary.WriteVarInt64(writer, frame.Period - (previous?.Period ?? 0));
+            ArchiveBinary.WriteVarInt64(writer, (frame.MatchPeriod ?? -1) - (previous?.MatchPeriod ?? -1));
+            ArchiveBinary.WriteVarInt64(writer, (frame.ExecutedStage ?? 0) - (previous?.ExecutedStage ?? 0));
             writer.Write(frame.PossessionTeam switch { TeamSide.Home => (byte)1, TeamSide.Away => (byte)2, _ => (byte)0 });
             var holderSlot = 0;
             if (frame.BallHolderPlayerId.HasValue)
@@ -164,7 +165,10 @@ internal static partial class ArchiveFrameCodec
             var tick = checked((previous?.Tick ?? 0) + (int)ArchiveBinary.ReadVarInt64(reader));
             var displayTick = checked((previous?.DisplayTick ?? 0) + (int)ArchiveBinary.ReadVarInt64(reader));
             var captured = checked((previous?.CapturedUnixMilliseconds ?? 0) + ArchiveBinary.ReadVarInt64(reader));
-            var period = checked((previous?.Period ?? 0) + (int)ArchiveBinary.ReadVarInt64(reader));
+            var hasMatchPeriod = structureMinor >= 18;
+            var period = hasMatchPeriod ? 0 : checked((previous?.Period ?? 0) + (int)ArchiveBinary.ReadVarInt64(reader));
+            var (matchPeriod, executedStage) = ReadMatchProgress(reader, structureMinor,
+                previous?.MatchPeriod, previous?.ExecutedStage);
             var possessionValue = reader.ReadByte();
             TeamSide? possession = possessionValue switch { 0 => null, 1 => TeamSide.Home, 2 => TeamSide.Away, _ => throw new ArchiveFormatException("invalid_team", "Frame possession value is invalid.") };
             var holderSlotValue = checked((int)ArchiveBinary.ReadVarUInt64(reader, 5));
@@ -266,12 +270,14 @@ internal static partial class ArchiveFrameCodec
             RatingResearchMatchData? ratingResearch = null;
             if (structureMinor >= 8)
             {
-                ratingResearch = ReadRatingResearch(reader, previous, players, ratingModelMetadata);
+                ratingResearch = ReadRatingResearch(reader, previous, players, ratingModelMetadata, hasMatchPeriod, matchPeriod);
             }
             var frame = new RealtimeTickFrame(sequence, matchId, tick, displayTick, period, captured, possession, holderPlayerId,
                 ballXCentimeters, ballYCentimeters, ballZCentimeters,
                 halfWidth, halfLength, events, momentum, rolling, home, away, players)
             {
+                MatchPeriod = matchPeriod,
+                ExecutedStage = executedStage,
                 RatingResearch = ratingResearch,
                 Tactics = structureMinor >= 10 ? ReadTactics(reader, previous?.Tactics, previous is null, tacticsCodec) : null,
             };
@@ -290,11 +296,9 @@ internal static partial class ArchiveFrameCodec
         var priorMatch = previous?.RatingResearch;
         ulong matchMask = 0;
         if (priorMatch is null || priorMatch.RatingBaseCondition != match.RatingBaseCondition) matchMask |= 1UL << 0;
-        if (priorMatch is null || priorMatch.MatchPhase != match.MatchPhase) matchMask |= 1UL << 1;
         if (priorMatch is null || priorMatch.EventRewardBranch != match.EventRewardBranch) matchMask |= 1UL << 2;
         ArchiveBinary.WriteVarUInt64(writer, matchMask);
         if ((matchMask & (1UL << 0)) != 0) ArchiveBinary.WriteVarUInt64(writer, match.RatingBaseCondition ^ (priorMatch?.RatingBaseCondition ?? 0));
-        if ((matchMask & (1UL << 1)) != 0) writer.Write(match.MatchPhase);
         if ((matchMask & (1UL << 2)) != 0) writer.Write(match.EventRewardBranch);
 
         for (var index = 0; index < frame.Players.Count; index++)
@@ -355,21 +359,22 @@ internal static partial class ArchiveFrameCodec
         BinaryReader reader,
         RealtimeTickFrame? previous,
         PlayerTickData[] players,
-        RatingModelMetadata? ratingModelMetadata)
+        RatingModelMetadata? ratingModelMetadata, bool hasMatchPeriod, byte? matchPeriod)
     {
         if (!reader.ReadBoolean()) return null;
         if (ratingModelMetadata is null)
             throw new ArchiveFormatException("missing_rating_model", "Rating research data has no archive-level rating model metadata.");
         var priorMatch = previous?.RatingResearch;
         var matchMask = ArchiveBinary.ReadVarUInt64(reader);
-        if ((matchMask >> 3) != 0) throw new ArchiveFormatException("invalid_rating_research", "Rating match mask contains unknown fields.");
-        if (priorMatch is null && matchMask != 0x7UL)
+        var supportedMask = hasMatchPeriod ? 0x5UL : 0x7UL;
+        if ((matchMask & ~supportedMask) != 0) throw new ArchiveFormatException("invalid_rating_research", "Rating match mask contains unknown fields.");
+        if (priorMatch is null && matchMask != supportedMask)
             throw new ArchiveFormatException("missing_keyframe", "Rating match chunk keyframe is incomplete.");
         uint ReadMatchUInt(int bit, uint oldValue) => (matchMask & (1UL << bit)) == 0 ? oldValue : oldValue ^ checked((uint)ArchiveBinary.ReadVarUInt64(reader, 5));
         byte ReadMatchByte(int bit, byte oldValue) => (matchMask & (1UL << bit)) == 0 ? oldValue : reader.ReadByte();
         var match = new RatingResearchMatchData(
             ReadMatchUInt(0, priorMatch?.RatingBaseCondition ?? 0),
-            ReadMatchByte(1, priorMatch?.MatchPhase ?? 0),
+            hasMatchPeriod ? matchPeriod ?? byte.MaxValue : ReadMatchByte(1, priorMatch?.MatchPhase ?? 0),
             ReadMatchByte(2, priorMatch?.EventRewardBranch ?? 0),
             ratingModelMetadata.ActiveBaseline,
             ratingModelMetadata.HomeBackgroundInput,

@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from "vitest"
 import { V1Client, type Batch } from "@/api/v1Client"
 import { LiveTail } from "@/api/liveClient"
 import { parseLocalArchive } from "@/api/localArchive"
+import { playingPeriod } from "@/api/matchPeriod"
 import type { Capabilities, Live, Status } from "@/api/v1.types"
 import fixtures from "./fixtures/binary-history.json"
 
@@ -48,6 +49,21 @@ function response(overrides: Record<string, string> = {}) {
   })
 }
 afterEach(() => vi.unstubAllGlobals())
+
+it("reads the C# 2.18 writer's raw periods, stages, and unchanged rating flags", async () => {
+  const encoded = "Rk1MRU5TMgACABIANwAAAD8AAAAAAAAADm1hdGNoLXByb2dyZXNzAQAAAAAAAAABgAABJIdKIgE9AAAAjW8nmgEBAgRBd2F5BEhvbWUAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAHCgAAAHvK5L6UCgAAAAAAAAAAAkJMSzIBAAAAAADxVQAABACcAAAATAAAAMkKZU39lGcWeAFjZGJgYGJiYmD4//8/PwNOgF8Wqo2RtaGhgYOBEWwgD1QQQjEyMDAw3bvOtO8iEwMziAMRZmBgAHFA9n9jZoGLgYQZWRgATJsMGgMQAAAAHLp+/wQA4tcCAAABAOLXApABTAQECAAAABTYBycCAAAAAAAAAA=="
+  const buffer = Uint8Array.from(atob(encoded), character => character.charCodeAt(0)).buffer
+  const replay = await parseLocalArchive(buffer, "match-progress.fmlens")
+  expect(replay.frames.map(frame => frame.matchPeriod)).toEqual([0, 6, 4, 255])
+  expect(replay.frames.map(frame => frame.executedStage)).toEqual([1, 1, null, 2])
+  expect(replay.frames.map(frame => frame.ratingModel?.matchPhase)).toEqual([0, 6, 4, 255])
+  expect(replay.frames.map(frame => frame.ratingModel?.ratingBaseCondition)).toEqual([
+    0x01000000, 0x01000000, 0x01000000, 0x01000004,
+  ])
+  expect(playingPeriod({ period: 1, matchPeriod: 9 })).toBe(4)
+  expect(playingPeriod({ period: 1, matchPeriod: 4, playingPeriod: 4 })).toBe(4)
+  expect(playingPeriod({ period: 1 })).toBe(1)
+})
 
 it("replays applied tweaks, override changes, removals, and unavailable readings from 2.17 chunks", async () => {
   const archive = Uint8Array.from(atob(fixtures.tacticalTweaks.body), (byte) =>

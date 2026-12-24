@@ -18,6 +18,12 @@ internal sealed record GameMatchStageResolution(int AdvanceRva, int Stage1CallRv
 }
 
 /// <summary>Resolve only within an already identified Windows x64 advance function.</summary>
+// Advance execution branches:
+// 1 advances the main match simulation, including regular and extra time.
+// 2 advances the penalty shootout.
+// 3 advances the full-time transition and finalizes stats and ratings.
+// 4 handles the interval transition and prepares play to resume.
+// 5 waits for a restart using simplified clock advancement inside Advance.
 internal static class GameMatchStageResolver
 {
     // Keep opcodes, stage numbers, argument registers and GAME_MATCH offsets fixed.

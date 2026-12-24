@@ -5,6 +5,7 @@ import {
   formationMetadata,
 } from "@/components/formation/formationProjection"
 import { connectV1, LiveTail } from "./liveClient"
+import { playingPeriod } from "./matchPeriod"
 import type { V1Client } from "./v1Client"
 import type { LiveMotionSource } from "@/api/liveMotionSource"
 import { startTransition, useEffect, useRef, useState } from "react"
@@ -293,7 +294,10 @@ export type RealtimeFrame = {
   matchId: string
   tick: number
   displayTick: number
-  period: number
+  period?: number
+  matchPeriod?: number | null
+  executedStage?: number | null
+  playingPeriod?: number
   ratingModel?: RealtimeRatingModel
   capturedUnixMilliseconds: number
   possessionTeam?: TeamSide
@@ -575,15 +579,21 @@ export function useRealtimeMatch(
         if (!current || !message.live.summary || current.matchId !== message.live.matchId) return
         const summary = message.live.summary
         const sample = message.motion as unknown as {
-          source: { tick: number; displayTick: number; captureSequence: string; period: number }
+          source: {
+            tick: number; displayTick: number; captureSequence: string; period?: number
+            matchPeriod?: number | null; executedStage?: number | null
+          }
           ballPosition?: { x: number; y: number; z: number }
           players: { playerId: string; position?: { x: number; y: number }; isOnPitch: boolean;
             isBallHolder: boolean; movement?: { speedMetersPerSecond: number; angleDegrees: number } }[]
         }
         const ball = sample.ballPosition
         const byId = new Map(sample.players.map(p => [Number(p.playerId), p]))
+        const previousPeriod = playingPeriod(current)
         current = {
           ...current, tick: sample.source.tick, displayTick: sample.source.displayTick, period: sample.source.period,
+          matchPeriod: sample.source.matchPeriod, executedStage: sample.source.executedStage,
+          playingPeriod: playingPeriod(sample.source, previousPeriod),
           sequence: Number(sample.source.captureSequence),
           home: { ...current.home, goals: summary.homeGoals },
           away: { ...current.away, goals: summary.awayGoals },
@@ -671,6 +681,7 @@ export function toMatchSnapshot(
   )
   const homeClubUid = metadata?.home.clubUid
   const awayClubUid = metadata?.away.clubUid
+  const ratingModel = frameRatingModel(frame)
 
   const next: MatchSnapshot = {
     competition: metadata?.competition ? {
@@ -693,7 +704,9 @@ export function toMatchSnapshot(
       elapsedSecond: Math.floor(Math.max(0, frame.tick) / 4) % 60,
       elapsedTick: Math.max(0, frame.tick),
     },
-    period: frame.period,
+    period: playingPeriod(frame, previous?.matchId === frame.matchId && previous.clock.elapsedTick <= frame.tick ? previous.period : undefined),
+    matchPeriod: frame.matchPeriod,
+    executedStage: frame.executedStage,
     score: { home: frame.home.goals, away: frame.away.goals },
     home: {
       uid: metadata?.home.uid,
@@ -728,13 +741,13 @@ export function toMatchSnapshot(
           ? player.ratingContribution
           : calculatePlayerRatingContribution(
               player,
-              frame.ratingModel,
+              ratingModel,
               ratingConfiguration,
               frame.tick
             ))
       const resolveRatingContribution = ratingResolverCache?.resolverFor(
         player,
-        frame.ratingModel,
+        ratingModel,
         ratingConfiguration,
         frame.tick
       )
@@ -929,9 +942,17 @@ export function calculateFrameRatingContributions(
   frame: RealtimeFrame,
   ratingConfiguration?: RatingWeightConfiguration,
 ): readonly (RatingContribution | undefined)[] {
+  const ratingModel = frameRatingModel(frame)
   return frame.players.map((player) =>
-    calculatePlayerRatingContribution(player, frame.ratingModel, ratingConfiguration, frame.tick)
+    calculatePlayerRatingContribution(player, ratingModel, ratingConfiguration, frame.tick)
   )
+}
+
+function frameRatingModel(frame: RealtimeFrame): RealtimeRatingModel | undefined {
+  const model = frame.ratingModel
+  if (!model || frame.matchPeriod === undefined) return model
+  const matchPhase = frame.matchPeriod ?? 255
+  return model.matchPhase === matchPhase ? model : { ...model, matchPhase }
 }
 
 function calculatePlayerRatingContribution(
@@ -1297,7 +1318,7 @@ function nativeMomentumEventDisplayTick(
   const reverseDirection = (item.flags & 0x100) !== 0
   const usesSecondPeriodDirection =
     item.team === "home" ? reverseDirection : !reverseDirection
-  if (!usesSecondPeriodDirection || frame.period < 2)
+  if (!usesSecondPeriodDirection || playingPeriod(frame) < 2)
     return Math.max(0, item.tick)
 
   // Native event ticks retain first-half stoppage time; displayTick removes it

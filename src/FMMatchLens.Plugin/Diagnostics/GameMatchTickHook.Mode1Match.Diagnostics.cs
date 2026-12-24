@@ -31,7 +31,7 @@ internal sealed partial class GameMatchTickHook
         var now = Stopwatch.GetTimestamp();
         if (now - _mode1MatchLastReport < Stopwatch.Frequency * 5) return;
         _mode1MatchLastReport = now;
-        if (!_mode1MatchHooksEnabled) return;
+        if (!_matchStageHooksEnabled || !_captureOptions.CaptureDetailedMatches) return;
         var inventory = $"instances={_mode1MatchInstances.Count}, writers={Volatile.Read(ref _mode1MatchWriters)}, peakWriters={Volatile.Read(ref _mode1MatchPeakWriters)}, capacityDrops={Interlocked.Read(ref _mode1MatchCapacityDrops)}, concurrentOrNestedSkips={Interlocked.Read(ref _mode1MatchConcurrentSkips)}";
         var changed = inventory != _mode1MatchLastInventory;
         if (PluginLogger.IsDebugEnabled)

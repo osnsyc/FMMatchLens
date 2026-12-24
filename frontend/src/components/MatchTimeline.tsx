@@ -24,6 +24,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 
 import type { ArchiveSummary } from "@/api/archiveTypes"
 import type { RealtimeFrame } from "@/api/realtimeMatch"
+import { periodEndSeconds, playingPeriod } from "@/api/matchPeriod"
 import type { RatingWeightConfiguration } from "@/lib/ratingCalculator"
 import { parseLocalArchive } from "@/api/localArchive"
 import type { ReplayArchive } from "@/api/replay/replayTypes"
@@ -771,6 +772,7 @@ const EventRail = memo(
     }
     return (
       previous.match.period === next.match.period &&
+      previous.match.matchPeriod === next.match.matchPeriod &&
       previous.match.clock.elapsedTick === next.match.clock.elapsedTick
     )
   }
@@ -979,7 +981,7 @@ function formatReplayClock(percent: number, frames: readonly RealtimeFrame[]) {
     : frame.tick
   const displaySeconds = Math.floor(Math.max(0, tick) / 4)
   const minute = Math.floor(displaySeconds / 60)
-  const plannedSeconds = frame.period <= 1 ? 45 * 60 : 90 * 60
+  const plannedSeconds = periodEndSeconds(playingPeriod(frame), frame.matchPeriod)
   return displaySeconds <= plannedSeconds
     ? `${minute}`
     : `+${Math.floor((displaySeconds - plannedSeconds) / 60)}`
@@ -1013,7 +1015,7 @@ function liveTimelinePercent(tick: number, match: MatchSnapshot) {
 
 function formatTimelineClock(match: MatchSnapshot) {
   const displaySeconds = match.clock.minute * 60 + match.clock.second
-  const plannedSeconds = (match.period >= 2 ? 90 : 45) * 60
+  const plannedSeconds = periodEndSeconds(match.period, match.matchPeriod)
   if (displaySeconds <= plannedSeconds) return `${match.clock.minute}`
   const extraSeconds = displaySeconds - plannedSeconds
   return `+${Math.floor(extraSeconds / 60)}`

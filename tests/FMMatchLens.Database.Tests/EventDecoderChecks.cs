@@ -12,7 +12,13 @@ internal static class EventDecoderChecks
             for (var frame = 0; frame < 2; frame++)
             {
                 w.Write((byte)(frame == 0 ? (minor >= 14 ? 1 : 3) : 0));
-                Int(1); Int(frame == 0 ? 4 : 1); Int(frame == 0 ? 4 : 1); Int(0); Int(frame == 0 ? 1 : 0);
+                Int(1); Int(frame == 0 ? 4 : 1); Int(frame == 0 ? 4 : 1); Int(0);
+                if (minor >= 18)
+                {
+                    Int(frame == 0 ? 7 : 249); // kickoff sentinel -1 -> 6 -> 255
+                    Int(frame == 0 ? 1 : -1); // stage 1 followed by an unknown stage
+                }
+                else Int(frame == 0 ? 1 : 0);
                 w.Write((byte)0); UInt(0);
                 if (frame == 0 && minor < 14) { w.Write(34f); w.Write(52.5f); }
                 UInt(0x103); Int(1);
@@ -77,6 +83,27 @@ internal static class EventDecoderChecks
         if (range.First != 4 || range.Last != 5) throw new Exception("Event-only decoder range mismatch");
         if (range.Preview!.Home != frames[^1].Home || range.Preview.Players[0].Rating != frames[^1].Players[0].Rating)
             throw new Exception("Compact preview projection mismatch");
+        if (minor < 18 && (frames.Any(frame => frame.Period != 1 || frame.MatchPeriod.HasValue ||
+            frame.ExecutedStage.HasValue) || range.Preview.Period != 1))
+            throw new Exception($"Legacy period changed in archive 2.{minor}");
+        if (minor >= 18)
+        {
+            if (frames[0].MatchPeriod != 6 || frames[0].ExecutedStage != 1 ||
+                range.Preview.MatchPeriod != 255 || range.Preview.ExecutedStage is not null)
+                throw new Exception("Raw match period and optional stage did not survive decoding");
+            var model = new RatingResearchMatchData(0x01000004, 6, 2, 650, 0, 0);
+            var input = new[]
+            {
+                frames[0] with { Players = Array.Empty<PlayerTickData>(), RatingResearch = model, MatchPeriod = 0 },
+                frames[1] with { Players = Array.Empty<PlayerTickData>(), RatingResearch = model, MatchPeriod = 4 },
+            };
+            var roundTrip = ArchiveFrameCodec.Decode(ArchiveFrameCodec.Encode(input), "test", 2, minor,
+                new RatingModelMetadata(650, 0, 0));
+            if (roundTrip[0].RatingResearch?.MatchPhase != 0 || roundTrip[1].RatingResearch?.MatchPhase != 4 ||
+                roundTrip[1].RatingResearch?.RatingBaseCondition != 0x01000004 ||
+                roundTrip[0].ExecutedStage != 1 || roundTrip[1].ExecutedStage is not null)
+                throw new Exception("Per-frame match period must drive rating phase without changing rating flags or stage");
+        }
         AssertSame(reference.Snapshot(), actual.Snapshot());
     }
 

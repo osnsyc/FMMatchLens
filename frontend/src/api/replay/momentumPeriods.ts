@@ -1,4 +1,5 @@
 import type { MomentumPeriod } from "@/types/match"
+import { playingPeriod } from "@/api/matchPeriod"
 
 export const ticksPerMinute = 240
 export const barMinutes = 5
@@ -22,11 +23,13 @@ export const initialMomentumPeriods: Periods = [periodAt(0, 0)]
 
 export function updateMomentumPeriods(
   periods: Periods,
-  frame: { period: number; tick: number; displayTick: number },
+  frame: { period?: number; matchPeriod?: number | null; tick: number; displayTick: number },
   previousDisplayTick: number | undefined,
   delta: readonly { timeTicks: number }[],
 ): Periods {
-  const index = frame.period - 1
+  if (frame.matchPeriod !== undefined && (frame.matchPeriod == null || frame.matchPeriod < 6 || frame.matchPeriod > 9))
+    return periods
+  const index = playingPeriod(frame) - 1
   if (!Number.isInteger(index) || index < 0 || index >= periodMinutes.length - 1) return periods
   let current = periods[index]
   if (!current) {

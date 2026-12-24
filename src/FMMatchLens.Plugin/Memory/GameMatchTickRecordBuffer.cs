@@ -8,10 +8,9 @@ internal readonly record struct GameMatchTickRecord(
     bool IsTerminal,
     int Tick,
     int DisplayTick,
-    byte Period,
+    byte? MatchPeriod,
     byte LifecycleStateA,
     byte LifecycleStateB,
-    byte LifecycleStateC,
     byte LifecycleStateD,
     byte HomePlayerCount,
     byte AwayPlayerCount,
@@ -28,6 +27,7 @@ internal readonly record struct GameMatchTickRecord(
 {
     public int PlayerCount => HomePlayerCount + AwayPlayerCount;
     public bool FinishedByFlags { get; init; }
+    public byte? ExecutedStage { get; init; }
     public bool FinalFrameQueued { get; init; }
     public long InstanceGeneration { get; init; }
     public MatchInstanceIdentity? Identity { get; init; }

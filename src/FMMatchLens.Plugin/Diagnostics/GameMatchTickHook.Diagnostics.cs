@@ -160,7 +160,7 @@ internal sealed partial class GameMatchTickHook
             $"nativeMaxMs={timing.NativeMaxMilliseconds.ToString("F3", CultureInfo.InvariantCulture)}, timedCalls={timing.Calls}, " +
             $"modeCounts=[0:{state.Mode0},1:{state.Mode1},2:{state.Mode2},other:{state.OtherModes}], " +
             $"mode1UnlimitedCalls={state.TargetUnlimited}, tick={record?.Tick}, displayTick={record?.DisplayTick}, " +
-            $"period={record?.Period}, lifecycle={record?.LifecycleStateA}/{record?.LifecycleStateB}/{record?.LifecycleStateC}/{record?.LifecycleStateD}, " +
+            $"matchPeriod={record?.MatchPeriod}, lifecycle={record?.LifecycleStateA}/{record?.LifecycleStateB}/{record?.MatchPeriod}/{record?.LifecycleStateD}, " +
             $"lastActiveScore={active?.HomeGoals}-{active?.AwayGoals}, players={active?.HomePlayerCount}/{active?.AwayPlayerCount}, " +
             $"homeTeamType={active?.Identity?.HomeTeamType?.ToString() ?? "unknown"}, awayTeamType={active?.Identity?.AwayTeamType?.ToString() ?? "unknown"}, " +
             $"homeIsHuman={active?.Identity?.HomeIsHuman?.ToString() ?? "unknown"}, awayIsHuman={active?.Identity?.AwayIsHuman?.ToString() ?? "unknown"}, " +

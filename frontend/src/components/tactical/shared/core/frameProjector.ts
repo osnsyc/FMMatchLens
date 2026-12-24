@@ -1,6 +1,8 @@
+import { homeAttackDirection } from "@/api/matchPeriod"
+
 /** Keep home attacking left-to-right across normal and extra-time halves. */
 export function needsMotionDisplayRotation(period: number) {
-  return period < 2 || period === 3
+  return homeAttackDirection(period) < 0
 }
 
 /** Physical coordinates must remain unclipped for distance-based analysis. */

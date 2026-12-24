@@ -66,7 +66,8 @@ internal static class ArchiveWireFormat
     // 2.15 expands team/player statistics masks and season metadata.
     // 2.16 adds player scouting metadata with UI transfer value and wage text, and attribute bounds.
     // 2.17 adds the per-team applied tactical tweak list to tactical deltas.
-    internal const ushort StructureMinor = 17;
+    // 2.18 replaces the legacy period index with MatchPeriod and adds ExecutedStage.
+    internal const ushort StructureMinor = 18;
     internal const byte Legacy21BlockStructure = 1;
     internal const byte Legacy21FramePayloadMarker = 1;
 }

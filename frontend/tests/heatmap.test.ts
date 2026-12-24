@@ -52,6 +52,17 @@ function keeperFrame(period: number, direction: number, minute: number) {
 }
 
 describe("heatmap density", () => {
+  it("normalizes new regulation and extra-time phases on the same grid", () => {
+    const engine = new HeatmapDerivations()
+    for (const [phase, direction, minute] of [[6, -1, 47], [7, 1, 50], [8, -1, 91], [9, 1, 106]]) {
+      engine.appendFrame({ ...keeperFrame(0, direction, minute), matchPeriod: phase })
+    }
+    engine.appendFrame({ ...keeperFrame(0, -1, 120), matchPeriod: 4 })
+    const grid = playerGrid(engine, "full")
+    expect(grid.sampleCount).toBe(4)
+    expect(grid.averageY).toBeCloseTo(90)
+  })
+
   it("preserves normalized samples through tactical gaps, excursions and checkpoint restores", () => {
     const engine = new HeatmapDerivations()
     engine.appendFrame(keeperFrame(1, -1, 10))

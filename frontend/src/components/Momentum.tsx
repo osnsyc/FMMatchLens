@@ -309,11 +309,11 @@ export const Momentum = memo(function Momentum({ match, reportMode = false }: Mo
 }, sameMomentumProps)
 
 // A standalone snapshot has the current display clock, but no earlier frame history.
-function momentumPeriodsForMatch(match: Pick<MatchSnapshot, "momentumPeriods" | "period" | "clock">) {
+function momentumPeriodsForMatch(match: Pick<MatchSnapshot, "momentumPeriods" | "period" | "matchPeriod" | "clock">) {
   if (match.momentumPeriods) return match.momentumPeriods
   const { period, clock } = match
   const displayTick = clock.minute * ticksPerMinute + clock.second * 4
-  return updateMomentumPeriods(initialMomentumPeriods, { period, tick: clock.elapsedTick, displayTick }, undefined, [])
+  return updateMomentumPeriods(initialMomentumPeriods, { period, matchPeriod: match.matchPeriod, tick: clock.elapsedTick, displayTick }, undefined, [])
 }
 
 function isPlayingTime(periods: Periods, event: { minute: number; tick?: number }) {
@@ -535,6 +535,7 @@ function sameMomentumProps(previous: MomentumProps, next: MomentumProps) {
     && left.pitchDimensions?.width === right.pitchDimensions?.width
     && left.clock.minute === right.clock.minute
     && left.period === right.period
+    && left.matchPeriod === right.matchPeriod
     && left.momentumPeriods === right.momentumPeriods
     && left.momentum === right.momentum
     && left.rollingMomentum === right.rollingMomentum

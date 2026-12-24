@@ -99,7 +99,8 @@ internal sealed partial class MatchView
 
     public static SnapshotSource Stamp(RealtimeTickFrame f, LensStatus status) =>
         new(status, f.Sequence, f.Tick, f.DisplayTick, f.Period,
-            DateTimeOffset.FromUnixTimeMilliseconds(f.CapturedUnixMilliseconds));
+            DateTimeOffset.FromUnixTimeMilliseconds(f.CapturedUnixMilliseconds))
+        { MatchPeriod = f.MatchPeriod, ExecutedStage = f.ExecutedStage };
 
     public static SummarySnapshot ProjectSummary(RealtimeTickFrame f, SnapshotSource stamp) =>
         new(stamp, f.Home.Goals, f.Away.Goals, (Side?)f.PossessionTeam, f.BallHolderPlayerId);
