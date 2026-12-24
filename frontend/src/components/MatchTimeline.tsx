@@ -41,6 +41,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Slider } from "@/components/ui/slider"
+import { useAppSettings } from "@/lib/appSettings"
 import {
   Tooltip,
   TooltipContent,
@@ -95,6 +96,7 @@ export function MatchTimeline({
   const [frameIndex, setFrameIndex] = useState(0)
   const [playing, setPlaying] = useState(false)
   const [speed, setSpeed] = useState(1)
+  const { playAllFrames } = useAppSettings()
   const seekFrameIndex = useCallback(
     (index: number) => {
       replayMotionSource.seek(index)
@@ -255,7 +257,7 @@ export function MatchTimeline({
     const advance = (timestamp: number) => {
       const elapsedMilliseconds = Math.min(250, timestamp - previousTimestamp)
       previousTimestamp = timestamp
-      const cursor = replayMotionSource.advance(elapsedMilliseconds, speed)
+      const cursor = replayMotionSource.advance(elapsedMilliseconds, speed, !playAllFrames)
       const nextIndex = Math.floor(cursor.position)
       if (nextIndex !== previousIndex) {
         previousIndex = nextIndex
@@ -271,7 +273,7 @@ export function MatchTimeline({
 
     animationFrame = window.requestAnimationFrame(advance)
     return () => window.cancelAnimationFrame(animationFrame)
-  }, [playing, speed, frames.length, selectedId, replayMotionSource])
+  }, [playing, speed, playAllFrames, frames.length, selectedId, replayMotionSource])
 
   useEffect(() => {
     if (selectedId && frames[frameIndex]) advanceReplayTo(frameIndex)

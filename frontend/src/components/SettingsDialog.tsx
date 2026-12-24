@@ -12,6 +12,7 @@ import {
   CommandIcon,
   PaletteIcon,
   Analytics01Icon,
+  HelpCircleIcon,
 } from "@hugeicons/core-free-icons"
 import { HoverCardHint } from "@/components/ui/hover-card"
 import { Button } from "@/components/ui/button"
@@ -249,6 +250,30 @@ export function SettingsDialog() {
                     {t("settings.customWeightsUnavailable")}
                   </p>
                 )}
+                <div className="flex min-h-7 items-center justify-between gap-3 text-sm">
+                  <div className="flex items-center gap-1.5">
+                    <label htmlFor="play-all-frames">{t("settings.playAllFrames")}</label>
+                    <HoverCardHint
+                      content={t("settings.playAllFramesDescription")}
+                      positionerClassName="z-[130]"
+                    >
+                      <button
+                        type="button"
+                        aria-label={t("settings.playAllFramesDescription")}
+                        className="inline-flex rounded-sm p-0.5 text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        <HugeiconsIcon icon={HelpCircleIcon} size={14} aria-hidden="true" />
+                      </button>
+                    </HoverCardHint>
+                  </div>
+                  <Switch
+                    id="play-all-frames"
+                    checked={settings.playAllFrames}
+                    onCheckedChange={(playAllFrames) =>
+                      updateAppSettings({ ...settings, playAllFrames })
+                    }
+                  />
+                </div>
                 {location.protocol === "file:" && (
                   <div className="space-y-1">
                     <Button
@@ -542,8 +567,7 @@ export function SettingsDialog() {
                   size="sm"
                   onClick={() => {
                     updateAppSettings({
-                      dataCompleteness: defaultAppSettings.dataCompleteness,
-                      ratingWeights: defaultAppSettings.ratingWeights,
+                      ...defaultAppSettings,
                       toolbar: { ...defaultAppSettings.toolbar },
                       shortcuts: {},
                     })

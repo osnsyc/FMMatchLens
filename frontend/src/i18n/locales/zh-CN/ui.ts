@@ -105,6 +105,8 @@ export default {
   title: "设置",
   description: "配置界面语言、工具栏和快捷键。更改自动保存。",
   general: "通用",
+  playAllFrames: "完整回放",
+  playAllFramesDescription: "播放所有已保存的帧，包括死球和未标记片段。",
   dataCompleteness: "可见性",
   dataCompletenessAll: "全部",
   dataCompletenessGame: "遵循游戏",

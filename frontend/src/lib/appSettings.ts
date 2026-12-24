@@ -18,12 +18,14 @@ export type ToolbarItem = (typeof toolbarItems)[number]
 export type AppSettings = {
   dataCompleteness: "all" | "game"
   ratingWeights: "game" | "custom"
+  playAllFrames: boolean
   toolbar: Record<ToolbarItem, boolean>
   shortcuts: ShortcutBindings
 }
 export const defaultAppSettings: AppSettings = {
   dataCompleteness: "game",
   ratingWeights: "game",
+  playAllFrames: false,
   toolbar: {
     report: true,
     tour: true,
@@ -37,10 +39,11 @@ export const defaultAppSettings: AppSettings = {
 let cache: AppSettings | undefined
 const listeners = new Set<() => void>()
 export function parseAppSettings(value: unknown): AppSettings {
-  const saved = value as Partial<AppSettings> | null
+  const saved = value as (Partial<AppSettings> & { playDeadBallTime?: unknown }) | null
   return {
     dataCompleteness: saved?.dataCompleteness === "all" ? "all" : "game",
     ratingWeights: saved?.ratingWeights === "custom" ? "custom" : "game",
+    playAllFrames: (saved?.playAllFrames ?? saved?.playDeadBallTime) === true,
     toolbar: Object.fromEntries(
       toolbarItems.map((id) => [
         id,

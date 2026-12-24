@@ -36,6 +36,14 @@ describe("app settings", () => {
     expect(parseAppSettings({ ratingWeights: "other" }).ratingWeights).toBe("game")
   })
 
+  it("defaults full replay to off and restores saved values from both keys", () => {
+    expect(parseAppSettings({}).playAllFrames).toBe(false)
+    expect(parseAppSettings({ playAllFrames: true }).playAllFrames).toBe(true)
+    expect(parseAppSettings({ playAllFrames: "true" }).playAllFrames).toBe(false)
+    expect(parseAppSettings({ playDeadBallTime: true }).playAllFrames).toBe(true)
+    expect(parseAppSettings({ playAllFrames: false, playDeadBallTime: true }).playAllFrames).toBe(false)
+  })
+
   it("preserves disabled controls, cleared bindings and valid key swaps", () => {
     const saved = parseAppSettings({
       toolbar: { tour: false, report: false },

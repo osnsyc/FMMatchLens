@@ -105,6 +105,8 @@ export default {
   title: "Settings",
   description: "Configure language, toolbar and shortcuts. Changes are saved automatically.",
   general: "General",
+  playAllFrames: "Full replay",
+  playAllFramesDescription: "Play all recorded frames, including stoppages and unmarked segments.",
   dataCompleteness: "Visibility",
   dataCompletenessAll: "Full",
   dataCompletenessGame: "Game Rules",

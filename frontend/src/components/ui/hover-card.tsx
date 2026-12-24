@@ -64,10 +64,12 @@ function HoverCardHint({
   content,
   children,
   disabled = false,
+  positionerClassName,
 }: {
   content: ReactNode
   children: ReactNode
   disabled?: boolean
+  positionerClassName?: string
 }) {
   const [open, setOpen] = useState(false)
   return (
@@ -85,6 +87,7 @@ function HoverCardHint({
         side="bottom"
         sideOffset={6}
         alignOffset={0}
+        positionerClassName={positionerClassName}
         className="w-auto max-w-72 bg-popover px-2.5 py-1.5 text-xs font-medium text-popover-foreground ring-border"
       >
         {content}

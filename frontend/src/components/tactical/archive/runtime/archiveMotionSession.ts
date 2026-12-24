@@ -7,9 +7,10 @@ import {
 } from "../../shared/core/ballMotion"
 import { formationGoalkeeper } from "@/components/formation/formationProjection"
 import type { RealtimeFrame } from "@/api/realtimeMatch"
-import type {
-  ReplayMotionSnapshot,
-  ReplayMotionStatus,
+import {
+  hasPlayingStage,
+  type ReplayMotionSnapshot,
+  type ReplayMotionStatus,
 } from "@/api/replay/replayMotionSource"
 import {
   projectPositionToTacticalBoard,
@@ -87,6 +88,7 @@ export class ArchiveMotionSession {
         next === current ? snapshot.frames[index - 1] : current
       )
     const continuous =
+      (!snapshot.skipDeadBallTime || (hasPlayingStage(current) && hasPlayingStage(next))) &&
       current.matchId === next.matchId &&
       playingPeriod(current) === playingPeriod(next) &&
       next.tick > current.tick &&
@@ -106,7 +108,7 @@ export class ArchiveMotionSession {
         : undefined,
       status: !frame
         ? "buffering"
-        : snapshot.position >= snapshot.frames.length - 1
+        : snapshot.ended || snapshot.position >= snapshot.frames.length - 1
           ? "ended"
           : snapshot.playing
             ? "playing"

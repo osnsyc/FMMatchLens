@@ -30,6 +30,52 @@ function frame(tick: number, position: number, period = 1): RealtimeFrame {
 const details = new Map()
 
 describe("archive motion driven by the timeline cursor", () => {
+  it("skips stage 5 and unmarked frames during automatic playback without blending into them", () => {
+    const frames = [
+      { ...frame(0, 0), executedStage: 1 },
+      { ...frame(1, 40), executedStage: 5 },
+      { ...frame(2, 40), executedStage: null },
+      frame(3, 40),
+      { ...frame(4, 20), executedStage: 2 },
+      { ...frame(5, 20), executedStage: 3 },
+      { ...frame(6, 20), executedStage: 4 },
+    ]
+    const source = new ReplayMotionSource()
+    const session = new ArchiveMotionSession()
+    source.setFrames(frames)
+    source.setPlaying(true)
+    const before = source.advance(125, 1, true)
+    expect(before.position).toBe(0.5)
+    expect(session.sample(before, details).frame?.ball?.x).toBe(50)
+    expect(source.advance(250, 1, true).position).toBe(4.5)
+    source.seek(1)
+    expect(source.getSnapshot().position).toBe(1)
+    expect(source.advance(0, 1, true).position).toBe(4)
+    expect(source.advance(250, 1, true).position).toBe(5)
+    expect(source.advance(250, 1, true).position).toBe(6)
+    source.seek(0)
+    source.setPlaying(true)
+    expect(source.advance(250, 1).position).toBe(1)
+  })
+
+  it("ends on the last playable tick when the replay tail has no playing stage", () => {
+    const source = new ReplayMotionSource()
+    source.setFrames([{ ...frame(0, 0), executedStage: 4 }, frame(1, 20)])
+    source.setPlaying(true)
+    const end = source.advance(250, 1, true)
+    expect(end).toMatchObject({ position: 0, playing: false })
+    expect(new ArchiveMotionSession().sample(end, details).status).toBe("ended")
+  })
+
+  it("does not advance an unmarked archive unless dead-ball playback is enabled", () => {
+    const source = new ReplayMotionSource()
+    source.setFrames([frame(0, 0), frame(1, 20)])
+    source.setPlaying(true)
+    expect(source.advance(250, 1, true)).toMatchObject({ position: 0, playing: false })
+    source.setPlaying(true)
+    expect(source.advance(250, 1).position).toBe(1)
+  })
+
   it.each([0.5, 1, 2, 10, 20])(
     "follows timeline %sx and its exact fractional frame position",
     (speed) => {

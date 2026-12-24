@@ -120,6 +120,8 @@ export default {
     description:
       "Dili, araç çubuğunu ve kısayolları ayarlayın. Değişiklikler otomatik kaydedilir.",
     general: "Genel",
+    playAllFrames: "Tam tekrar",
+    playAllFramesDescription: "Oyun duraklamaları ve işaretlenmemiş bölümler dahil tüm kayıtlı kareleri oynatır.",
     dataCompleteness: "Görünürlük",
     dataCompletenessAll: "Tam",
     dataCompletenessGame: "Oyun kuralları",
