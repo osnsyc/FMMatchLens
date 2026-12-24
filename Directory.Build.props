@@ -2,7 +2,7 @@
   <PropertyGroup>
     <!-- Repository-wide metadata: update values here instead of hard-coding them in source files. -->
     <ProductName>FMMatchLens</ProductName>
-    <ProjectVersion>0.9.1</ProjectVersion>
+    <ProjectVersion>0.10.0</ProjectVersion>
     <SdkApiMajor>1</SdkApiMajor>
     <SdkApiMinor>1</SdkApiMinor>
     <PluginId>com.fmmatchlens.plugin</PluginId>
