@@ -36,7 +36,7 @@ export class ReplaySession {
   private cachedSnapshot?: MatchSnapshot
   private disposed = false
   private readonly archive: ReplayArchive
-  private readonly allowLocalAssets: boolean
+  private allowLocalAssets: boolean
   private ratingConfiguration?: RatingWeightConfiguration
   private processedFrames = 0
 
@@ -59,6 +59,13 @@ export class ReplaySession {
 
   get processedFrameCount() {
     return this.processedFrames
+  }
+
+  setAllowLocalAssets(allowLocalAssets: boolean) {
+    this.assertActive()
+    if (allowLocalAssets === this.allowLocalAssets) return undefined
+    this.allowLocalAssets = allowLocalAssets
+    if (this.index >= 0) return this.buildSnapshot()
   }
 
   setRatingConfiguration(configuration: RatingWeightConfiguration | undefined) {

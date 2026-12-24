@@ -44,6 +44,30 @@ function wireRatingInputs(overrides: Partial<RealtimeRatingInputs> = {}): Realti
 }
 
 describe("ReplaySession", () => {
+  it("updates backend image URLs without moving or replaying the current frame", async () => {
+    const fixture = replayFixture()
+    const logoPath = "https://img.osnsyc.top/home.png"
+    const archive = await preprocessReplayArchive({
+      ...fixture,
+      metadataTimeline: fixture.metadataTimeline.map((metadata) => ({
+        ...metadata,
+        home: { ...metadata.home, clubUid: 42, logoPath },
+      })),
+    })
+    const session = new ReplaySession(archive, { allowLocalAssets: false })
+    const initial = session.advanceTo(2)
+    const processedFrames = session.processedFrameCount
+
+    expect(initial.home.logoUrl).toBe(logoPath)
+    const connected = session.setAllowLocalAssets(true)
+    expect(connected?.home.logoUrl).toMatch(/\/api\/v1\/assets\/club\/42\/logo$/)
+    expect(connected?.clock).toEqual(initial.clock)
+    expect(session.advanceTo(2)).toBe(connected)
+    expect(session.setAllowLocalAssets(false)?.home.logoUrl).toBe(logoPath)
+    expect(session.currentIndex).toBe(2)
+    expect(session.processedFrameCount).toBe(processedFrames)
+  })
+
   it("restores server archive pitch fields before deriving events and heatmaps", async () => {
     const fixture = replayFixture()
     const local = await preprocessReplayArchive(fixture)

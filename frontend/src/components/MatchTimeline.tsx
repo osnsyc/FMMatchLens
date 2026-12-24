@@ -1,6 +1,3 @@
-import { useContext } from "react"
-import { ConnectionContext } from "@/api/useConnection"
-import { catalogFor } from "./match-library/v1Repository"
 import {
   buildTimelineEvents,
   type TimelineEvent,
@@ -22,14 +19,10 @@ import {
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
-import type { ArchiveSummary } from "@/api/archiveTypes"
 import type { RealtimeFrame } from "@/api/realtimeMatch"
 import { periodEndSeconds, playingPeriod } from "@/api/matchPeriod"
-import type { RatingWeightConfiguration } from "@/lib/ratingCalculator"
-import { parseLocalArchive } from "@/api/localArchive"
-import type { ReplayArchive } from "@/api/replay/replayTypes"
 import type { ReplayMotionSource } from "@/api/replay/replayMotionSource"
-import { useReplaySession } from "@/hooks/useReplaySession"
+import type { useMatchArchiveSelection } from "@/hooks/useMatchArchiveSelection"
 import { AssistIcon } from "@/components/AssistIcon"
 import { ArchivePicker } from "@/components/ArchivePicker"
 import { Button } from "@/components/ui/button"
@@ -50,7 +43,6 @@ import {
 } from "@/components/ui/tooltip"
 import type { MatchSnapshot, TeamSide } from "@/types/match"
 import { playbackToggleEventName } from "@/lib/appShortcuts"
-import { fetchServerArchive } from "@/api/serverArchive"
 import {
   emitExploreTourInteraction,
   exploreTourTimelineSeekEventName,
@@ -58,41 +50,28 @@ import {
 
 type MatchTimelineProps = {
   match: MatchSnapshot
-  initialLocalArchive?: ReplayArchive
-  localConnectionEnabled: boolean
-  backendUrl: string
-  onReplayFrame: (snapshot: MatchSnapshot) => void
-  onReplayFramesChange: (frames: readonly RealtimeFrame[]) => void
+  archiveSelection: ReturnType<typeof useMatchArchiveSelection>
   replayMotionSource: ReplayMotionSource
-  ratingConfiguration?: RatingWeightConfiguration
-  onLive: () => void
 }
 
 export function MatchTimeline({
   match,
-  initialLocalArchive,
-  localConnectionEnabled,
-  backendUrl: apiBase,
-  onReplayFrame,
-  onReplayFramesChange,
+  archiveSelection,
   replayMotionSource,
-  ratingConfiguration,
-  onLive,
 }: MatchTimelineProps) {
   const { t, i18n } = useTranslation()
-  const [archives, setArchives] = useState<ArchiveSummary[]>([])
-  const [archivePage, setArchivePage] = useState({
-    page: 0,
-    pageSize: 5,
-    totalCount: 0,
-    pageCount: 1,
-  })
-  const [selectedId, setSelectedId] = useState(
-    initialLocalArchive ? localArchiveId(initialLocalArchive) : ""
-  )
-  const [frames, setFrames] = useState<readonly RealtimeFrame[]>(
-    initialLocalArchive?.frames ?? []
-  )
+  const {
+    active,
+    frames,
+    busy,
+    archiveError,
+    advanceTo: advanceReplayTo,
+    preprocessing,
+    progress: preprocessingProgress,
+    pickerProps,
+  } = archiveSelection
+  const replaying = active != null
+  const [previousArchive, setPreviousArchive] = useState(active)
   const [frameIndex, setFrameIndex] = useState(0)
   const [playing, setPlaying] = useState(false)
   const [speed, setSpeed] = useState(1)
@@ -104,151 +83,36 @@ export function MatchTimeline({
     },
     [replayMotionSource]
   )
-  const [loading, setLoading] = useState(false)
-  const [refreshing, setRefreshing] = useState(false)
-  const [pendingSourceId, setPendingSourceId] = useState<string>()
-  const [selectedArchive, setSelectedArchive] = useState<ArchiveSummary>()
-  const [selectedArchivePage, setSelectedArchivePage] = useState(0)
-  const [localArchive, setLocalArchive] = useState<ReplayArchive | undefined>(
-    initialLocalArchive
-  )
-  const [archiveError, setArchiveError] = useState("")
   const [draftSliderPercent, setDraftSliderPercent] = useState<number>()
-  const fileInputRef = useRef<HTMLInputElement | null>(null)
-  const archivePageRequestRef = useRef(0)
-  const archiveRequest = useRef<AbortController | null>(null)
-  const api = useContext(ConnectionContext)?.client
-  const catalog = api?.caps.archives ? catalogFor(api) : undefined
-  const localArchiveRequestRef = useRef(0)
   const sliderRafRef = useRef(0)
   const pendingSliderRef = useRef<number | undefined>(undefined)
-  const {
-    activate: activateReplay,
-    prepare: prepareReplay,
-    advanceTo: advanceReplayTo,
-    dispose: disposeReplay,
-    preprocessing,
-    progress: preprocessingProgress,
-  } = useReplaySession(onReplayFrame, localConnectionEnabled, ratingConfiguration)
 
-  const refresh = useCallback(
-    async (requestedPage = 0, explicit = false) => {
-      if (!localConnectionEnabled || !catalog) return
-      const requestId = ++archivePageRequestRef.current
-      archiveRequest.current?.abort()
-      const controller = new AbortController()
-      archiveRequest.current = controller
-      const signal = controller.signal
-      setRefreshing(true)
-      try {
-        if (explicit && catalog) await catalog.refresh(signal)
-        if (catalog) {
-          const result = await catalog.compact(requestedPage, signal)
-          if (requestId !== archivePageRequestRef.current) return
-          const { page, pageSize, totalCount, pageCount } = result
-          setArchivePage({ page, pageSize, totalCount, pageCount })
-          setArchives(result.items)
-          return
-        }
-      } catch {
-        // Keep the last successful list and the active replay available.
-      } finally {
-        if (requestId === archivePageRequestRef.current) setRefreshing(false)
-      }
-    },
-    [localConnectionEnabled, catalog]
-  )
-
-  useEffect(() => () => {
-    archivePageRequestRef.current++
-    archiveRequest.current?.abort()
-  }, [refresh])
-
-  useEffect(() => {
-    if (!initialLocalArchive) return
-    activateReplay(initialLocalArchive)
-  }, [activateReplay, initialLocalArchive])
+  if (active !== previousArchive) {
+    setPreviousArchive(active)
+    setFrameIndex(0)
+    setPlaying(false)
+    setDraftSliderPercent(undefined)
+  } else if (busy && playing) {
+    setPlaying(false)
+  }
 
   useEffect(
     () => () => {
-      if (sliderRafRef.current)
+      if (sliderRafRef.current) {
         window.cancelAnimationFrame(sliderRafRef.current)
+        sliderRafRef.current = 0
+      }
+      pendingSliderRef.current = undefined
     },
-    []
+    [active, busy]
   )
 
   useEffect(() => {
-    if (
-      !localConnectionEnabled ||
-      !pendingSourceId ||
-      pendingSourceId.startsWith("local:")
-    )
-      return
-
-    let cancelled = false
-    const controller = new AbortController()
-    const targetId = pendingSourceId
-
-    const load = async () => {
-      try {
-        const { parsed, summary } = await fetchServerArchive(
-          api!, targetId, controller.signal
-        )
-        if (cancelled) return
-        const prepared = await prepareReplay({
-          summary: parsed.archive,
-          metadata: parsed.metadata,
-          metadataTimeline: parsed.metadataTimeline,
-          frames: parsed.frames,
-          ratingConfiguration: parsed.ratingConfiguration,
-        })
-        if (!cancelled && prepared) {
-          activateReplay(prepared)
-          setFrames(prepared.frames)
-          seekFrameIndex(0)
-          setSelectedArchive(summary)
-          setSelectedId(targetId)
-          setPendingSourceId(undefined)
-          setArchiveError("")
-        }
-      } catch {
-        if (!cancelled) {
-          setPendingSourceId(undefined)
-          setArchiveError(t("timeline.serverArchiveReadFailed"))
-        }
-      } finally {
-        if (!cancelled) setLoading(false)
-      }
-    }
-
-    void load()
-    return () => {
-      cancelled = true
-      controller.abort()
-    }
-  }, [
-    activateReplay,
-    apiBase,
-    api,
-    catalog,
-    localConnectionEnabled,
-    pendingSourceId,
-    prepareReplay,
-    seekFrameIndex,
-    t,
-  ])
+    replayMotionSource.setPlaying(playing && replaying)
+  }, [playing, replaying, replayMotionSource])
 
   useEffect(() => {
-    replayMotionSource.setFrames(selectedId ? frames : [])
-    return () => replayMotionSource.clear()
-  }, [frames, selectedId, replayMotionSource])
-
-  useEffect(() => {
-    replayMotionSource.setPlaying(playing && selectedId !== "")
-  }, [playing, selectedId, replayMotionSource])
-
-  useEffect(() => {
-    if (!playing || !selectedId || frames.length === 0) return
+    if (!playing || !replaying || frames.length === 0) return
 
     let animationFrame = 0
     let previousTimestamp = performance.now()
@@ -273,11 +137,11 @@ export function MatchTimeline({
 
     animationFrame = window.requestAnimationFrame(advance)
     return () => window.cancelAnimationFrame(animationFrame)
-  }, [playing, speed, playAllFrames, frames.length, selectedId, replayMotionSource])
+  }, [playing, speed, playAllFrames, frames.length, replaying, replayMotionSource])
 
   useEffect(() => {
-    if (selectedId && frames[frameIndex]) advanceReplayTo(frameIndex)
-  }, [advanceReplayTo, frameIndex, frames, selectedId])
+    if (replaying && frames[frameIndex]) advanceReplayTo(frameIndex)
+  }, [advanceReplayTo, frameIndex, frames, replaying])
 
   const events = useTimelineEvents(
     match,
@@ -292,13 +156,6 @@ export function MatchTimeline({
     () => events.filter((event) => event.team === "away"),
     [events]
   )
-  const replaying = selectedId !== ""
-  const busy = loading || preprocessing
-
-  useEffect(() => {
-    onReplayFramesChange(replaying ? frames : [])
-  }, [frames, onReplayFramesChange, replaying])
-
   useEffect(() => {
     const togglePlayback = () => {
       if (!replaying || busy || frames.length === 0) return
@@ -358,112 +215,14 @@ export function MatchTimeline({
       window.removeEventListener(exploreTourTimelineSeekEventName, seekToMinute)
   }, [busy, frames, replaying, seekFrameIndex])
 
-  const selectSource = (matchId: string, compactPage?: number) => {
-    localArchiveRequestRef.current += 1
-    if (localArchive && matchId === localArchiveId(localArchive)) {
-      setFrames(localArchive.frames)
-      activateReplay(localArchive)
-      seekFrameIndex(0)
-      setPlaying(false)
-      setLoading(false)
-      setPendingSourceId(undefined)
-      setArchiveError("")
-      setSelectedArchive(undefined)
-      setSelectedId(matchId)
-      return
-    }
-
-    setPlaying(false)
-    setArchiveError("")
-    if (matchId === "") {
-      setPendingSourceId(undefined)
-      setLoading(false)
-      setSelectedId("")
-      setSelectedArchive(undefined)
-      disposeReplay()
-      onLive()
-      return
-    }
-
-    if (compactPage != null) setSelectedArchivePage(compactPage)
-    if (matchId === selectedId) return
-    setSelectedArchivePage(compactPage ?? archivePage.page)
-    setLoading(true)
-    setPendingSourceId(matchId)
-  }
-
-  const openLocalArchive = async (file: File) => {
-    const requestId = ++localArchiveRequestRef.current
-    setPlaying(false)
-    setLoading(true)
-    setPendingSourceId("local:pending")
-    setArchiveError("")
-
-    try {
-      if (!file.name.toLowerCase().endsWith(".fmlens"))
-        throw new Error(t("timeline.chooseArchive"))
-      const parsed = await parseLocalArchive(
-        await file.arrayBuffer(),
-        file.name
-      )
-      if (requestId !== localArchiveRequestRef.current) return
-      const prepared = await prepareReplay({
-        summary: parsed.archive,
-        metadata: parsed.metadata,
-        metadataTimeline: parsed.metadataTimeline,
-        frames: parsed.frames,
-        ratingConfiguration: parsed.ratingConfiguration,
-      })
-      if (!prepared || requestId !== localArchiveRequestRef.current) return
-      activateReplay(prepared)
-      setLocalArchive(prepared)
-      setFrames(prepared.frames)
-      seekFrameIndex(0)
-      setSelectedArchive(undefined)
-      setSelectedId(localArchiveId(prepared))
-    } catch (error) {
-      if (requestId !== localArchiveRequestRef.current) return
-      setArchiveError(
-        error instanceof Error
-          ? error.message
-          : t("timeline.localArchiveReadFailed")
-      )
-    } finally {
-      if (requestId === localArchiveRequestRef.current) {
-        setPendingSourceId(undefined)
-        setLoading(false)
-      }
-    }
-  }
-
   return (
     <TooltipProvider>
       <section className="flex h-full min-h-0 items-center gap-2 overflow-hidden py-1 md:grid md:grid-cols-[minmax(260px,1fr)_minmax(0,6fr)_minmax(260px,1fr)]">
         <div className="flex w-64 shrink-0 flex-col gap-1.5 px-2 md:w-auto">
           <ArchivePicker
-            archives={archives}
-            page={archivePage.page}
-            pageCount={archivePage.pageCount}
-            totalCount={archivePage.totalCount}
-            selectedId={selectedId}
-            selectedArchive={selectedArchive}
-            selectedArchivePage={selectedArchivePage}
-            localArchive={localArchive}
+            {...pickerProps}
             liveMinute={match.clock.minute}
             liveSecond={match.clock.second}
-            busy={busy}
-            refreshing={refreshing}
-            archiveError={archiveError}
-            locale={i18n.resolvedLanguage ?? i18n.language}
-            onSelectLive={() => selectSource("")}
-            onSelectArchive={selectSource}
-            onSelectLocalArchive={() => {
-              if (localArchive) selectSource(localArchiveId(localArchive))
-            }}
-            onOpenLocalFile={() => fileInputRef.current?.click()}
-            onDropLocalFile={(file) => void openLocalArchive(file)}
-            onRefresh={() => void refresh(archivePage.page, true)}
-            onPageChange={(page) => void refresh(page)}
           />
 
           <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
@@ -491,17 +250,6 @@ export function MatchTimeline({
                       })}
               </span>
             )}
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".fmlens,application/octet-stream"
-              className="hidden"
-              onChange={(event) => {
-                const file = event.target.files?.[0]
-                if (file) void openLocalArchive(file)
-                event.target.value = ""
-              }}
-            />
             <Select
               value={String(speed)}
               disabled={!replaying}
@@ -665,10 +413,6 @@ function TickProgressTicker({
       </span>
     </span>
   )
-}
-
-function localArchiveId(archive: ReplayArchive) {
-  return `local:${archive.summary.matchId}:${archive.summary.fileName}`
 }
 
 function useTimelineEvents(

@@ -4,6 +4,7 @@ import { catalogFor } from "./match-library/v1Repository"
 import { AssetImage } from "@/components/AssetImage"
 import {
   useEffect,
+  useEffectEvent,
   useMemo,
   useRef,
   useState,
@@ -51,6 +52,7 @@ import {
 import {
   HoverCard,
   HoverCardContent,
+  HoverCardHint,
   HoverCardTrigger,
 } from "@/components/ui/hover-card"
 import { cn } from "@/lib/utils"
@@ -68,8 +70,9 @@ type ArchivePickerProps = {
   selectedArchive?: ArchiveSummary
   selectedArchivePage: number
   localArchive?: ReplayArchive
-  liveMinute: number
-  liveSecond: number
+  liveMinute?: number
+  liveSecond?: number
+  trigger?: "summary" | "icon"
   busy: boolean
   refreshing: boolean
   archiveError?: string
@@ -94,6 +97,7 @@ export function ArchivePicker({
   localArchive,
   liveMinute,
   liveSecond,
+  trigger = "summary",
   busy,
   refreshing,
   archiveError,
@@ -107,7 +111,10 @@ export function ArchivePicker({
   onPageChange,
 }: ArchivePickerProps) {
   const { t } = useTranslation()
-  const liveClock = `${liveMinute}:${String(liveSecond).padStart(2, "0")}`
+  const liveClock = liveMinute == null || liveSecond == null
+    ? ""
+    : `${liveMinute}:${String(liveSecond).padStart(2, "0")}`
+  const iconOnly = trigger === "icon"
   const [open, setOpen] = useState(false)
   const [detailed, setDetailed] = useState(() => {
     try {
@@ -124,8 +131,16 @@ export function ArchivePicker({
     () => catalog ?? createLibraryRepository(),
     [catalog]
   )
+  const refreshOpenPage = useEffectEvent(() => {
+    onPageChange(
+      selectedId && !selectedId.startsWith("local:") ? selectedArchivePage : page
+    )
+  })
+  useEffect(() => {
+    if (open && catalog) refreshOpenPage()
+  }, [open, catalog])
+
   const switchView = (details: boolean) => {
-    if (!details) onPageChange(selectedId && !selectedId.startsWith("local:") ? selectedArchivePage : page)
     setDetailed(details)
     try {
       localStorage.setItem(
@@ -214,9 +229,71 @@ export function ArchivePicker({
       setLibraryOpen(true)
       return
     }
-    if (nextOpen) onPageChange(selectedId && !selectedId.startsWith("local:") ? selectedArchivePage : page)
     setOpen(nextOpen)
   }
+
+  const archiveLibraryLabel = t("timeline.archiveLibrary")
+  const triggerIcon = busy
+    ? Loading03Icon
+    : iconOnly || selectedId
+      ? FolderArchiveIcon
+      : LiveStreaming01Icon
+  const archiveTrigger = (
+    <PopoverTrigger
+      ref={triggerRef}
+      data-tour="archive-picker"
+      data-tour-state={open || libraryOpen ? "open" : "closed"}
+      type="button"
+      render={iconOnly ? <Button variant="outline" size="icon" /> : undefined}
+      className={cn(
+        iconOnly
+          ? "size-8 active:translate-y-px"
+          : "group flex h-8 w-full min-w-0 items-center gap-2 rounded-md border border-border bg-background px-2 text-xs shadow-xs transition-colors outline-none hover:bg-input/50 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30",
+        dragging && "border-primary bg-primary/10 ring-2 ring-primary/20"
+      )}
+      aria-label={iconOnly ? archiveLibraryLabel : t("timeline.sourceLabel")}
+      title={iconOnly ? undefined : t("timeline.openArchiveHint")}
+      onDragEnter={(event) => {
+        event.preventDefault()
+        setDragging(true)
+      }}
+      onDragOver={(event) => event.preventDefault()}
+      onDragLeave={(event) => {
+        if (
+          !event.currentTarget.contains(event.relatedTarget as Node | null)
+        )
+          setDragging(false)
+      }}
+      onDrop={handleDrop}
+    >
+      <HugeiconsIcon
+        icon={triggerIcon}
+        strokeWidth={iconOnly ? 1.8 : undefined}
+        className={cn(
+          !iconOnly && "size-3.5 shrink-0 text-primary",
+          busy && "animate-spin"
+        )}
+      />
+      {!iconOnly && (
+        <>
+          <span className="min-w-0 flex-1 truncate text-left">
+            {dragging
+              ? t("timeline.dropArchive")
+              : selectedPresentation
+                ? `${selectedPresentation.date} · ${selectedPresentation.home} ${selectedPresentation.homeGoals}:${selectedPresentation.awayGoals} ${selectedPresentation.away}`
+                : t("timeline.liveMatch")}
+          </span>
+          <HugeiconsIcon
+            icon={ArrowDown01Icon}
+            className={cn(
+              "size-3.5 shrink-0 text-muted-foreground transition-transform",
+              open && "rotate-180"
+            )}
+          />
+        </>
+      )}
+    </PopoverTrigger>
+  )
 
   return (
     <>
@@ -235,61 +312,16 @@ export function ArchivePicker({
         onCompact={() => switchView(false)}
       />
       <Popover open={open} onOpenChange={handleOpenChange}>
-        <PopoverTrigger
-          ref={triggerRef}
-          data-tour="archive-picker"
-          data-tour-state={open || libraryOpen ? "open" : "closed"}
-          type="button"
-          className={cn(
-            "group flex h-8 w-full min-w-0 items-center gap-2 rounded-md border border-border bg-background px-2 text-xs shadow-xs transition-colors outline-none hover:bg-input/50 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30",
-            dragging && "border-primary bg-primary/10 ring-2 ring-primary/20"
-          )}
-          aria-label={t("timeline.sourceLabel")}
-          title={t("timeline.openArchiveHint")}
-          onDragEnter={(event) => {
-            event.preventDefault()
-            setDragging(true)
-          }}
-          onDragOver={(event) => event.preventDefault()}
-          onDragLeave={(event) => {
-            if (
-              !event.currentTarget.contains(event.relatedTarget as Node | null)
-            )
-              setDragging(false)
-          }}
-          onDrop={handleDrop}
-        >
-          {busy ? (
-            <HugeiconsIcon
-              icon={Loading03Icon}
-              className="size-3.5 shrink-0 animate-spin text-primary"
-            />
-          ) : selectedId ? (
-            <HugeiconsIcon
-              icon={FolderArchiveIcon}
-              className="size-3.5 shrink-0 text-primary"
-            />
-          ) : (
-            <HugeiconsIcon
-              icon={LiveStreaming01Icon}
-              className="size-3.5 shrink-0 text-primary"
-            />
-          )}
-          <span className="min-w-0 flex-1 truncate text-left">
-            {dragging
-              ? t("timeline.dropArchive")
-              : selectedPresentation
-                ? `${selectedPresentation.date} · ${selectedPresentation.home} ${selectedPresentation.homeGoals}:${selectedPresentation.awayGoals} ${selectedPresentation.away}`
-                : t("timeline.liveMatch")}
-          </span>
-          <HugeiconsIcon
-            icon={ArrowDown01Icon}
-            className={cn(
-              "size-3.5 shrink-0 text-muted-foreground transition-transform",
-              open && "rotate-180"
-            )}
-          />
-        </PopoverTrigger>
+        {iconOnly ? (
+          <HoverCardHint
+            content={archiveLibraryLabel}
+            disabled={open || libraryOpen}
+          >
+            {archiveTrigger}
+          </HoverCardHint>
+        ) : (
+          archiveTrigger
+        )}
 
         <PopoverContent
           finalFocus={detailed ? false : triggerRef}

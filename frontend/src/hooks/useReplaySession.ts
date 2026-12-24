@@ -17,9 +17,16 @@ export function useReplaySession(
   const sessionRef = useRef<ReplaySession | undefined>(undefined)
   const abortRef = useRef<AbortController | undefined>(undefined)
   const generationRef = useRef(0)
+  const allowLocalAssetsRef = useRef(allowLocalAssets)
   const ratingConfigurationRef = useRef(ratingConfiguration)
   const [preprocessing, setPreprocessing] = useState(false)
   const [progress, setProgress] = useState(0)
+
+  useEffect(() => {
+    allowLocalAssetsRef.current = allowLocalAssets
+    const snapshot = sessionRef.current?.setAllowLocalAssets(allowLocalAssets)
+    if (snapshot) onSnapshot(snapshot)
+  }, [allowLocalAssets, onSnapshot])
 
   useEffect(() => {
     ratingConfigurationRef.current = ratingConfiguration
@@ -46,22 +53,25 @@ export function useReplaySession(
       setProgress(0)
       sessionRef.current?.dispose()
       const session = new ReplaySession(archive, {
-        allowLocalAssets,
+        allowLocalAssets: allowLocalAssetsRef.current,
         ratingConfiguration: ratingConfigurationRef.current,
       })
       sessionRef.current = session
       if (archive.frameCount > 0) onSnapshot(session.advanceTo(0))
       return archive
     },
-    [allowLocalAssets, onSnapshot]
+    [onSnapshot]
   )
 
-  const prepare = useCallback(async (input: ReplayPreprocessInput) => {
+  const prepare = useCallback(async (input: ReplayPreprocessInput, signal?: AbortSignal) => {
+    signal?.throwIfAborted()
     const generation = generationRef.current + 1
     generationRef.current = generation
     abortRef.current?.abort()
     const controller = new AbortController()
     abortRef.current = controller
+    const abort = () => controller.abort()
+    signal?.addEventListener("abort", abort, { once: true })
     setPreprocessing(true)
     setProgress(0)
     try {
@@ -76,6 +86,7 @@ export function useReplaySession(
       }
       return archive
     } finally {
+      signal?.removeEventListener("abort", abort)
       if (generationRef.current === generation) {
         setPreprocessing(false)
         setProgress(1)

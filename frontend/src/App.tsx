@@ -43,6 +43,8 @@ import { PlayerMatchDetailsPopup } from "@/components/PlayerMatchDetailsPopup"
 import { useMatchKits } from "@/hooks/useMatchKits"
 import { MatchKitSymbols } from "@/components/PlayerShirt"
 import { ThemeToggle } from "@/components/ThemeToggle"
+import { ArchivePicker } from "@/components/ArchivePicker"
+import { useMatchArchiveSelection } from "@/hooks/useMatchArchiveSelection"
 import { SettingsDialog } from "@/components/SettingsDialog"
 import { useTheme } from "@/components/theme-provider"
 import { useRealtimeMatch, type RealtimeFrame } from "@/api/realtimeMatch"
@@ -51,10 +53,6 @@ import {
   loadBackendUrl,
   saveBackendUrl,
 } from "@/api/backend"
-import { parseLocalArchive } from "@/api/localArchive"
-import { preprocessReplayArchive } from "@/api/replay/replayPreprocessor"
-import { buildInitialReplaySnapshot } from "@/api/replay/replaySession"
-import type { ReplayArchive } from "@/api/replay/replayTypes"
 import type {
   MatchSnapshot,
   TacticalEventFilterMode,
@@ -205,13 +203,7 @@ export function App() {
     v1,
     ratingConfiguration
   )
-  const [startupArchive, setStartupArchive] = useState<ReplayArchive>()
-  const [tacticalReplayFrames, setTacticalReplayFrames] = useState<
-    readonly RealtimeFrame[]
-  >([])
-  const [archiveError, setArchiveError] = useState("")
   const [draggingArchive, setDraggingArchive] = useState(false)
-  const [isDemoLoading, setIsDemoLoading] = useState(false)
   const [startupChecklistExpanded, setStartupChecklistExpanded] =
     useStoredPreference(
       "startupChecklist.expanded",
@@ -289,91 +281,36 @@ export function App() {
     const timer = window.setInterval(() => refreshLiveMovement((value) => value + 1), 5_000)
     return () => window.clearInterval(timer)
   }, [playerDetailsOverlay, replayMatch])
-  const fileInputRef = useRef<HTMLInputElement | null>(null)
-  const demoAbortRef = useRef<AbortController | null>(null)
   const showReplayFrame = useCallback((snapshot: MatchSnapshot) => {
     setReplayMatch(snapshot)
   }, [])
   const returnToLive = useCallback(() => setReplayMatch(null), [])
-  const prepareStartupArchive = useCallback(
-    async (buffer: ArrayBuffer, fileName: string) => {
-      if (!fileName.toLowerCase().endsWith(".fmlens")) {
-        throw new Error(t("timeline.chooseArchive"))
-      }
-      const parsed = await parseLocalArchive(buffer, fileName)
-      return preprocessReplayArchive({
-        summary: parsed.archive,
-        metadata: parsed.metadata,
-        metadataTimeline: parsed.metadataTimeline,
-        frames: parsed.frames,
-        ratingConfiguration: parsed.ratingConfiguration,
-      })
-    },
-    [t]
+  const archiveSelection = useMatchArchiveSelection({
+    api: v1,
+    replayMotionSource,
+    ratingConfiguration,
+    onReplayFrame: showReplayFrame,
+    onLive: returnToLive,
+  })
+  const tacticalReplayFrames = archiveSelection.frames
+  const { archiveError, busy: archiveBusy, fileInputRef, pickerProps } = archiveSelection
+  const isDemoLoading = archiveSelection.loading === "demo"
+  const archiveInput = (
+    <input
+      ref={fileInputRef}
+      type="file"
+      accept=".fmlens,application/octet-stream"
+      className="hidden"
+      onChange={(event) => {
+        const file = event.target.files?.[0]
+        if (file) {
+          setDraggingArchive(false)
+          void archiveSelection.openLocalArchive(file)
+        }
+        event.target.value = ""
+      }}
+    />
   )
-  const showStartupArchive = useCallback(
-    (archive: ReplayArchive) => {
-      setStartupArchive(archive)
-      setReplayMatch(
-        buildInitialReplaySnapshot(archive, {
-          allowLocalAssets: liveConnectionEnabled,
-          ratingConfiguration,
-        })
-      )
-    },
-    [liveConnectionEnabled, ratingConfiguration]
-  )
-  const openStartupArchive = useCallback(
-    async (file: File) => {
-      demoAbortRef.current?.abort()
-      demoAbortRef.current = null
-      setIsDemoLoading(false)
-      setDraggingArchive(false)
-      setArchiveError("")
-      try {
-        showStartupArchive(
-          await prepareStartupArchive(await file.arrayBuffer(), file.name)
-        )
-      } catch (error) {
-        setArchiveError(
-          error instanceof Error
-            ? error.message
-            : t("timeline.localArchiveReadFailed")
-        )
-      }
-    },
-    [prepareStartupArchive, showStartupArchive, t]
-  )
-  const openDemoArchive = useCallback(async () => {
-    const controller = new AbortController()
-    demoAbortRef.current?.abort()
-    demoAbortRef.current = controller
-    setArchiveError("")
-    setIsDemoLoading(true)
-    try {
-      const response = await fetch(__DEMO_ARCHIVE_URL__, {
-        signal: controller.signal,
-        cache: "force-cache",
-      })
-      if (!response.ok) throw new Error(`HTTP ${response.status}`)
-      const archive = await prepareStartupArchive(
-        await response.arrayBuffer(),
-        "online-demo.fmlens"
-      )
-      if (!controller.signal.aborted) showStartupArchive(archive)
-    } catch (error) {
-      if (!controller.signal.aborted) {
-        setArchiveError(t("timeline.demoArchiveReadFailed"))
-        console.error("Unable to load online demo archive", error)
-      }
-    } finally {
-      if (demoAbortRef.current === controller) {
-        demoAbortRef.current = null
-        setIsDemoLoading(false)
-      }
-    }
-  }, [prepareStartupArchive, showStartupArchive, t])
-  useEffect(() => () => demoAbortRef.current?.abort(), [])
   const applyBackendUrl = () => {
     try {
       const normalized = saveBackendUrl(backendUrlDraft)
@@ -659,17 +596,7 @@ export function App() {
                   </AccordionContent>
                 </AccordionItem>
               </Accordion>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".fmlens,application/octet-stream"
-                className="hidden"
-                onChange={(event) => {
-                  const file = event.target.files?.[0]
-                  if (file) void openStartupArchive(file)
-                  event.target.value = ""
-                }}
-              />
+              {archiveInput}
               <div
                 className={`mt-7 flex min-h-44 w-full max-w-sm flex-col items-center justify-center rounded-xl border border-dashed px-5 py-7 transition-colors ${draggingArchive ? "border-primary bg-primary/10" : "border-border bg-background/40"}`}
                 onDragEnter={(event) => {
@@ -688,8 +615,8 @@ export function App() {
                 onDrop={(event) => {
                   event.preventDefault()
                   const file = event.dataTransfer.files[0]
-                  if (file) void openStartupArchive(file)
-                  else setDraggingArchive(false)
+                  setDraggingArchive(false)
+                  if (file) void archiveSelection.openLocalArchive(file)
                 }}
               >
                 <span className="text-xs text-muted-foreground">
@@ -704,7 +631,7 @@ export function App() {
                         variant="outline"
                         className="min-w-32"
                         disabled={isDemoLoading}
-                        onClick={() => void openDemoArchive()}
+                        onClick={() => void archiveSelection.openDemoArchive(__DEMO_ARCHIVE_URL__)}
                       >
                         {isDemoLoading
                           ? t("timeline.loadingDemo")
@@ -719,17 +646,23 @@ export function App() {
                     type="button"
                     size="lg"
                     className="min-w-32"
-                    onClick={() => fileInputRef.current?.click()}
+                    onClick={pickerProps.onOpenLocalFile}
                   >
                     {t("timeline.openArchive")}
                   </Button>
                 </div>
               </div>
+              {archiveBusy && !isDemoLoading && (
+                <p role="status" className="mt-3 text-xs text-muted-foreground">
+                  {t("timeline.loading")}
+                </p>
+              )}
               {archiveError && (
                 <p className="mt-3 text-xs text-destructive">{archiveError}</p>
               )}
 
               <div className="mt-6 flex items-center gap-2">
+                <ArchivePicker {...pickerProps} trigger="icon" />
                 <ThemeToggle />
                 <SettingsDialog />
                 <LanguageSelect size="sm" className="h-8 w-28" />
@@ -1124,16 +1057,11 @@ export function App() {
               className={`${isChromeHidden ? "pointer-events-none absolute inset-x-0 bottom-0 h-[88px]" : "relative min-h-0"} overflow-hidden`}
             >
               <Card className="h-full min-h-0 border-transparent bg-transparent p-0 shadow-none">
+                {archiveInput}
                 <MatchTimeline
                   match={match}
-                  initialLocalArchive={startupArchive}
-                  localConnectionEnabled={liveConnectionEnabled && !!v1?.caps.archives}
-                  backendUrl={backendUrl}
-                  onReplayFrame={showReplayFrame}
-                  onReplayFramesChange={setTacticalReplayFrames}
+                  archiveSelection={archiveSelection}
                   replayMotionSource={replayMotionSource}
-                  ratingConfiguration={ratingConfiguration}
-                  onLive={returnToLive}
                 />
               </Card>
             </motion.div>
