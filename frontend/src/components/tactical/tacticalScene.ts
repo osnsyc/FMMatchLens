@@ -491,7 +491,8 @@ export function renderPointForEvent(
 
 export function buildShotChains(
   events: readonly TacticalEventPoint[],
-  selectedMetrics: Readonly<Record<string, boolean>>
+  selectedMetrics: Readonly<Record<string, boolean>>,
+  shotEventId?: string
 ): ShotChain[] {
   const ordered = [...events].sort((left, right) => {
     const leftOrder = left.sequenceIndex ?? left.tick
@@ -502,7 +503,11 @@ export function buildShotChains(
 
   for (let shotIndex = 0; shotIndex < ordered.length; shotIndex += 1) {
     const shot = ordered[shotIndex]
-    if (!isShotEvent(shot.nativeEventType) || !selectedMetrics[shot.metricId])
+    if (
+      (shotEventId != null && shot.id !== shotEventId) ||
+      !isShotEvent(shot.nativeEventType) ||
+      !selectedMetrics[shot.metricId]
+    )
       continue
 
     const previousActions: TacticalEventPoint[] = []

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import type { RealtimeFrame, RealtimePlayer } from "@/api/realtimeMatch"
 import { buildDribblePlayback } from "@/components/tactical/playback/builders/dribblePlayback"
+import { buildEventPlayback } from "@/components/tactical/playback/builders/eventPlayback"
 import {
   buildShotChainPlayback,
   isShotChainPlaybackTrigger,
@@ -276,6 +277,45 @@ describe("buildShotChainPlayback", () => {
         events: [chain.events[0], { ...chain.events[1], completionTick: 0 }],
       })
     ).toEqual({ startTick: 9, endTick: 11 })
+  })
+})
+
+describe("buildEventPlayback", () => {
+  it("plays an instantaneous interception with surrounding frames", () => {
+    const interception: TacticalEventPoint = {
+      ...event,
+      id: "interception-1",
+      metricId: "interceptions",
+      tick: 2,
+      completionTick: undefined,
+    }
+    const playback = buildEventPlayback(
+      interception,
+      [0, 1, 2, 3, 4, 5, 6, 7].map(frame),
+      new Map()
+    )
+
+    expect(playback?.id).toBe(interception.id)
+    expect(playback?.range).toEqual({ startTick: 0, endTick: 6 })
+    expect(playback?.frames.map((item) => item.tick)).toEqual([0, 1, 2, 3, 4, 5, 6])
+    expect(playback?.trail).toEqual({ target: "ball" })
+  })
+
+  it("includes the pass completion and its follow-through", () => {
+    const pass: TacticalEventPoint = {
+      ...event,
+      metricId: "passesCompleted",
+      tick: 10,
+      completionTick: 15,
+    }
+    const playback = buildEventPlayback(
+      pass,
+      [5, 6, 9, 10, 15, 19, 20].map(frame),
+      new Map()
+    )
+
+    expect(playback?.frames.map((item) => item.tick)).toEqual([6, 9, 10, 15, 19])
+    expect(buildEventPlayback(pass, [frame(10)], new Map())).toBeNull()
   })
 })
 

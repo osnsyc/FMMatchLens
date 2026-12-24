@@ -101,6 +101,7 @@ import type {
   MatchPlayer,
   MatchSnapshot,
   TacticalEventFilterMode,
+  TacticalEventPoint,
 } from "@/types/match"
 import { useTheme } from "@/components/theme-provider"
 import { cssVizTokens } from "@/theme/vizTokens"
@@ -109,6 +110,10 @@ import {
   buildDribblePlayback,
   DRIBBLE_PLAYBACK_SEARCH_RADIUS_TICKS,
 } from "@/components/tactical/playback/builders/dribblePlayback"
+import {
+  buildEventPlayback,
+  singleEventPlaybackTickRange,
+} from "@/components/tactical/playback/builders/eventPlayback"
 import {
   buildShotChainPlayback,
   isShotChainPlaybackTrigger,
@@ -386,19 +391,15 @@ export const TacticalBoard = memo(function TacticalBoard({
     () =>
       activeSelectedShotId == null
         ? emptyShotChains
-        : buildShotChains(filteredTacticalEvents, selectedMetrics).filter(
-            (chain) => chain.shotEventId === activeSelectedShotId
+        : buildShotChains(
+            filteredTacticalEvents,
+            selectedMetrics,
+            activeSelectedShotId
           ),
     [activeSelectedShotId, filteredTacticalEvents, selectedMetrics]
   )
   const selectDribble = useCallback(
-    (point: { id: string; tick: number }) => {
-      const event = filteredTacticalEvents.find(
-        (candidate) =>
-          candidate.id === point.id &&
-          candidate.metricId === "dribblesCompleted"
-      )
-      if (!event) return
+    (event: TacticalEventPoint) => {
       startPlayback({
         id: event.id,
         fromTick: Math.max(
@@ -422,7 +423,31 @@ export const TacticalBoard = memo(function TacticalBoard({
           ),
       })
     },
-    [filteredTacticalEvents, match.tacticalEvents, playerById, startPlayback]
+    [match.tacticalEvents, playerById, startPlayback]
+  )
+  const selectEvent = useCallback(
+    (event: TacticalEventPoint) => {
+      const range = singleEventPlaybackTickRange(event)
+      startPlayback({
+        id: event.id,
+        fromTick: range.startTick,
+        toTick: range.endTick,
+        build: (frames) =>
+          withPlaybackContext(
+            buildEventPlayback(event, frames, playerById),
+            match.tacticalEvents
+          ),
+        project: (frames) =>
+          buildPlaybackFrames(
+            frames,
+            0,
+            frames.length - 1,
+            playerById,
+            needsDisplayRotation(event)
+          ),
+      })
+    },
+    [match.tacticalEvents, playerById, startPlayback]
   )
   const selectShotChain = useCallback(
     (chain: ShotChain) => {
@@ -894,21 +919,35 @@ export const TacticalBoard = memo(function TacticalBoard({
                           id: "tactical-shot-chain-playback",
                           chainId: chain.id,
                         })
+                        return
                       }
-                      return
                     }
-                    if (hit.point.metricId === "dribblesCompleted") {
-                      setSelectedShotId(null)
-                      selectDribble(hit.point)
-                      return
-                    }
-                    if (hit.point.group === "shots") {
+                    const event = filteredTacticalEvents.find(
+                      (candidate) => candidate.id === hit.point.id
+                    )
+                    if (!event) return
+                    if (
+                      hit.point.group === "shots" &&
+                      event.id !== activeSelectedShotId &&
+                      buildShotChains(
+                        filteredTacticalEvents,
+                        selectedMetrics,
+                        event.id
+                      ).length > 0
+                    ) {
                       clearPlayback()
-                      setSelectedShotId(hit.point.id)
+                      setSelectedShotId(event.id)
                       emitExploreTourInteraction({
                         id: "tactical-shot-select",
-                        eventId: hit.point.id,
+                        eventId: event.id,
                       })
+                      return
+                    }
+                    setSelectedShotId(null)
+                    if (event.metricId === "dribblesCompleted") {
+                      selectDribble(event)
+                    } else {
+                      selectEvent(event)
                     }
                   }}
                   onEmptyClick={() => {
