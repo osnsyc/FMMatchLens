@@ -2,6 +2,13 @@
 ## Copy the values you want to change into:
 ## BepInEx/config/com.fmmatchlens.plugin.cfg
 
+[Hook]
+
+## Restart required. 0 keeps the original installation on module load.
+## Set to 10 to wait for 10 consecutive seconds in the interactive main menu.
+## Stay in the menu until capture starts. Leaving early resets the wait.
+MainMenuStableSeconds = 0
+
 [Logging]
 
 ## release: key lifecycle events, warnings, and errors only

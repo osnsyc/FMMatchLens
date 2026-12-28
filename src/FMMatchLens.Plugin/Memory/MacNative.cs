@@ -79,6 +79,24 @@ internal static class MacNative
         return best.Header;
     }
 
+    // Check the cached dyld slot during the stable window instead of decoding every image path per frame.
+    internal static Func<nint> CreateGamePluginProbe()
+    {
+        nint header = 0;
+        uint slot = 0;
+        return () =>
+        {
+            if (header != 0 && slot < _dyld_image_count() && _dyld_get_image_header(slot) == header) return header;
+            header = FindGamePlugin(out _, out _);
+            if (header == 0) return 0;
+            var count = _dyld_image_count();
+            for (slot = 0; slot < count; slot++)
+                if (_dyld_get_image_header(slot) == header) return header;
+            header = 0;
+            return 0;
+        };
+    }
+
     /// <summary>Path of the loaded image whose mach_header is at <paramref name="header"/>.</summary>
     public static string GetImagePath(nint header)
     {

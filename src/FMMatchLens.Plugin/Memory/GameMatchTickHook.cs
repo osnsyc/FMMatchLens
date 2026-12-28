@@ -130,6 +130,10 @@ internal sealed partial class GameMatchTickHook : IDisposable
     public bool IsStarted => _started;
     public bool ShouldRetry => !_buildRejected;
 
+    internal static Func<nint> CreateModuleProbe() => MacNative.IsMacOS
+        ? MacNative.CreateGamePluginProbe()
+        : () => OperatingSystem.IsWindows() ? GetModuleHandle("game_plugin.dll") : 0;
+
     public bool Start(bool logModuleNotLoaded = true)
     {
         if (_started)

@@ -28,6 +28,7 @@ public sealed class Plugin : BasePlugin
     private GameGraphicsResolver? _graphicsAssets;
     private GraphicsPump? _graphicsPump;
     private Timer? _hookRetryTimer;
+    private HookInstallPump? _hookInstallPump;
     private MemoryUsageMonitor? _memoryUsageMonitor;
     private int _isInstallingHook;
 
@@ -134,24 +135,90 @@ public sealed class Plugin : BasePlugin
         }
         _gameMatchTickHook = new GameMatchTickHook(realtimeTimeline, _startup, captureOptions);
         PluginLogger.Info($"Match capture options: {captureOptions}; realtime dashboard uses live paired instances.");
-        if (_gameMatchTickHook.Start())
+        var stableSeconds = options.MainMenuStableSeconds.Value;
+        if (stableSeconds > 0)
+        {
+            WaitForMainMenu(stableSeconds);
+        }
+        else if (!TryFinishHookInstallation(logModuleNotLoaded: true))
+        {
+            PluginLogger.Info("GAME_MATCH tick hook will retry while game_plugin.dll build detection is pending.");
+            _hookRetryTimer = new Timer(
+                _ => TryInstallGameMatchTickHook(),
+                null,
+                TimeSpan.FromSeconds(1),
+                TimeSpan.FromSeconds(1));
+        }
+    }
+
+    private void WaitForMainMenu(int seconds)
+    {
+        var gate = new MainMenuHookGate(seconds, GameMatchTickHook.CreateModuleProbe(), PluginLogger.Info);
+        try
+        {
+            _hookInstallPump = AddComponent<HookInstallPump>();
+            HookInstallPump.Step = () => UpdateHookInstallation(gate);
+            PluginLogger.Info($"GAME_MATCH deferred hook scheduled on Unity Update with a {seconds}s main menu delay.");
+        }
+        catch (Exception ex)
+        {
+            PluginLogger.Warning($"GAME_MATCH deferred hook could not start the Unity Update pump: {ex}");
+            FailDeferredInstallation();
+        }
+    }
+
+    private void UpdateHookInstallation(MainMenuHookGate gate)
+    {
+        lock (_hookGate)
+        {
+            if (_hookInstallPump is null) return;
+            try
+            {
+                if (!gate.Ready(Environment.TickCount64)) return;
+                PluginLogger.Info("GAME_MATCH deferred hook main menu window satisfied. Installing on Unity Update.");
+                if (!TryFinishHookInstallation(logModuleNotLoaded: false)) return;
+            }
+            catch (Exception ex)
+            {
+                PluginLogger.Warning($"GAME_MATCH deferred hook failed on Unity Update: {ex}");
+                FailDeferredInstallation();
+                return;
+            }
+            StopHookInstallPump();
+        }
+    }
+
+    private void FailDeferredInstallation()
+    {
+        // Missing UI bindings or an unavailable Update pump must never trigger an early install.
+        _startup.SetHook(StartupStatus.Failed, StartupReason.HookInstallFailed);
+        _queries?.SetAvailability(LensAvailability.Unavailable);
+        StopHookInstallPump();
+    }
+
+    private void StopHookInstallPump()
+    {
+        HookInstallPump.Step = null;
+        var pump = _hookInstallPump;
+        _hookInstallPump = null;
+        if (pump is not null) unity::UnityEngine.Object.Destroy(pump);
+    }
+
+    // Only a missing game module permits another attempt, regardless of the scheduler.
+    private bool TryFinishHookInstallation(bool logModuleNotLoaded)
+    {
+        if (_gameMatchTickHook is null) return true;
+        if (_gameMatchTickHook.Start(logModuleNotLoaded))
         {
             _queries?.SetAvailability(LensAvailability.Ready);
-            _archiveStore.StartDatabase();
+            _archiveStore?.StartDatabase();
         }
         else
         {
-            if (!_gameMatchTickHook.ShouldRetry) _queries?.SetAvailability(LensAvailability.Unavailable);
-            if (_gameMatchTickHook.ShouldRetry)
-            {
-                PluginLogger.Info("GAME_MATCH tick hook will retry while game_plugin.dll build detection is pending.");
-                _hookRetryTimer = new Timer(
-                    _ => TryInstallGameMatchTickHook(),
-                    null,
-                    TimeSpan.FromSeconds(1),
-                    TimeSpan.FromSeconds(1));
-            }
+            if (_gameMatchTickHook.ShouldRetry) return false;
+            _queries?.SetAvailability(LensAvailability.Unavailable);
         }
+        return true;
     }
 
     public override bool Unload()
@@ -162,6 +229,7 @@ public sealed class Plugin : BasePlugin
         _hookRetryTimer = null;
         lock (_hookGate)
         {
+            StopHookInstallPump();
             StopSdk();
             _apiServer?.Stop();
             _gameMatchTickHook?.Stop();
@@ -210,16 +278,8 @@ public sealed class Plugin : BasePlugin
 
         try
         {
-            if (_gameMatchTickHook.Start(false))
+            if (TryFinishHookInstallation(logModuleNotLoaded: false))
             {
-                _queries?.SetAvailability(LensAvailability.Ready);
-                _archiveStore?.StartDatabase();
-                _hookRetryTimer?.Dispose();
-                _hookRetryTimer = null;
-            }
-            else if (!_gameMatchTickHook.ShouldRetry)
-            {
-                _queries?.SetAvailability(LensAvailability.Unavailable);
                 _hookRetryTimer?.Dispose();
                 _hookRetryTimer = null;
             }

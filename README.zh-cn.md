@@ -204,6 +204,9 @@ Football Manager 2026/
 请先关闭游戏，再使用记事本或其他纯文本编辑器修改该文件。仓库同时提供了可直接参考的 [完整配置示例](config/com.fmmatchlens.plugin.cfg.example)：
 
 ```ini
+[Hook]
+MainMenuStableSeconds = 0
+
 [Capture]
 CaptureNonFirstTeams = false
 CaptureNonLiveMatches = false
@@ -222,6 +225,7 @@ QueueCapacity = 8
 
 | 配置项 | 默认值 | 说明 |
 | --- | --- | --- |
+| `Hook.MainMenuStableSeconds` | `0` | `0` 保留模块加载后安装的原有方式。设为 `10` 后，主菜单连续可交互 10 秒时在 Unity 主线程安装。加载画面、阻塞弹窗或主循环长时间停顿会重置计时。请等 Hook 就绪再离开菜单，提前离开会让比赛采集和可选的 SQLite 初始化继续等待，直到再次满足条件。 |
 | `Capture.CaptureNonFirstTeams` | `false` | 允许采集非 Live 双实例且双方均为非一线队（青年队、预备队等）的比赛，适用于 mode 0 和 mode 1；mode 1 还需开启 `CaptureDetailedMatches`。Live 双实例捕获始终开启。 |
 | `Capture.CaptureNonLiveMatches` | `false` | 额外采集 Live 双实例以外、至少一方为一线队的 mode 0 比赛。 |
 | `Capture.CaptureDetailedMatches` | `false` | 采集全细节模拟的 mode 1 比赛；双方均为非一线队时，还需开启 `CaptureNonFirstTeams`。 |

@@ -203,6 +203,9 @@ After its first successful load, the plugin creates:
 Close the game before editing this file with Notepad or another plain-text editor. The repository also includes a [complete configuration example](config/com.fmmatchlens.plugin.cfg.example):
 
 ```ini
+[Hook]
+MainMenuStableSeconds = 0
+
 [Capture]
 CaptureNonFirstTeams = false
 CaptureNonLiveMatches = false
@@ -221,6 +224,7 @@ QueueCapacity = 8
 
 | Setting | Default | Description |
 | --- | --- | --- |
+| `Hook.MainMenuStableSeconds` | `0` | Keep `0` for installation on module load. Set `10` to install on the Unity thread after 10 continuous seconds in the interactive main menu. Loading screens, dialogs and long frame stalls restart the wait. Stay in the menu until the hook is ready. Leaving early keeps capture and optional SQLite startup pending until the next qualifying visit. |
 | `Capture.CaptureNonFirstTeams` | `false` | Allow non-live matches where both teams are non-first teams (reserves/youth), in mode 0 and mode 1. Mode 1 also requires `CaptureDetailedMatches`. Live paired capture remains enabled. |
 | `Capture.CaptureNonLiveMatches` | `false` | Additionally archive mode 0 matches with at least one first team outside live paired capture. |
 | `Capture.CaptureDetailedMatches` | `false` | Additionally archive mode 1 matches simulated at full detail. If both teams are non-first teams, `CaptureNonFirstTeams` must also be enabled. |

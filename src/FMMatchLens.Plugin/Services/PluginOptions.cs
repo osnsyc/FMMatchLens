@@ -14,6 +14,8 @@ internal sealed class PluginOptions
             "Expose the experimental managed v1 read-only provider to installed mods. Restart required.");
         EnableHttp = config.Bind("Http", "Enabled", true,
             "Start the dashboard HTTP and WebSocket listener. Independent of the SDK. Restart required.");
+        MainMenuStableSeconds = config.Bind("Hook", "MainMenuStableSeconds", 0,
+            "Restart required. 0 keeps the original installation on module load. A positive value (e.g. 10) waits for that many uninterrupted seconds in the interactive main menu before installing on the Unity thread. Stay there until capture starts.");
         EnableSqliteDatabase = config.Bind("Archive", "EnableSqliteDatabase", false,
             "Restart required. Enable the shared SQLite archive database and server-side Match Library search. Initialization runs in the background after capture-hook installation; scans incrementally index new/changed .fmlens files across restarts.");
         CaptureNonFirstTeams = config.Bind("Capture", "CaptureNonFirstTeams", false,
@@ -56,6 +58,7 @@ internal sealed class PluginOptions
     public ConfigEntry<LensCapabilities> DisabledModules { get; }
     public ConfigEntry<bool> EnableSdk { get; }
     public ConfigEntry<bool> EnableHttp { get; }
+    public ConfigEntry<int> MainMenuStableSeconds { get; }
     public ConfigEntry<string> LogMode { get; }
     public ConfigEntry<bool> EnableSqliteDatabase { get; }
     public ConfigEntry<bool> CaptureNonFirstTeams { get; }
