@@ -8,6 +8,7 @@ import { Logo } from "./presentation"
 import type { MatchArchive } from "./types"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { UserIcon } from "@hugeicons/core-free-icons"
+import { ratingFillClass } from "@/lib/ratingPresentation"
 
 function TeamName({ name }: { name: string }) {
   const viewportRef = useRef<HTMLSpanElement>(null)
@@ -204,7 +205,7 @@ function PlayerOfTheMatch({ match }: { match: MatchArchive }) {
       ) : (
         <div className="rounded-[var(--radius-control)] border bg-card p-2.5">
           <div className="flex items-center gap-2.5">
-            <Avatar size="lg">
+            <Avatar size="lg" photo="compact">
               <AvatarImage src={p.portraitUrl} alt={p.name} />
               <AvatarFallback>
                 <HugeiconsIcon icon={UserIcon} className="size-6" />
@@ -219,7 +220,7 @@ function PlayerOfTheMatch({ match }: { match: MatchArchive }) {
               </div>
             </div>
             <span
-              className="rounded-[var(--radius-control)] bg-status-positive/10 px-2 py-1 font-mono text-lg font-semibold text-status-positive tabular-nums"
+              className={`rounded-[var(--radius-control)] bg-status-positive/10 px-2 py-1 font-mono text-lg font-semibold text-status-positive tabular-nums ${ratingFillClass(p.rating)}`}
               title={t("matchLibrary.matchRating")}
             >
               {p.rating.toFixed(1)}

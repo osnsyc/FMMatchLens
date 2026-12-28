@@ -495,7 +495,7 @@ export function App() {
   if (!match) {
     return (
       <ConnectionContext.Provider value={connection}>
-      <main className="relative flex min-h-svh w-full items-center justify-center overflow-auto bg-background p-6">
+      <main data-app-surface="startup" className="relative flex min-h-svh w-full items-center justify-center overflow-auto bg-background p-6">
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_25%,color-mix(in_oklch,var(--primary)_18%,transparent),transparent_38%)]" />
         <div className="relative flex w-full max-w-lg flex-col items-center [--startup-checklist-gap:3rem] [--startup-checklist-highlight:color-mix(in_oklch,var(--primary)_75%,var(--foreground))]">
           <StartupStatus
@@ -749,7 +749,7 @@ export function App() {
 
   return (
     <ConnectionContext.Provider value={connection}>
-    <main className="scrollbar-hidden h-svh w-full overflow-auto bg-background p-4 sm:p-6">
+    <main data-app-surface="match" className="scrollbar-hidden h-svh w-full overflow-auto bg-background p-4 sm:p-6">
       <MatchKitSymbols kits={kits} />
       {exploreTour.Tour}
       {exploreTour.spotlightLayer}
@@ -816,6 +816,7 @@ export function App() {
               {/* Home squad */}
               <Card
                 data-squad-panel
+                surface="roster"
                 data-tour="squad-panel"
                 data-side="home"
                 className="min-h-0 min-w-0 overflow-hidden p-0"
@@ -999,6 +1000,7 @@ export function App() {
               {/* Away squad */}
               <Card
                 data-squad-panel
+                surface="roster"
                 data-tour="squad-panel"
                 data-side="away"
                 className="min-h-0 min-w-0 overflow-hidden p-0"

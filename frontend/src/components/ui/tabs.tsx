@@ -101,7 +101,7 @@ function TabsTrigger({
           transition={{ type: "spring", duration: 0.32, bounce: 0.1 }}
         />
       )}
-      {children}
+      <span data-option-label>{children}</span>
     </TabsPrimitive.Tab>
   )
 }

@@ -290,6 +290,7 @@ export default {
     opta: "Opta Inspired",
     sofascore: "Sofascore Inspired",
     wyscout: "Wyscout Inspired",
+    jonukasPaper: "Jonukas Paper",
   },
   scheme: {
     label: "Color scheme",

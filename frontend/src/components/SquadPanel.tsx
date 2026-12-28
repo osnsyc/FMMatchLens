@@ -1,5 +1,6 @@
 import { useStoredChoice } from "@/hooks/useStoredPreference"
 import { playerStatPosition } from "@/lib/playerStatPosition"
+import { ratingFillClass } from "@/lib/ratingPresentation"
 import { defaultKeyStatOrder, defaultKeyStatSelection, keyStatColumns, playerStatColumns, playerStatGroups, type PlayerMetric, type StatGroupId } from "@/lib/playerStatMetrics"
 import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react"
 import { useTranslation } from "react-i18next"
@@ -452,6 +453,8 @@ export const SquadPanel = memo(function SquadPanel({
         >
         <div className="flex size-7 shrink-0 items-center justify-center sm:size-8">
           <Avatar
+            photo="compact"
+            teamColor={resolvedTeamColor}
             className="
               size-6
               ring-1 ring-border
@@ -823,14 +826,15 @@ const PlayerProfileHover = memo(function PlayerProfileHover({
         align="start"
         alignOffset={-8}
         showArrow={false}
+        surface="bare"
         data-player-profile-popup
         className="max-w-none bg-transparent p-0 text-card-foreground shadow-none [animation:none]"
       >
         <Card className="w-[42rem] max-w-[calc(100vw-2rem)] gap-0 border border-border/80 py-0 shadow-2xl">
           <CardHeader className="grid min-h-28 grid-cols-[7rem_minmax(0,1fr)] gap-0 overflow-hidden bg-muted/35 p-0">
-            <Avatar className="h-28 w-28 rounded-none after:hidden">
+            <Avatar photo="profile" sheen teamColor={teamColor} className="h-28 w-28 rounded-none after:hidden">
               {player.portraitUrl && <AvatarImage src={player.portraitUrl} alt={player.name} className="rounded-none object-cover" />}
-              <AvatarFallback className="rounded-none bg-transparent text-lg font-bold" style={{ color: teamColor }}>{initials(player.name)}</AvatarFallback>
+              <AvatarFallback className="rounded-none bg-transparent text-lg font-bold">{initials(player.name)}</AvatarFallback>
             </Avatar>
             <div className="grid min-w-0 grid-rows-[auto_1fr]">
               <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_min(20rem,68%)] items-center gap-3 px-3 pb-2 pt-3">
@@ -985,6 +989,7 @@ function PlayerDetailsTrigger({
         hover:bg-muted/70 focus-visible:ring-2 focus-visible:ring-ring/60
         sm:w-10
         ${ratingClass(player.rating)}
+        ${ratingFillClass(player.rating)}
       `}
       onPointerEnter={(event) => {
         event.currentTarget.style.boxShadow = `inset 0 0 0 1px ${teamColor}`
@@ -1146,9 +1151,9 @@ function ComparisonPlayerHeader({
   const { t, i18n } = useTranslation()
   const nation = nationDisplay(player.profile?.nationUid, i18n.resolvedLanguage ?? i18n.language)
   const avatar = (
-    <Avatar className={`${side === "right" ? "order-2" : ""} h-28 w-28 rounded-none after:hidden`}>
+    <Avatar photo="profile" teamColor={color} className={`${side === "right" ? "order-2" : ""} h-28 w-28 rounded-none after:hidden`}>
       {player.portraitUrl && <AvatarImage src={player.portraitUrl} alt={player.name} className="rounded-none object-cover" />}
-      <AvatarFallback className="rounded-none bg-transparent text-lg font-bold" style={{ color }}>{initials(player.name)}</AvatarFallback>
+      <AvatarFallback className="rounded-none bg-transparent text-lg font-bold">{initials(player.name)}</AvatarFallback>
     </Avatar>
   )
   const details = (
@@ -2008,7 +2013,7 @@ function TeamStatsDrawer({
     >
       <DrawerContent
         data-tour="player-data-drawer"
-        className="scrollbar-hidden !bottom-auto !m-0 gap-0 overflow-hidden !rounded-lg border-0 bg-card py-0 text-card-foreground shadow-none ring-1 ring-foreground/10 [--drawer-inset:0px]"
+        className="scrollbar-hidden !bottom-auto !m-0 gap-0 overflow-hidden rounded-lg border-0 bg-card py-0 text-card-foreground shadow-none ring-1 ring-foreground/10 [--drawer-inset:0px]"
         style={{
           top: rect.top,
           width,

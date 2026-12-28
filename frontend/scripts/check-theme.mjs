@@ -15,8 +15,10 @@ const presets = [
   ["sofascore-inspired/light", "src/styles/themes/sofascore-inspired.css", ':root[data-preset="sofascore-inspired"][data-scheme="light"]'],
   ["sofascore-inspired/dark", "src/styles/themes/sofascore-inspired.css", ':root[data-preset="sofascore-inspired"][data-scheme="dark"]'],
   ["wyscout-inspired", "src/styles/themes/wyscout-inspired.css", ':root[data-preset="wyscout-inspired"]'],
+  ["jonukas-paper/light", "src/styles/themes/jonukas.css", ':root[data-preset="jonukas-paper"][data-scheme="light"]'],
+  ["jonukas-paper/dark", "src/styles/themes/jonukas.css", ':root[data-preset="jonukas-paper"][data-scheme="dark"]'],
 ]
-const knownPresetIds = new Set(["fm", "opta-inspired", "sofascore-inspired", "wyscout-inspired"])
+const knownPresetIds = new Set(["fm", "opta-inspired", "sofascore-inspired", "wyscout-inspired", "jonukas-paper"])
 const failures = []
 
 function read(path) {
@@ -118,6 +120,25 @@ for (const [name, path, selector] of presets) {
   const values = declarations(selectorBlock(css, selector))
   const preview = declarations(selectorBlock(css, selector.replace(":root", "[data-theme-preview]")))
   checkAccessibility(name, selector.includes('[data-scheme="dark"]') ? "dark" : "light", values)
+  if (name.startsWith("jonukas-")) {
+    const shared = declarations(selectorBlock(css, ':root[data-preset="jonukas-paper"][data-contrast="normal"]'))
+    for (const token of ["paper-grain", "paper-desktop", "paper-edge-finish", "paper-marker-image"]) {
+      if (!values.has(token) && !shared.has(token)) failures.push(`${name} is missing --${token}`)
+    }
+    for (const [foreground, background] of [
+      ["text-primary", "surface-panel"], ["text-muted", "surface-panel"],
+      ["text-muted", "surface-page"], ["action-on-primary", "action-primary"],
+      ["action-on-primary", "action-primary-hover"], ["action-selected-text", "action-selected"],
+      ["status-positive", "surface-panel"], ["status-negative", "surface-panel"],
+      ["status-info", "surface-panel"], ["status-warning", "surface-panel"],
+    ]) {
+      const left = rgb(values.get(foreground) ?? "")
+      const right = rgb(values.get(background) ?? "")
+      if (!left || !right || contrast(left, right) < 4.5) {
+        failures.push(`${name} ${foreground}/${background} contrast is below 4.5:1`)
+      }
+    }
+  }
   for (const token of required) {
     if (!values.has(token)) failures.push(`${name} is missing --${token}`)
   }
@@ -139,9 +160,12 @@ for (const [name, path, selector] of presets) {
     ["viz-away-fallback", "surface-page", 3],
   ]) {
     // Inspired presets intentionally retain their own fixed brand/team colors.
-    if (!name.startsWith("fm/") && foreground.startsWith("viz-")) continue
-    const left = rgb(values.get(foreground) ?? "")
-    const right = rgb(values.get(background) ?? "")
+    if (!name.startsWith("fm/") && !name.startsWith("jonukas-") && foreground.startsWith("viz-")) continue
+    const foregroundToken = foreground === "pitch-line" && values.has("tactical-textured-pitch-line")
+      ? "tactical-textured-pitch-line"
+      : foreground
+    const left = rgb(values.get(foregroundToken) ?? "")
+    const right = rgb(values.get(`${background}-normal`) ?? values.get(background) ?? "")
     if (left && right && contrast(left, right) < minimum) {
       failures.push(`${name} ${foreground}/${background} contrast is below ${minimum}:1`)
     }

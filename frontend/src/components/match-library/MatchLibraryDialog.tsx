@@ -31,7 +31,7 @@ import {
   ViewIcon,
   MinimizeScreenIcon,
 } from "@hugeicons/core-free-icons"
-import { Button } from "@/components/ui/button"
+import { Button, NavigationButton } from "@/components/ui/button"
 import {
   Dialog,
   DialogContent,
@@ -65,7 +65,7 @@ import {
   type Scope,
   type SortKey,
 } from "./types"
-import { CompetitionLogo, LiveMatchLabel, Logo } from "./presentation"
+import { CompetitionLogo, Logo } from "./presentation"
 import { MatchPreview } from "./MatchPreview"
 import { DateRangePicker } from "./DateRangePicker"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -143,29 +143,6 @@ function Check({
       onClick={(e) => e.stopPropagation()}
       onCheckedChange={onChange}
     />
-  )
-}
-function Nav({
-  selected,
-  children,
-  onClick,
-}: {
-  selected: boolean
-  children: ReactNode
-  onClick: () => void
-}) {
-  return (
-    <button
-      type="button"
-      aria-current={selected ? "true" : undefined}
-      onClick={onClick}
-      className={cn(
-        "flex h-auto w-full min-w-0 items-center justify-start gap-2 rounded-[var(--radius-control)] border border-transparent px-2 py-1.5 text-left text-xs transition-none hover:bg-muted/60 active:translate-y-0 active:not-aria-[haspopup]:translate-y-0",
-        selected && "border-transparent bg-primary/8 text-foreground"
-      )}
-    >
-      {children}
-    </button>
   )
 }
 function MatchScoreboard({ match: m }: { match: MatchArchive }) {
@@ -641,35 +618,26 @@ export function MatchLibraryDialog({
         >
           <aside className="row-span-2 grid min-h-0 min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-subgrid border-r bg-background max-[760px]:text-[10px]">
             <div className="flex min-w-0 flex-col justify-center border-b px-2 py-1">
-              <Nav
+              <NavigationButton
+                label={t("matchLibrary.liveMatch")}
+                icon={<HugeiconsIcon icon={LiveStreaming01Icon} className="size-4 shrink-0 text-primary" />}
+                trailing={<span className="shrink-0 text-muted-foreground tabular-nums">· {liveClock}</span>}
                 selected={!selectedId}
                 onClick={() => {
                   onSelectLive()
                   onOpenChange(false)
                 }}
-              >
-                <HugeiconsIcon
-                  icon={LiveStreaming01Icon}
-                  className="size-4 shrink-0 text-primary"
-                />
-                <LiveMatchLabel title={t("matchLibrary.liveMatch")} clock={liveClock} />
-              </Nav>
+              />
               {localArchiveName && (
-                <Nav
+                <NavigationButton
+                  label={localArchiveName}
+                  icon={<HugeiconsIcon icon={FileUploadIcon} className="size-4 shrink-0" />}
                   selected={!!selectedId?.startsWith("local:")}
                   onClick={() => {
                     onSelectLocalArchive()
                     onOpenChange(false)
                   }}
-                >
-                  <HugeiconsIcon
-                    icon={FileUploadIcon}
-                    className="size-4 shrink-0"
-                  />
-                  <span className="min-w-0 flex-1 truncate" title={localArchiveName}>
-                    {localArchiveName}
-                  </span>
-                </Nav>
+                />
               )}
             </div>
             <div className="flex min-h-0 min-w-0 flex-col">
@@ -679,21 +647,20 @@ export function MatchLibraryDialog({
                     {t("matchLibrary.library")}
                   </h3>
                   {scopeOptions.map((s) => (
-                    <Nav
+                    <NavigationButton
                       key={s.value}
+                      label={s.label}
+                      icon={<HugeiconsIcon icon={s.icon} className="size-4 shrink-0" />}
                       selected={query.scope === s.value}
                       onClick={() =>
                         patch({ scope: s.value, competitionUid: null })
                       }
-                    >
-                      <HugeiconsIcon icon={s.icon} className="size-4 shrink-0" />
-                      <span className="min-w-0 flex-1 truncate">{s.label}</span>
-                      {query.scope === s.value && (
+                      trailing={query.scope === s.value && (
                         <span className="shrink-0 font-mono text-[10px] text-muted-foreground">
                           {result?.scopeCount.toLocaleString()}
                         </span>
                       )}
-                    </Nav>
+                    />
                   ))}
                 </section>
                 <section>
@@ -738,35 +705,26 @@ export function MatchLibraryDialog({
                   <h3 className="mb-1.5 px-2 text-[10px] font-medium tracking-wider wrap-anywhere text-muted-foreground uppercase">
                     {t("matchLibrary.competitions")}
                   </h3>
-                  <Nav
+                  <NavigationButton
+                    label={t("matchLibrary.allMatches")}
+                    icon={<HugeiconsIcon icon={FolderArchiveIcon} className="size-4 shrink-0" />}
                     selected={query.competitionUid === null}
                     onClick={() => patch({ competitionUid: null })}
-                  >
-                    <HugeiconsIcon
-                      icon={FolderArchiveIcon}
-                      className="size-4 shrink-0"
-                    />
-                    <span className="min-w-0 flex-1 truncate">
-                      {t("matchLibrary.allMatches")}
-                    </span>
-                    <span className="shrink-0 font-mono text-[10px] text-muted-foreground">
+                    trailing={<span className="shrink-0 font-mono text-[10px] text-muted-foreground">
                       {result?.scopeCount.toLocaleString()}
-                    </span>
-                  </Nav>
+                    </span>}
+                  />
                   {competitions.map((c) => (
-                    <Nav
+                    <NavigationButton
                       key={c.uid}
+                      label={c.name}
+                      icon={<CompetitionLogo competition={c} size={22} />}
                       selected={query.competitionUid === c.uid}
                       onClick={() => patch({ competitionUid: c.uid })}
-                    >
-                      <CompetitionLogo competition={c} size={22} />
-                      <span className="min-w-0 flex-1 truncate" title={c.name}>
-                        {c.name}
-                      </span>
-                      <span className="shrink-0 font-mono text-[10px] text-muted-foreground">
+                      trailing={<span className="shrink-0 font-mono text-[10px] text-muted-foreground">
                         {c.count.toLocaleString()}
-                      </span>
-                    </Nav>
+                      </span>}
+                    />
                   ))}
                 </section>
               </div>

@@ -87,6 +87,23 @@ describe("theme registry", () => {
 
   })
 
+  it("registers both color schemes for Paper", () => {
+    const id = "jonukas-paper"
+    const preset = getThemePreset(id)
+    expect(preset.id).toBe(id)
+    expect(preset.supportedSchemes).toEqual(["light", "dark"])
+    expect(preset.teamColorMode).toBe("source")
+    expect(isSchemeLocked(preset)).toBe(false)
+    expect(resolveScheme("system", "light", preset)).toBe("light")
+    expect(resolveScheme("system", "dark", preset)).toBe("dark")
+    expect(parseAppearance(JSON.stringify({ presetId: id })).presetId).toBe(id)
+  })
+
+  it("migrates saved Wood settings to Paper", () => {
+    expect(parseAppearance(JSON.stringify({ presetId: "jonukas-wood", schemePreference: "dark" })))
+      .toMatchObject({ presetId: "jonukas-paper", schemePreference: "dark" })
+  })
+
   it("rejects duplicate ids", () => {
     const preset: ThemePreset = {
       ...fm,

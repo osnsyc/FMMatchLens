@@ -184,7 +184,7 @@ function PlayerMatchDetailsCard(props: PlayerMatchDetailsProps) {
           style={{ width: 240 }}
         >
           <header className="relative grid min-h-0 grid-cols-[4rem_minmax(0,1fr)] overflow-hidden rounded-md border border-border/70 bg-muted/35">
-            <Avatar className="h-full min-h-16 w-16 rounded-none after:hidden">
+            <Avatar photo="profile" teamColor={teamColor} className="h-full min-h-16 w-16 rounded-none after:hidden">
               {player.portraitUrl && (
                 <AvatarImage
                   src={player.portraitUrl}
@@ -194,7 +194,6 @@ function PlayerMatchDetailsCard(props: PlayerMatchDetailsProps) {
               )}
               <AvatarFallback
                 className="rounded-none bg-transparent text-lg font-bold"
-                style={{ color: teamColor }}
               >
                 {initials(player.name)}
               </AvatarFallback>

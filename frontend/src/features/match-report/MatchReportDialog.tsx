@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { Dialog } from "@base-ui/react/dialog"
+import { DialogPopup } from "@/components/ui/dialog"
 import { useTranslation } from "react-i18next"
 import { Button } from "@/components/ui/button"
 import { MatchReport } from "./MatchReport"
@@ -34,7 +35,7 @@ export function MatchReportDialog({
     >
       <Dialog.Portal>
         <Dialog.Backdrop className="fixed inset-0 z-[120] bg-[var(--surface-overlay)]" />
-        <Dialog.Popup
+        <DialogPopup
           aria-describedby={undefined}
           className="fixed top-1/2 left-1/2 z-[121] flex h-[92dvh] -translate-x-1/2 -translate-y-1/2 flex-col gap-3 overflow-hidden rounded-2xl border border-border bg-card p-4 text-card-foreground shadow-2xl"
           style={{
@@ -50,7 +51,7 @@ export function MatchReportDialog({
             </Button>
           </div>
           <ReportPreview match={match} context={context} />
-        </Dialog.Popup>
+        </DialogPopup>
       </Dialog.Portal>
     </Dialog.Root>
   )

@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from "react"
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
 import { Dialog } from "@base-ui/react/dialog"
+import { DialogPopup } from "@/components/ui/dialog"
 import { useTranslation } from "react-i18next"
 import { HugeiconsIcon } from "@hugeicons/react"
 import {
@@ -169,7 +170,7 @@ export function SettingsDialog() {
       </HoverCardHint>
       <Dialog.Portal>
         <Dialog.Backdrop className="fixed inset-0 z-[120] bg-[var(--surface-overlay)] backdrop-blur-sm transition-opacity duration-200 data-ending-style:opacity-0 data-starting-style:opacity-0 motion-reduce:transition-none" />
-        <Dialog.Popup
+        <DialogPopup
           data-app-settings-dialog
           className="fixed top-1/2 left-1/2 z-[121] flex max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-[900px] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-3xl border border-border/60 bg-card/95 text-card-foreground shadow-2xl backdrop-blur-xl transition-[opacity,scale] duration-200 ease-out data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0 motion-reduce:transition-none sm:w-[calc(100%-3rem)]"
         >
@@ -581,7 +582,7 @@ export function SettingsDialog() {
               </div>
             </div>
           </div>
-        </Dialog.Popup>
+        </DialogPopup>
       </Dialog.Portal>
     </Dialog.Root>
   )

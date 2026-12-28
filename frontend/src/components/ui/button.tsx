@@ -1,6 +1,6 @@
 import { Button as ButtonPrimitive } from "@base-ui/react/button"
 import { cva, type VariantProps } from "class-variance-authority"
-import type { ComponentProps } from "react"
+import type { ComponentProps, ReactNode } from "react"
 
 import { cn } from "@/lib/utils"
 
@@ -71,4 +71,37 @@ function ButtonLink({
   )
 }
 
-export { Button, ButtonLink }
+function NavigationButton({
+  label,
+  selected,
+  icon,
+  trailing,
+  onClick,
+}: {
+  label: string
+  selected: boolean
+  icon?: ReactNode
+  trailing?: ReactNode
+  onClick: () => void
+}) {
+  return (
+    <button
+      type="button"
+      data-slot="navigation-button"
+      aria-current={selected ? "true" : undefined}
+      onClick={onClick}
+      className={cn(
+        "flex h-auto w-full min-w-0 items-center justify-start gap-2 rounded-[var(--radius-control)] border border-transparent px-2 py-1.5 text-left text-xs transition-none hover:bg-muted/60 active:translate-y-0 active:not-aria-[haspopup]:translate-y-0",
+        selected && "bg-primary/8 text-foreground"
+      )}
+    >
+      {icon}
+      <span className="min-w-0 flex-1 truncate" title={label}>
+        <span data-option-label>{label}</span>
+      </span>
+      {trailing}
+    </button>
+  )
+}
+
+export { Button, ButtonLink, NavigationButton }

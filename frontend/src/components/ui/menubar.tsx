@@ -87,6 +87,7 @@ function MenubarContent({
 
 function MenubarItem({
   className,
+  children,
   inset,
   variant = "default",
   ...props
@@ -101,7 +102,9 @@ function MenubarItem({
         className
       )}
       {...props}
-    />
+    >
+      {typeof children === "string" ? <span data-option-label>{children}</span> : children}
+    </DropdownMenuItem>
   )
 }
 
@@ -110,9 +113,11 @@ function MenubarCheckboxItem({
   children,
   checked,
   inset,
+  label,
   ...props
 }: React.ComponentProps<typeof DropdownMenuCheckboxItem> & {
   inset?: boolean
+  label?: React.ReactNode
 }) {
   return (
     <DropdownMenuCheckboxItem
@@ -126,6 +131,7 @@ function MenubarCheckboxItem({
       {...props}
     >
       {children}
+      {label != null && <span data-option-label>{label}</span>}
     </DropdownMenuCheckboxItem>
   )
 }
@@ -159,7 +165,7 @@ function MenubarRadioItem({
           <HugeiconsIcon icon={Tick02Icon} strokeWidth={2} />
         </MenuPrimitive.RadioItemIndicator>
       </span>
-      {children}
+      {typeof children === "string" ? <span data-option-label>{children}</span> : children}
     </MenuPrimitive.RadioItem>
   )
 }

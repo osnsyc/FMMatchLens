@@ -30,9 +30,10 @@ export function sanitizeAppearance(value: unknown): AppearanceSettings {
   const candidate = value && typeof value === "object"
     ? (value as Record<string, unknown>)
     : {}
+  const presetId = candidate.presetId === "jonukas-wood" ? "jonukas-paper" : candidate.presetId
   return {
-    presetId: isPresetId(candidate.presetId)
-      ? candidate.presetId
+    presetId: isPresetId(presetId)
+      ? presetId
       : defaultAppearance.presetId,
     schemePreference: oneOf(
       candidate.schemePreference,

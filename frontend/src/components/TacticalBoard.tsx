@@ -717,6 +717,7 @@ export const TacticalBoard = memo(function TacticalBoard({
                         <MenubarCheckboxItem
                           key={metric.id}
                           checked={selectedMetrics[metric.id]}
+                          label={metricLabel(metric)}
                           onCheckedChange={() => toggleMetric(metric)}
                         >
                           <MarkerGlyph
@@ -726,7 +727,6 @@ export const TacticalBoard = memo(function TacticalBoard({
                             color="var(--primary)"
                             size={16}
                           />
-                          <span>{metricLabel(metric)}</span>
                         </MenubarCheckboxItem>
                       ))}
                     </MenubarGroup>

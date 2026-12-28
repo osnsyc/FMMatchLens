@@ -289,6 +289,7 @@ export default {
     opta: "Opta Inspired",
     sofascore: "Sofascore Inspired",
     wyscout: "Wyscout Inspired",
+    jonukasPaper: "Jonukas 纸质",
   },
   scheme: {
     label: "明暗模式",

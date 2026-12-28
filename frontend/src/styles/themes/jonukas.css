@@ -1,0 +1,471 @@
+/* Paper surfaces and edges drawn with CSS, with Jonukas artwork for the marker. */
+@font-face {
+  font-family: "Jonukas Figtree";
+  src: url("/fonts/jonukas/figtree-400.ttf") format("truetype");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Jonukas Figtree";
+  src: url("/fonts/jonukas/figtree-500.ttf") format("truetype");
+  font-weight: 500;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Jonukas Barlow";
+  src: url("/fonts/jonukas/barlow-500.ttf") format("truetype");
+  font-weight: 500;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Jonukas Barlow";
+  src: url("/fonts/jonukas/barlow-600.ttf") format("truetype");
+  font-weight: 600;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Jonukas Barlow";
+  src: url("/fonts/jonukas/barlow-700.ttf") format("truetype");
+  font-weight: 700;
+  font-display: swap;
+}
+
+:root[data-preset="jonukas-paper"][data-scheme="light"], [data-theme-preview][data-preset="jonukas-paper"][data-scheme="light"] {
+  --font-preset-heading: "Jonukas Barlow", "Inter Variable", sans-serif;
+  --font-preset-sans: "Jonukas Figtree", "Inter Variable", sans-serif;
+  --surface-page: #e8e0d0;
+  --surface-panel: #efe9db;
+  --surface-panel-muted: #e3dac8;
+  --surface-popover: #f5efdf;
+  --surface-input: #e9e1d0;
+  --surface-overlay: rgb(28 26 22 / 58%);
+  --text-primary: #292720;
+  --text-secondary: #504b3f;
+  --text-muted: #554d40;
+  --text-inverse: #ffffff;
+  --border-subtle: #d4cbbb;
+  --border-default: #beb3a0;
+  --border-strong: #837b6c;
+  --border-focus: #0c639d;
+  --action-primary: #0b5789;
+  --action-primary-high-contrast: #084066;
+  --action-primary-hover: #08466f;
+  --action-on-primary: #ffffff;
+  --action-selected: #c4deec;
+  --action-selected-text: #084066;
+  --status-positive: #0d4507;
+  --status-negative: #bd0028;
+  --status-warning: #805100;
+  --status-info: #0c639d;
+  --viz-home-fallback: #0c639d;
+  --viz-away-fallback: #b33139;
+  --viz-series-1: #0c639d;
+  --viz-series-2: #b33139;
+  --viz-series-3: #39703e;
+  --viz-series-4: #a46b14;
+  --viz-series-5: #72568a;
+  --viz-grid: rgb(41 39 32 / 12%);
+  --viz-axis: var(--text-muted);
+  --formation-pitch-surface: transparent;
+  --formation-player-number: var(--surface-page);
+  --heatmap-pitch-surface: transparent;
+  --heatmap-player-number: var(--surface-page);
+  --tactical-pitch-surface: transparent;
+  --tactical-grass-light: #c3e4ba;
+  --tactical-grass-dark: #abd6a5;
+  --tactical-grass-light-normal: #3f844e;
+  --tactical-grass-dark-normal: #347343;
+  --tactical-textured-pitch-line: #e1ebd4;
+  --pitch-line: #526c56;
+  --pitch-zone: color-mix(in srgb, var(--action-primary) 10%, transparent);
+  --pitch-label: var(--text-secondary);
+  --event-important: #805100;
+  --event-contrast: #084066;
+  --event-marker-foreground: #ffffff;
+  --event-marker-shadow: rgb(28 26 22 / 45%);
+  --event-trajectory: var(--text-secondary);
+  --event-selected: var(--action-primary);
+  --event-historical: var(--text-muted);
+  --heatmap-stop-0: var(--surface-panel);
+  --heatmap-stop-1: #99d1f7;
+  --heatmap-stop-2: #42aaf0;
+  --heatmap-stop-3: #e6b953;
+  --heatmap-stop-4: #e57a39;
+  --heatmap-stop-5: #bd0028;
+  --effect-highlight: rgb(255 255 255 / 40%);
+  --effect-shadow: rgb(28 26 22 / 20%);
+  --effect-panel-glow: transparent;
+  --effect-card-glow: transparent;
+  --gradient-page: linear-gradient(120deg, #eae5da, #ded6c7 55%, #e9e1d2);
+  --gradient-control-active: linear-gradient(135deg, var(--action-primary), var(--action-primary-hover));
+  --radius: 0.125rem;
+  --player-status-tier-1: #d70303;
+  --player-status-tier-2: #b73905;
+  --player-status-tier-3: #a45f06;
+  --player-status-tier-4: #947505;
+  --player-status-tier-5: #797c09;
+  --player-status-tier-6: #4e7b12;
+  --player-status-tier-7: #287222;
+  --player-status-track: color-mix(in srgb, var(--text-primary) 12%, var(--surface-panel));
+  --player-condition-outline: color-mix(in srgb, var(--text-primary) 55%, var(--surface-panel));
+  --player-condition-divider: var(--surface-panel);
+  --surface-tour-overlay: rgb(28 26 22 / 82%);
+  --radius-control: 2px;
+  --radius-inset: 1px;
+  --radius-stat-bar: 1px;
+  --font-preset-data: var(--font-preset-heading);
+  --font-brand-weight: 700;
+  --font-scoreboard: var(--font-preset-heading);
+  --font-pitch-label: var(--font-preset-sans);
+  --slider-thumb-surface: #ffffff;
+  --tooltip-surface: var(--surface-popover);
+  --tooltip-foreground: var(--text-primary);
+  --tooltip-border: var(--border-default);
+  --pitch-line-width: 1.5px;
+  --pitch-control-contour: var(--pitch-line);
+  --pitch-control-contour-opacity: 0.18;
+  --pitch-control-contour-width: 1px;
+}
+
+:root[data-preset="jonukas-paper"][data-scheme="dark"], [data-theme-preview][data-preset="jonukas-paper"][data-scheme="dark"] {
+  --font-preset-heading: "Jonukas Barlow", "Inter Variable", sans-serif;
+  --font-preset-sans: "Jonukas Figtree", "Inter Variable", sans-serif;
+  --surface-page: #232323;
+  --surface-panel: #36312c;
+  --surface-panel-muted: #413b34;
+  --surface-popover: #39342e;
+  --surface-input: #474036;
+  --surface-overlay: rgb(10 9 8 / 70%);
+  --text-primary: #f2ebda;
+  --text-secondary: #ddd4c5;
+  --text-muted: #bcb2a2;
+  --text-inverse: #1c1a16;
+  --border-subtle: #4a433b;
+  --border-default: #5e5549;
+  --border-strong: #847768;
+  --border-focus: #539dce;
+  --action-primary: #4c96c4;
+  --action-primary-high-contrast: #b6def9;
+  --action-primary-hover: #60a7d1;
+  --action-on-primary: #1c1a16;
+  --action-selected: #1d405a;
+  --action-selected-text: #aacde6;
+  --status-positive: #77d477;
+  --status-negative: #ff8795;
+  --status-warning: #f0c86b;
+  --status-info: #6baad5;
+  --viz-home-fallback: #539dce;
+  --viz-away-fallback: #ff8795;
+  --viz-series-1: #539dce;
+  --viz-series-2: #ff8795;
+  --viz-series-3: #77d477;
+  --viz-series-4: #f0c86b;
+  --viz-series-5: #c2a3de;
+  --viz-grid: rgb(242 235 218 / 10%);
+  --viz-axis: var(--text-muted);
+  --formation-pitch-surface: transparent;
+  --formation-player-number: var(--surface-page);
+  --heatmap-pitch-surface: transparent;
+  --heatmap-player-number: var(--surface-page);
+  --tactical-pitch-surface: transparent;
+  --tactical-grass-light: #24513c;
+  --tactical-grass-dark: #1b4332;
+  --tactical-grass-light-normal: #275d3c;
+  --tactical-grass-dark-normal: #1e4e31;
+  --tactical-textured-pitch-line: #b5c9ae;
+  --pitch-line: #e1e4ce;
+  --pitch-zone: color-mix(in srgb, var(--action-primary) 10%, transparent);
+  --pitch-label: var(--text-secondary);
+  --event-important: #f0c86b;
+  --event-contrast: #f2ebda;
+  --event-marker-foreground: #1c1a16;
+  --event-marker-shadow: rgb(0 0 0 / 70%);
+  --event-trajectory: var(--text-secondary);
+  --event-selected: var(--action-primary);
+  --event-historical: var(--text-muted);
+  --heatmap-stop-0: var(--surface-panel);
+  --heatmap-stop-1: #144c71;
+  --heatmap-stop-2: #36a5ef;
+  --heatmap-stop-3: #e7d16a;
+  --heatmap-stop-4: #ff9e4f;
+  --heatmap-stop-5: #ff657a;
+  --effect-highlight: rgb(242 235 218 / 10%);
+  --effect-shadow: rgb(0 0 0 / 50%);
+  --effect-panel-glow: transparent;
+  --effect-card-glow: transparent;
+  --gradient-page: linear-gradient(120deg, #2f2c27, #24211e 55%, #302b24);
+  --gradient-control-active: linear-gradient(135deg, var(--action-primary), var(--action-primary-hover));
+  --radius: 0.125rem;
+  --player-status-tier-1: #ff4164;
+  --player-status-tier-2: #ff7947;
+  --player-status-tier-3: #f5a207;
+  --player-status-tier-4: #e2cc55;
+  --player-status-tier-5: #b8ce55;
+  --player-status-tier-6: #91d257;
+  --player-status-tier-7: #4eeb3d;
+  --player-status-track: color-mix(in srgb, var(--text-primary) 12%, var(--surface-panel));
+  --player-condition-outline: color-mix(in srgb, var(--text-primary) 55%, var(--surface-panel));
+  --player-condition-divider: var(--surface-panel);
+  --surface-tour-overlay: rgb(0 0 0 / 82%);
+  --radius-control: 2px;
+  --radius-inset: 1px;
+  --radius-stat-bar: 1px;
+  --font-preset-data: var(--font-preset-heading);
+  --font-brand-weight: 700;
+  --font-scoreboard: var(--font-preset-heading);
+  --font-pitch-label: var(--font-preset-sans);
+  --slider-thumb-surface: #f2ebda;
+  --tooltip-surface: var(--surface-popover);
+  --tooltip-foreground: var(--text-primary);
+  --tooltip-border: var(--border-default);
+  --pitch-line-width: 1.5px;
+  --pitch-control-contour: var(--pitch-line);
+  --pitch-control-contour-opacity: 0.18;
+  --pitch-control-contour-width: 1px;
+}
+:root[data-preset="jonukas-paper"] :is([data-slot="card-title"], [data-slot="card-header"]) {
+  font-family: var(--font-preset-heading);
+  font-weight: 600;
+  letter-spacing: 0.035em;
+}
+:root[data-preset="jonukas-paper"] .tabular-nums {
+  font-family: var(--font-preset-data);
+}
+:root[data-preset="jonukas-paper"][data-contrast="normal"] {
+  --paper-grain:
+    radial-gradient(ellipse at 20% 30%, rgb(from var(--text-primary) r g b / 2.3%) 0, transparent 64%) 0 0 / 5px 7px repeat,
+    radial-gradient(ellipse at 63% 71%, rgb(from var(--effect-highlight) r g b / calc(alpha * 0.13)) 0, transparent 58%) 1px 2px / 7px 11px repeat,
+    repeating-linear-gradient(117deg, transparent 0 2px, rgb(from var(--text-primary) r g b / 1.2%) 2px 3.1px, transparent 3.1px 5.5px);
+  --paper-desktop:
+    var(--paper-grain),
+    radial-gradient(ellipse at 40% 8%, var(--effect-highlight), transparent 68%),
+    radial-gradient(ellipse at 52% 43%, transparent 55%, rgb(from var(--effect-shadow) r g b / 13%)),
+    var(--gradient-page);
+  --paper-face-light: rgb(from var(--effect-highlight) r g b / calc(alpha * 0.35));
+  --paper-edge-light: rgb(from var(--effect-highlight) r g b / calc(alpha * 0.6));
+  --paper-edge-shadow: rgb(from var(--text-primary) r g b / 14%);
+  --paper-edge-finish:
+    inset 0 1px var(--paper-edge-light),
+    inset 1px 0 var(--paper-edge-light),
+    inset -1px -1px var(--paper-edge-shadow);
+  --paper-marker-image: url("/theme/jonukas/mark.webp");
+  --radius-paper-panel: 4px 2px 5px 3px / 3px 5px 2px 4px;
+  --effect-popup-shadow: 0 5px 14px var(--effect-shadow);
+  --player-photo-frame: #ede3cd;
+  --player-photo-border: #c4b69c;
+  --player-photo-ink: #1c1a16;
+  --player-photo-padding: 2px;
+  --player-photo-profile-padding: 6px;
+
+  body::before {
+    display: none;
+  }
+
+  [data-app-surface] {
+    background: var(--paper-desktop);
+  }
+
+  [data-slot="card"] {
+    --paper-binding: none;
+    background:
+      var(--paper-binding),
+      var(--paper-grain),
+      linear-gradient(152deg, var(--paper-face-light), transparent 68%),
+      var(--surface-panel);
+    border-color: var(--border-default);
+    border-radius: var(--radius-paper-panel);
+    box-shadow: var(--paper-edge-finish), 1px 2px 3px var(--effect-shadow);
+  }
+
+  [data-slot="card"]::before {
+    display: none;
+  }
+
+  [data-slot="card"][data-surface="roster"] {
+    --paper-binding-direction: to right;
+    --paper-binding: linear-gradient(
+      var(--paper-binding-direction),
+      var(--paper-edge-shadow), transparent 7px,
+      var(--paper-edge-light) 9px, transparent 13px
+    );
+  }
+
+  [data-slot="card"][data-surface="roster"][data-side="away"] {
+    --paper-binding-direction: to left;
+  }
+
+  :is(
+    [data-slot="drawer-popup"],
+    [data-slot="dialog-content"],
+    [data-slot="popover-content"],
+    [data-slot="dropdown-menu-content"],
+    [data-slot="dropdown-menu-sub-content"],
+    [data-slot="context-menu-content"],
+    [data-slot="context-menu-sub-content"],
+    [data-slot="menubar-content"],
+    [data-slot="menubar-sub-content"],
+    [data-slot="select-content"],
+    [data-slot="hover-card-content"],
+    [data-slot="tooltip-content"]:not([data-surface="bare"])
+  ) {
+    background:
+      var(--paper-grain),
+      linear-gradient(152deg, var(--paper-face-light), transparent 68%),
+      var(--surface-popover);
+    color: var(--popover-foreground);
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-paper-panel);
+    box-shadow: var(--paper-edge-finish), var(--effect-popup-shadow);
+    backdrop-filter: none;
+  }
+
+  [data-slot="tooltip-content"][data-surface="bare"] {
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
+    backdrop-filter: none;
+  }
+
+  [data-slot="tooltip-content"] [data-slot="kbd"] {
+    color: var(--popover-foreground);
+    background: var(--surface-panel-muted);
+  }
+
+  [data-slot="button"] {
+    border-radius: 3px 2px 4px 2px;
+  }
+
+  [data-slot="card-title"] {
+    color: var(--status-info);
+  }
+
+  [data-slot="card-title"]::before {
+    width: 3px;
+    border-radius: 50% 20% 35% 20%;
+    background: currentColor;
+    box-shadow: none;
+    transform: rotate(4deg);
+  }
+
+  :is(
+    [role="tab"][aria-selected="true"],
+    [data-slot="navigation-button"][aria-current="true"],
+    :is([data-slot="menubar-item"], [data-slot="menubar-checkbox-item"], [data-slot="menubar-radio-item"]):not([data-disabled]):is(:hover, :focus-visible, [data-highlighted], [aria-checked="true"], [data-state="checked"])
+  ) {
+    background: transparent;
+    border-color: transparent;
+    color: var(--text-primary);
+
+    &:not(:focus-visible) {
+      box-shadow: none;
+    }
+
+    > [data-option-label],
+    > span > [data-option-label] {
+      background: var(--paper-marker-image) left center / 100% 1em no-repeat;
+      color: var(--text-primary);
+    }
+  }
+
+  [data-slot="tabs-indicator"] {
+    display: none;
+  }
+
+  [data-slot="avatar"][data-photo] {
+    --photo-color: var(--player-photo-color, var(--status-info));
+    isolation: isolate;
+    align-self: center;
+    aspect-ratio: 1;
+    height: auto;
+    border: 1px solid var(--player-photo-border);
+    border-radius: 2px;
+    background: var(--player-photo-frame);
+    box-shadow: 1px 2px 3px var(--effect-shadow);
+    padding: var(--player-photo-padding);
+  }
+
+  [data-slot="avatar"][data-photo="profile"] {
+    padding: var(--player-photo-profile-padding);
+    transform: scale(0.87) rotate(-2deg);
+    box-shadow: 2px 4px 7px var(--effect-shadow);
+  }
+
+  [data-slot="avatar"][data-photo]::after {
+    display: none;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    [data-slot="avatar"][data-photo="profile"][data-sheen]::after {
+      content: "";
+      display: block;
+      position: absolute;
+      inset: calc(var(--player-photo-profile-padding) + 1px);
+      z-index: 1;
+      pointer-events: none;
+      border: 0;
+      border-radius: 0;
+      /* Brighten the portrait's midtones without laying white over the details. */
+      mix-blend-mode: soft-light;
+      background: linear-gradient(
+        117deg,
+        transparent 40%,
+        rgb(255 255 255 / 36%) 44%,
+        rgb(255 255 255 / 86%) 49%,
+        rgb(255 255 255 / 43%) 53%,
+        transparent 58%
+      ) 100% center / 280% 100% no-repeat;
+      animation: paper-avatar-sheen 720ms ease-out both;
+    }
+  }
+
+  [data-slot="avatar"][data-photo] :is([data-slot="avatar-image"], [data-slot="avatar-fallback"]) {
+    height: 100%;
+    min-width: 0;
+    width: 100%;
+    border-radius: 0;
+    background:
+      repeating-linear-gradient(125deg, transparent 0 7px, rgb(255 255 255 / 15%) 7px 8px, transparent 8px 13px),
+      linear-gradient(145deg, color-mix(in srgb, var(--photo-color) 45%, #f0ddad), color-mix(in srgb, var(--photo-color) 70%, #473d31));
+  }
+
+  [data-slot="avatar"][data-photo] [data-slot="avatar-fallback"] {
+    color: var(--player-photo-ink);
+    background-color: var(--player-photo-frame);
+    background-blend-mode: normal, screen;
+  }
+}
+
+@keyframes paper-avatar-sheen {
+  0% { background-position: 100% center; opacity: 0; }
+  16%, 68% { opacity: 1; }
+  100% { background-position: 0% center; opacity: 0; }
+}
+
+:root[data-preset="jonukas-paper"][data-contrast="normal"][data-color-vision="standard"] {
+  --tactical-grass-light: var(--tactical-grass-light-normal);
+  --tactical-grass-dark: var(--tactical-grass-dark-normal);
+  --rating-positive-surface: rgb(25 122 62);
+  --rating-negative-surface: #95453e;
+  --rating-neutral-surface: #d6cfc1;
+  --rating-neutral-ink: #393429;
+  --rating-strong-ink: #fff;
+
+  .tactical-pitch:has([data-pitch-texture]) {
+    --pitch-line: var(--tactical-textured-pitch-line);
+  }
+
+  .match-rating-positive {
+    background: var(--rating-positive-surface);
+    color: var(--rating-strong-ink);
+  }
+
+  .match-rating-neutral {
+    background: var(--rating-neutral-surface);
+    color: var(--rating-neutral-ink);
+  }
+
+  .match-rating-negative {
+    background: var(--rating-negative-surface);
+    color: var(--rating-strong-ink);
+  }
+}

@@ -321,6 +321,7 @@ export default {
       opta: "Opta tarzı",
       sofascore: "Sofascore tarzı",
       wyscout: "Wyscout tarzı",
+      jonukasPaper: "Jonukas Kâğıt",
     },
     scheme: {
       label: "Renk düzeni",

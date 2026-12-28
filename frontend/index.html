@@ -14,12 +14,14 @@
           "opta-inspired": ["light", "dark"],
           "sofascore-inspired": ["light", "dark"],
           "wyscout-inspired": ["light"],
+          "jonukas-paper": ["light", "dark"],
         }
         const defaults = { presetId: "fm", schemePreference: "dark", colorVision: "standard", contrast: "normal" }
         let stored = {}
         try { stored = JSON.parse(localStorage.getItem(key) || "{}") || {} } catch { stored = {} }
         const legacy = localStorage.getItem("theme")
-        const presetId = typeof stored.presetId === "string" && known[stored.presetId] ? stored.presetId : defaults.presetId
+        const requestedPreset = stored.presetId === "jonukas-wood" ? "jonukas-paper" : stored.presetId
+        const presetId = typeof requestedPreset === "string" && Object.hasOwn(known, requestedPreset) ? requestedPreset : defaults.presetId
         const preference = ["system", "light", "dark"].includes(stored.schemePreference)
           ? stored.schemePreference
           : (["system", "light", "dark"].includes(legacy) ? legacy : defaults.schemePreference)

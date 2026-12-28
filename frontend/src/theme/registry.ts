@@ -2,6 +2,7 @@ import { fmPreset } from "@/theme/presets/fm"
 import { optaInspiredPreset } from "@/theme/presets/opta-inspired"
 import { sofascoreInspiredPreset } from "@/theme/presets/sofascore-inspired"
 import { wyscoutInspiredPreset } from "@/theme/presets/wyscout-inspired"
+import { jonukasPaperPreset } from "@/theme/presets/jonukas"
 import type { ThemePreset } from "@/theme/types"
 
 export const DEFAULT_PRESET_ID = "fm"
@@ -25,6 +26,7 @@ export const themeRegistry = createThemeRegistry([
   optaInspiredPreset,
   sofascoreInspiredPreset,
   wyscoutInspiredPreset,
+  jonukasPaperPreset,
 ])
 
 export const themePresets = [...themeRegistry.values()]
