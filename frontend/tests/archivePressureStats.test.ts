@@ -6,6 +6,8 @@ import type {
 import { HistoricalDerivations } from "@/api/replay/replayDerivations"
 import { preprocessReplayArchive } from "@/api/replay/replayPreprocessor"
 import { ReplaySession } from "@/api/replay/replaySession"
+import { buildPressureMap, pressureMapStartTick } from "@/api/pressureMap"
+import { pressurePassRate, pressurePassSuccess } from "@/lib/pressureStatMetrics"
 import { frame, replayFixture } from "./replay/replayTestFixtures"
 
 function raw(
@@ -98,7 +100,7 @@ describe("incremental TTI statistics", () => {
       raw(4, 1),
       raw(5, 10),
     ]
-    const { teams, players, passPressure } = run(frames, [
+    const { teams, players, passPressure, positionedPasses } = run(frames, [
       pass(1),
       pass(2),
       pass(3),
@@ -116,6 +118,11 @@ describe("incremental TTI statistics", () => {
     })
     expect(players.get(1)).toEqual(teams.home)
     expect(passPressure).toEqual(new Map([[1, true], [2, false], [3, false], [4, true], [5, false]]))
+    const zones = buildPressureMap(positionedPasses, 0, "home")
+    expect(pressurePassRate(zones.home![10]!)).toBe(40)
+    expect(pressurePassSuccess(zones.home![10]!)).toBe(50)
+    expect(zones.home?.[0]).toBeUndefined()
+    expect(zones.away).toBeUndefined()
   })
   it("counts a pass once when two defenders are within the pressure threshold", () => {
     const frames = [raw(1), raw(2)]
@@ -142,7 +149,7 @@ describe("incremental TTI statistics", () => {
     }
   )
   it("excludes tagged restart passes and crosses from totals and pressure labels", () => {
-    const { teams, players, passPressure } = run(
+    const { teams, players, passPressure, positionedPasses } = run(
       Array.from({ length: 9 }, (_, i) => i === 0 ? raw(1, 1, null, 0) : raw(i + 1)),
       [
         pass(1, 8),
@@ -161,6 +168,47 @@ describe("incremental TTI statistics", () => {
     })
     expect(players.get(1)).toEqual(teams.home)
     expect(passPressure).toEqual(new Map([[5, true], [7, true], [8, true], [9, true]]))
+    expect(buildPressureMap(positionedPasses, 0).home?.[10]).toEqual(teams.home)
+  })
+  it("plots the trajectory origin with both teams attacking upwards, across changes of ends", () => {
+    const frames = [raw(1, 1), { ...raw(2, 1), period: 2 }, { ...raw(3, 1), period: 2 }]
+    const updates = [pass(1, 0, 12), pass(2, 0x100, 13), pass(3, 0, 7)]
+    for (const [index, update] of updates.entries()) {
+      const direction = index === 1 ? 1 : -1
+      const x = -34 * direction
+      const y = 52.5 * direction
+      // The event anchor is at midfield, away from the actual kick.
+      update.event.trajectoryStartLateralPosition = x
+      update.event.trajectoryStartLongitudinalPosition = y
+      for (const player of frames[index].players) {
+        player.x += x
+        player.y += y
+      }
+    }
+    updates[2].event.team = "away"
+    frames[2].players[0].team = "away"
+    frames[2].players[1].team = "home"
+    const { positionedPasses, periodStarts } = run(frames, updates)
+    const zones = buildPressureMap(positionedPasses, 0)
+    expect(zones.home?.[0]?.ordinary).toMatchObject({ total: 2, pressed: 2, pressedComplete: 1 })
+    expect(zones.away?.[0]?.ordinary).toMatchObject({ total: 1, pressed: 1, pressedComplete: 1 })
+    const half = buildPressureMap(positionedPasses, pressureMapStartTick("half", 2, 3, periodStarts))
+    expect(half.home?.[0]?.ordinary).toMatchObject({ total: 1, pressed: 1, pressedComplete: 0 })
+    expect(half.away?.[0]).toEqual(zones.away?.[0])
+  })
+  it("filters the last 15 minutes by elapsed capture ticks across a display clock reset", () => {
+    const firstHalf = { ...raw(11_000, 1), displayTick: 11_000 }
+    const secondHalf = { ...raw(11_200, 1), period: 2, displayTick: 10_800 }
+    const { positionedPasses, periodStarts } = run(
+      [firstHalf, secondHalf],
+      [pass(firstHalf.tick), pass(secondHalf.tick, 0x100, 13)],
+    )
+    const atBoundary = pressureMapStartTick("recent15", 2, 14_600, periodStarts)
+    expect(buildPressureMap(positionedPasses, atBoundary).home?.[10]?.ordinary.total).toBe(2)
+    const afterBoundary = pressureMapStartTick("recent15", 2, 14_601, periodStarts)
+    expect(buildPressureMap(positionedPasses, afterBoundary).home?.[10]?.ordinary).toMatchObject({
+      total: 1, pressed: 1, pressedComplete: 0,
+    })
   })
   it("applies the last event revision only and never borrows from a conflicting holder", () => {
     const { teams } = run(
@@ -201,6 +249,8 @@ describe("incremental TTI statistics", () => {
     const firstPass = pass(1, 0, 7)
     firstPass.event.completionTick = 3
     const revisedPass = pass(1, 0, 8, 1)
+    revisedPass.event.trajectoryStartLateralPosition = 0
+    revisedPass.event.trajectoryStartLongitudinalPosition = -1
     const restartRevision = pass(1, 16, 8, 2)
     const frames: RealtimeFrame[] = [
       { ...raw(1), momentumEventUpdates: [firstPass] },
@@ -218,6 +268,11 @@ describe("incremental TTI statistics", () => {
         teams: { home: { ordinary: { total, pressed: total, pressedComplete: completed } } },
         passPressure: new Map([[1, true]]),
       })
+      if (typeof stats === "object") {
+        const zones = buildPressureMap(stats.positionedPasses, pressureMapStartTick("half", 1, index + 1, stats.periodStarts))
+        expect(zones.home?.[completed ? 10 : 7]).toEqual(stats.teams.home)
+        expect(zones.home?.[completed ? 7 : 10]).toBeUndefined()
+      }
     }
     expectHome(0, 0, 0)
     expectHome(1, 0, 0)

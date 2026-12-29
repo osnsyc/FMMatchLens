@@ -121,6 +121,8 @@ const SpatialMapPanel = lazy(() =>
   }))
 )
 
+const spatialMapViews: readonly SpatialMapView[] = ["heatmap", "passMap", "press"]
+
 const layoutTransition = {
   duration: 0.2,
   ease: [0.2, 0, 0, 1],
@@ -214,7 +216,7 @@ export function App() {
     null
   )
   const [spatialMapView, setSpatialMapView] =
-    useStoredChoice<SpatialMapView>("spatialMap.view", "heatmap", ["heatmap", "passMap"])
+    useStoredChoice<SpatialMapView>("spatialMap.view", "heatmap", spatialMapViews)
   const [isChromeHidden, setIsChromeHidden] = useState(false)
   const isTacticalFocusMode = focusedPanel === "tactical"
   const [tacticalEventFilterMode, setTacticalEventFilterMode] =
@@ -471,7 +473,7 @@ export function App() {
         }
         case "mapMode":
           setSpatialMapView((current) =>
-            current === "heatmap" ? "passMap" : "heatmap"
+            spatialMapViews[(spatialMapViews.indexOf(current) + 1) % spatialMapViews.length]
           )
           break
         case "playback":
@@ -980,6 +982,7 @@ export function App() {
                     <div data-tour="heatmap-panel" className="h-full min-h-0">
                       <SpatialMapPanel
                         match={match}
+                        active={focusedPanel == null || focusedPanel === "heatmap"}
                         isFocusMode={focusedPanel === "heatmap"}
                         view={spatialMapView}
                         onViewChange={setSpatialMapView}

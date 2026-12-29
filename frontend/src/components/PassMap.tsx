@@ -47,7 +47,7 @@ type PassMapProps = {
   isFocusMode: boolean
   selectedTeam: TeamSide
   selectedRange: PositionHeatmapRange
-  onViewChange: (view: SpatialMapView) => void
+  onViewChange?: (view: SpatialMapView) => void
   onTeamChange: (team: TeamSide) => void
   onRangeChange: (range: PositionHeatmapRange) => void
 }
@@ -221,14 +221,18 @@ export const PassMap = memo(function PassMap({
     <section className="flex h-full min-h-0 flex-col overflow-hidden">
       <CardHeader className="shrink-0 grid-cols-[auto_1fr] items-center gap-2 px-3 py-2">
         <CardTitle className="min-w-0 text-sm font-semibold">
-          <button
-            type="button"
-            className="block w-full cursor-pointer truncate py-1 text-left hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-            aria-label={t("mapView.switchToHeatmap")}
-            onClick={() => onViewChange("heatmap")}
-          >
-            {t("panels.passMap")}
-          </button>
+          {onViewChange ? (
+            <button
+              type="button"
+              className="block w-full cursor-pointer truncate py-1 text-left hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              aria-label={t("mapView.switchToPress")}
+              onClick={() => onViewChange("press")}
+            >
+              {t("panels.passMap")}
+            </button>
+          ) : (
+            <div className="truncate py-1">{t("panels.passMap")}</div>
+          )}
         </CardTitle>
         <CardAction className="flex min-w-0 flex-nowrap items-center justify-end gap-1.5">
           <MapPanelControls

@@ -273,7 +273,7 @@ export default {
   tactical: "Tactical board focus",
   tacticalPreset: "Tactical presets",
   heatmap: "Heatmap focus",
-  mapMode: "Heatmap / Pass Map",
+  mapMode: "Heatmap / Pass Map / Press Map",
   formation: "Formation focus",
   playback: "Play / pause",
   theme: "Toggle theme",
@@ -461,6 +461,7 @@ export default {
   formation: "Formation",
   positionHeatmap: "Heatmap",
   passMap: "Pass Map",
+  press: "Press Map",
   dataMap: "Tactical",
 },
   formationView: {
@@ -503,7 +504,11 @@ export default {
   mapView: {
   switchToHeatmap: "Switch to heatmap",
   switchToPassMap: "Switch to pass map",
+  switchToPress: "Switch to press map",
 },
+  pressMap: {
+    description: "Attack is upwards. Each zone shows the share of classified passes under pressure above the completion rate of those passes.",
+  },
   passMap: {
   positionMode: "Average Positions",
   positionPass: "Pass",

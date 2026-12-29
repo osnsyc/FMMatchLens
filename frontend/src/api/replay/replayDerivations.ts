@@ -387,7 +387,7 @@ export class HistoricalDerivations {
         )
       }
       this.appendNativeCard(frame, event)
-      this.pressure.reviseEvent(update.sequenceIndex, event, frame.tick)
+      this.pressure.reviseEvent(update.sequenceIndex, event, frame.tick, point)
     }
     if (changed) {
       this.refreshAuxiliaryAnnotations()

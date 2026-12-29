@@ -14,12 +14,15 @@ function ratio(value: number, total: number) {
 const percent = (value: number) => `${value.toFixed(1)}%`
 const matched = ({ ordinary }: PressureRow) => ordinary.pressed + ordinary.free
 
+export const pressurePassRate = (row: PressureRow) => ratio(row.ordinary.pressed, matched(row))
+export const pressurePassSuccess = ({ ordinary }: PressureRow) => ratio(ordinary.pressedComplete, ordinary.pressed)
+
 export const pressureStatMetrics: PressureMetric[] = [
   { id: "matched", value: ({ ordinary }) => ordinary.total },
-  { id: "passRate", value: (row) => ratio(row.ordinary.pressed, matched(row)), format: percent },
+  { id: "passRate", value: pressurePassRate, format: percent },
   { id: "pressedPasses", value: ({ ordinary }) => ordinary.pressed },
   { id: "pressedPassesCompleted", value: ({ ordinary }) => ordinary.pressedComplete },
-  { id: "success", value: ({ ordinary }) => ratio(ordinary.pressedComplete, ordinary.pressed), format: percent },
+  { id: "success", value: pressurePassSuccess, format: percent },
   { id: "freePasses", value: ({ ordinary }) => ordinary.free },
   { id: "freePassesCompleted", value: ({ ordinary }) => ordinary.freeComplete },
   { id: "free", value: ({ ordinary }) => ratio(ordinary.freeComplete, ordinary.free), format: percent },

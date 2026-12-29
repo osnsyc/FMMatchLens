@@ -272,7 +272,7 @@ export default {
   tactical: "专注战术板",
   tacticalPreset: "战术板预设切换",
   heatmap: "专注热图",
-  mapMode: "热图 / 传球网络",
+  mapMode: "热图 / 传球网络 / 压迫地图",
   formation: "专注阵型",
   playback: "播放 / 暂停",
   theme: "切换明暗主题",
@@ -456,6 +456,7 @@ export default {
   formation: "阵型",
   positionHeatmap: "位置热图",
   passMap: "传球网络",
+  press: "压迫地图",
   dataMap: "战术板",
 },
   formationView: {
@@ -498,7 +499,11 @@ export default {
   mapView: {
   switchToHeatmap: "切换到位置热图",
   switchToPassMap: "切换到传球网络",
+  switchToPress: "切换到压迫地图",
 },
+  pressMap: {
+    description: "进攻方向朝上。每格上方显示已判定传球中的受压迫比例，下方显示受压迫传球的成功率。",
+  },
   passMap: {
   positionMode: "平均位置",
   positionPass: "传球",

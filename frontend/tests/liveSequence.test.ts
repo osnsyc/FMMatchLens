@@ -7,6 +7,8 @@ import { decodeRealtimeRatingInputs } from "@/lib/ratingCalculator"
 import type { RealtimeRatingInputs } from "@/api/realtimeMatch"
 import type { MatchSnapshot } from "@/types/match"
 import type { LiveMotionSource } from "@/api/liveMotionSource"
+import { preprocessReplayArchive } from "@/api/replay/replayPreprocessor"
+import { ReplaySession } from "@/api/replay/replaySession"
 
 function through(matchId: string, revision: number): Batch["through"] {
   return {
@@ -50,7 +52,7 @@ afterEach(() => {
   state.setMatch.mockClear()
 })
 
-it("publishes pressure statistics as confirmed live frames arrive", () => {
+it("publishes pressure statistics as confirmed live frames arrive", async () => {
   useRealtimeMatch(true, "http://127.0.0.1", undefined, {} as V1Client)
   const sink = state.sink!
   const samples = [1, 2, 3, 4].map((tick) => {
@@ -103,6 +105,12 @@ it("publishes pressure statistics as confirmed live frames arrive", () => {
     teams: { home: { ordinary: { total: 1, pressed: 1, pressedComplete: 1 } } },
     passPressure: new Map([[event.sequenceIndex, true]]),
   })
+  const archive = await preprocessReplayArchive({
+    ...replayFixture(),
+    frames: [...samples, frame(5)],
+  })
+  const replayPressure = new ReplaySession(archive).seek(3).pressureStats
+  expect(pressure()).toEqual(replayPressure)
   sink.settled(true)
   expect(pressure()).toMatchObject({ teams: { home: { ordinary: { total: 1, pressed: 1 } } } })
   sink.reset("new-match")

@@ -64,7 +64,6 @@ export function MatchReport({
     match,
     isFocusMode: false,
     selectedRange: "full" as const,
-    onViewChange: noop,
     onTeamChange: noop,
     onRangeChange: noop,
   }

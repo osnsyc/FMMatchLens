@@ -5,7 +5,7 @@ import {
 } from "@/api/momentumEventSemantics"
 import { isSetPieceEvent } from "@/api/passMap"
 import type { RealtimeFrame, RealtimeMomentumEvent, RealtimePlayer } from "@/api/realtimeMatch"
-import type { TeamSide } from "@/types/match"
+import type { TacticalEventPoint, TeamSide } from "@/types/match"
 import { motionVelocity } from "./motionVelocity"
 import type { TacticalMotionFrame, TacticalMotionPlayer } from "./types"
 
@@ -329,10 +329,25 @@ type Pass = {
   event: RealtimeMomentumEvent
   completed: boolean
   readyTick: number
+  tactical?: TacticalEventPoint
 }
 type CountedPass = Pass & { pressed: boolean | undefined }
-type Totals = { teams: Record<TeamSide, PressureRow>; players: ReadonlyMap<number, PressureRow> }
-export type PressureStats = (Totals & { passPressure: ReadonlyMap<number, boolean> }) | "empty"
+type ClassifiedPass = CountedPass & { pressed: boolean; tactical: TacticalEventPoint }
+function isPositionedPass(pass: CountedPass): pass is ClassifiedPass {
+  return pass.pressed !== undefined && pass.tactical !== undefined
+}
+
+type Totals = {
+  teams: Record<TeamSide, PressureRow>
+  players: ReadonlyMap<number, PressureRow>
+}
+type ClassifiedPasses = {
+  passPressure: ReadonlyMap<number, boolean>
+  positionedPasses: readonly ClassifiedPass[]
+}
+export type PressureStats = (Totals & ClassifiedPasses & {
+  periodStarts: ReadonlyMap<number, number>
+}) | "empty"
 
 type PressureStatsState = {
   totals: Totals
@@ -340,6 +355,8 @@ type PressureStatsState = {
   passes: Map<number, CountedPass>
   pending: Map<number, Pass>
   awaitingRelease: Set<number>
+  periodStarts: ReadonlyMap<number, number>
+  period: number
 }
 
 function copyRow(row: PressureRow) {
@@ -354,10 +371,18 @@ export class PressureStatsTracker {
   private passes = new Map<number, CountedPass>()
   private pending = new Map<number, Pass>()
   private awaitingRelease = new Set<number>()
-  private passPressure?: ReadonlyMap<number, boolean>
+  private periodStarts: ReadonlyMap<number, number> = new Map()
+  private period = 0
+  private classifiedPasses?: ClassifiedPasses
   private output?: PressureStats
 
   appendFrame(raw: RealtimeFrame) {
+    const period = playingPeriod(raw, this.period)
+    this.period = period
+    if (!this.periodStarts.has(period)) {
+      this.periodStarts = new Map(this.periodStarts).set(period, raw.tick)
+      this.output = undefined
+    }
     if (raw.executedStage === 1) {
       this.playingFrames.set(raw.tick, passReleaseObservation(raw))
     } else {
@@ -378,7 +403,7 @@ export class PressureStatsTracker {
   }
 
   /** The history engine already rejects stale revisions. Replace the old count. */
-  reviseEvent(id: number, event: RealtimeMomentumEvent, currentTick: number) {
+  reviseEvent(id: number, event: RealtimeMomentumEvent, currentTick: number, tactical?: TacticalEventPoint) {
     const oldPass = this.passes.get(id)
     if (oldPass) {
       this.adjustPass(oldPass, -1)
@@ -399,6 +424,7 @@ export class PressureStatsTracker {
       event,
       completed,
       readyTick: Math.max(event.tick, event.completionTick || 0),
+      tactical,
     }
     if (pass.readyTick > currentTick) this.pending.set(id, pass)
     else this.countPass(id, pass, currentTick)
@@ -414,17 +440,20 @@ export class PressureStatsTracker {
   snapshot(): PressureStats {
     const { home, away } = this.teams
     return this.output ??= home.ordinary.total || away.ordinary.total
-      ? { ...this.copyTotals(), passPressure: this.passPressureSnapshot() }
+      ? { ...this.copyTotals(), ...this.classifiedPassesSnapshot(), periodStarts: this.periodStarts }
       : "empty"
   }
 
-  private passPressureSnapshot() {
-    if (this.passPressure) return this.passPressure
-    const classified = new Map<number, boolean>()
+  private classifiedPassesSnapshot() {
+    if (this.classifiedPasses) return this.classifiedPasses
+    const passPressure = new Map<number, boolean>()
+    const positionedPasses: ClassifiedPass[] = []
     for (const [id, pass] of this.passes) {
-      if (pass.pressed !== undefined) classified.set(id, pass.pressed)
+      if (pass.pressed === undefined) continue
+      passPressure.set(id, pass.pressed)
+      if (isPositionedPass(pass)) positionedPasses.push(pass)
     }
-    return this.passPressure = classified
+    return this.classifiedPasses = { passPressure, positionedPasses }
   }
 
   exportState(): PressureStatsState {
@@ -434,6 +463,8 @@ export class PressureStatsTracker {
       passes: new Map(this.passes),
       pending: new Map(this.pending),
       awaitingRelease: new Set(this.awaitingRelease),
+      periodStarts: this.periodStarts,
+      period: this.period,
     }
   }
 
@@ -444,7 +475,9 @@ export class PressureStatsTracker {
     this.passes = new Map(state.passes)
     this.pending = new Map(state.pending)
     this.awaitingRelease = new Set(state.awaitingRelease)
-    this.passPressure = undefined
+    this.periodStarts = state.periodStarts
+    this.period = state.period
+    this.classifiedPasses = undefined
     this.output = undefined
   }
 
@@ -479,7 +512,7 @@ export class PressureStatsTracker {
   }
 
   private adjustPass(pass: CountedPass, delta: 1 | -1) {
-    if (pass.pressed !== undefined) this.passPressure = undefined
+    if (pass.pressed !== undefined) this.classifiedPasses = undefined
     const { team, playerId } = pass.event
     const player = this.players.get(playerId) ?? newRow()
     for (const { ordinary } of [this.teams[team], player]) {

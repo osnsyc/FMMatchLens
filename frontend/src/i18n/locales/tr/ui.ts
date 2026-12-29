@@ -304,7 +304,7 @@ export default {
     tactical: "Taktik pano odağı",
     tacticalPreset: "Taktik hazır ayarları",
     heatmap: "Isı haritası odağı",
-    mapMode: "Isı haritası / Pas haritası",
+    mapMode: "Isı haritası / Pas haritası / Baskı haritası",
     formation: "Diziliş odağı",
     playback: "Oynat / Duraklat",
     theme: "Temayı değiştir",
@@ -492,6 +492,7 @@ export default {
     formation: "Diziliş",
     positionHeatmap: "Isı haritası",
     passMap: "Pas haritası",
+    press: "Baskı haritası",
     dataMap: "Taktik",
   },
   formationView: {
@@ -535,6 +536,10 @@ export default {
   mapView: {
     switchToHeatmap: "Isı haritasına geç",
     switchToPassMap: "Pas haritasına geç",
+    switchToPress: "Baskı haritasına geç",
+  },
+  pressMap: {
+    description: "Hücum yönü yukarıdır. Her bölgede üstte baskı altında yapılan pasların oranı, altta bu pasların isabet oranı gösterilir.",
   },
   passMap: {
     positionMode: "Ortalama konum",

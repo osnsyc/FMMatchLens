@@ -1,5 +1,6 @@
 import { useStoredChoice } from "@/hooks/useStoredPreference"
 import { PassMap } from "@/components/PassMap"
+import { PressMap } from "@/components/PressMap"
 import { ZonePanel } from "@/components/ZonePanel"
 import type { SpatialMapView } from "@/components/map/MapPanelControls"
 import type {
@@ -10,6 +11,7 @@ import type {
 
 type SpatialMapPanelProps = {
   match: MatchSnapshot
+  active: boolean
   isFocusMode: boolean
   view: SpatialMapView
   onViewChange: (view: SpatialMapView) => void
@@ -17,6 +19,7 @@ type SpatialMapPanelProps = {
 
 export function SpatialMapPanel({
   match,
+  active,
   isFocusMode,
   view,
   onViewChange,
@@ -35,6 +38,10 @@ export function SpatialMapPanel({
     onViewChange,
     onTeamChange: setSelectedTeam,
     onRangeChange: setSelectedRange,
+  }
+
+  if (view === "press") {
+    return active ? <PressMap {...sharedProps} isFocusMode={isFocusMode} /> : null
   }
 
   return view === "passMap" ? (

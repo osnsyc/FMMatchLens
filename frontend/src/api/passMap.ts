@@ -309,7 +309,7 @@ function passMapRangeStart(range: PositionHeatmapRange, currentMinute: number) {
   return 0
 }
 
-function passMapPosition(
+export function passMapPosition(
   longitudinal: number,
   lateral: number,
   team: TeamSide

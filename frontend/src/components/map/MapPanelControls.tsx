@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next"
 import { MultiStateButton } from "@/components/ui/multi-state-button"
 import type { PositionHeatmapRange, TeamSide } from "@/types/match"
 
-export type SpatialMapView = "heatmap" | "passMap"
+export type SpatialMapView = "heatmap" | "passMap" | "press"
 
 type MapPanelControlsProps = {
   selectedRange: PositionHeatmapRange
@@ -43,20 +43,30 @@ export function MapPanelControls({
         ] satisfies Array<{ value: PositionHeatmapRange; label: string }>}
       />
       {showTeam && (
-        <MultiStateButton
-          value={selectedTeam}
-          onValueChange={onTeamChange}
-          variant="outline"
-          size="sm"
-          className="min-w-12 px-2 text-[11px]"
-          aria-label={t("heatmap.team")}
-          contextMenuClassName="min-w-28"
-          states={[
-            { value: "home", label: t("common.home") },
-            { value: "away", label: t("common.away") },
-          ] satisfies Array<{ value: TeamSide; label: string }>}
-        />
+        <MapTeamControl selectedTeam={selectedTeam} onTeamChange={onTeamChange} />
       )}
     </>
+  )
+}
+
+export function MapTeamControl({
+  selectedTeam,
+  onTeamChange,
+}: Pick<MapPanelControlsProps, "selectedTeam" | "onTeamChange">) {
+  const { t } = useTranslation()
+  return (
+    <MultiStateButton<TeamSide>
+      value={selectedTeam}
+      onValueChange={onTeamChange}
+      variant="outline"
+      size="sm"
+      className="min-w-12 px-2 text-[11px]"
+      aria-label={t("heatmap.team")}
+      contextMenuClassName="min-w-28"
+      states={[
+        { value: "home", label: t("common.home") },
+        { value: "away", label: t("common.away") },
+      ]}
+    />
   )
 }
