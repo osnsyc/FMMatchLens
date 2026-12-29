@@ -40,15 +40,26 @@ export function useArchiveTacticalMotion(
     const media = window.matchMedia("(prefers-reduced-motion: reduce)")
     let status: ReplayMotionStatus | undefined
     let previousFrame: TacticalMotionFrame | undefined
+    let seekVersion: number | undefined
     let firstDraw = true
     const render = () => {
+      const snapshot = source.getSnapshot()
+      if (snapshot.seekVersion !== seekVersion) renderer.clearPressure()
+      seekVersion = snapshot.seekVersion
       const result = session.sample(
-        source.getSnapshot(),
+        snapshot,
         latest.current.players,
         media.matches
       )
-      if (result.frame && result.frame !== previousFrame)
-        renderer.renderMotionFrame(result.frame, result.ballRotation)
+      if (
+        result.frame &&
+        (result.frame !== previousFrame || status !== result.status)
+      )
+        renderer.renderMotionFrame(
+          result.frame,
+          result.ballRotation,
+          result.status !== "playing"
+        )
       else if (!result.frame && (firstDraw || previousFrame))
         renderer.clearMotion()
       previousFrame = result.frame

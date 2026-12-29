@@ -14,7 +14,10 @@ import {
 } from "@/components/tactical/shared/core/frameProjector"
 import { interpolateMotionFrame } from "@/components/tactical/shared/core/interpolation"
 import type { TacticalMotionFrame } from "@/components/tactical/shared/core/types"
-import { motionVelocity } from "@/components/tactical/shared/core/motionVelocity"
+import {
+  measuredVelocity,
+  motionVelocity,
+} from "@/components/tactical/shared/core/motionVelocity"
 import { LiveMotionBuffer } from "./liveMotionBuffer"
 import { LIVE_MOTION_DELAY_MS, sampleLiveClock } from "./liveMotionClock"
 import { continuousRate, LiveMotionRate } from "./liveMotionRate"
@@ -70,7 +73,20 @@ export class LiveMotionSession {
     const previous = this.pending?.sample ?? this.buffer.samples.at(-1)
     if (previous) {
       const decision = continuity(previous, sample)
-      if (decision.action === "hold") return false
+      if (decision.action === "hold") {
+        // The source preserves the original clock anchor on a same-tick revision.
+        if (
+          sample.tick !== previous.tick ||
+          sample.sequence < previous.sequence ||
+          sample.receivedAtMs !== previous.receivedAtMs ||
+          sample === previous
+        )
+          return false
+        this.projections.delete(previous)
+        if (this.pending) this.pending.sample = sample
+        else this.buffer.samples[this.buffer.samples.length - 1] = sample
+        return true
+      }
       if (decision.action === "reset") {
         this.lastResetReason = decision.reason
         if (
@@ -169,7 +185,14 @@ export class LiveMotionSession {
             s.halfPitchWidth,
             s.halfPitchLength
           )
+        const previous = this.buffer.samples[this.buffer.samples.indexOf(s) - 1]
         frame = {
+          observation: {
+            matchId: s.matchId,
+            period: s.period,
+            executedStage: s.executedStage,
+            missingPositions: s.missingPositions,
+          },
           tick: s.tick,
           ballHolderPlayerId: s.ballHolderPlayerId,
           pitchDimensions: {
@@ -192,15 +215,17 @@ export class LiveMotionSession {
               p.angleDegrees == null
                 ? undefined
                 : (p.angleDegrees + 90 + (rotate ? 180 : 0)) % 360,
+            displayOnlyVelocity:
+              previous?.missingPositions?.some(
+                (other) => other.playerId === p.playerId
+              ) && !measuredVelocity(p.speed, p.angleDegrees, rotate),
             velocity: motionVelocity(
               p.speed,
               p.angleDegrees,
               s,
               p,
-              this.buffer.samples[this.buffer.samples.indexOf(s) - 1],
-              this.buffer.samples[
-                this.buffer.samples.indexOf(s) - 1
-              ]?.players.find((other) => other.playerId === p.playerId),
+              previous,
+              previous?.players.find((other) => other.playerId === p.playerId),
               rotate
             ),
             velocityXPerTick: 0,

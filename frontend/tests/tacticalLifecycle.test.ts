@@ -332,6 +332,7 @@ describe("parallel live overlays", () => {
     const convexHull = layer()
     const setBallRenderEnabled = vi.fn()
     const setBallRenderConfig = vi.fn()
+    const setPressureEnabled = vi.fn()
     const renderOnce = vi.fn()
     const playback = {
       active: false,
@@ -349,6 +350,7 @@ describe("parallel live overlays", () => {
         pitchTextureEnabled: false,
         pitchControlEnabled: false,
         convexHullEnabled: false,
+        pressureCountdownEnabled: false,
         ballRenderConfig: DEFAULT_BALL_RENDER_CONFIG,
         pitchTextureRenderer: new PitchTextureRenderer(surface),
         pitchControlRenderer: pitchControl,
@@ -356,6 +358,8 @@ describe("parallel live overlays", () => {
         playbackRenderer: playback,
         renderOnce,
         motionRenderer: {
+          clearPressure: vi.fn(),
+          setPressureEnabled,
           setBallRenderEnabled,
           setBallRenderConfig,
           container: { visible: false },
@@ -390,8 +394,15 @@ describe("parallel live overlays", () => {
     renderer.setPitchControlEnabled(true)
     renderer.setConvexHullEnabled(true)
     expectEnabled(false, false, false)
+    renderer.setPressureCountdownEnabled(true)
+    expect(setPressureEnabled).toHaveBeenLastCalledWith(false)
     renderer.setLiveMode(true)
     expectEnabled(true, true, true, "checkerboard")
+    expect(setPressureEnabled).toHaveBeenLastCalledWith(true)
+    renderer.setPressureCountdownEnabled(false)
+    expect(setPressureEnabled).toHaveBeenLastCalledWith(false)
+    renderer.setPressureCountdownEnabled(true)
+    expect(setPressureEnabled).toHaveBeenLastCalledWith(true)
     renderer.setPitchTextureEnabled(false)
     expectEnabled(true, true, true)
     renderer.setPitchTextureEnabled(true)
@@ -413,12 +424,14 @@ describe("parallel live overlays", () => {
       overlays: [],
     })
     expectEnabled(false, false, false)
+    expect(setPressureEnabled).toHaveBeenLastCalledWith(false)
     renderer.setConvexHullEnabled(false)
     renderer.setConvexHullEnabled(true)
     renderer.setPitchTexturePattern("stripes")
     expectEnabled(false, false, false)
     renderer.updatePlayback(null)
     expectEnabled(true, true, true, "stripes")
+    expect(setPressureEnabled).toHaveBeenLastCalledWith(true)
     const frame = { tick: 1, players: [] }
     renderer.renderMotionFrame(frame)
     expect(pitchControl.renderFrame).toHaveBeenLastCalledWith(frame)
@@ -429,12 +442,15 @@ describe("parallel live overlays", () => {
     expect(convexHull.clear).toHaveBeenCalledTimes(1)
     renderer.setPanelActive(false)
     expectEnabled(false, false, false)
+    expect(setPressureEnabled).toHaveBeenLastCalledWith(false)
     expect(pitchControl.clear).toHaveBeenCalledTimes(2)
     expect(convexHull.clear).toHaveBeenCalledTimes(2)
     renderer.setPanelActive(true)
     expectEnabled(true, true, true, "stripes")
+    expect(setPressureEnabled).toHaveBeenLastCalledWith(true)
     renderer.setLiveMode(false)
     expectEnabled(false, false, false)
+    expect(setPressureEnabled).toHaveBeenLastCalledWith(false)
     expect(pitchControl.clear).toHaveBeenCalledTimes(3)
     expect(convexHull.clear).toHaveBeenCalledTimes(3)
     renderer.setBallRenderConfig(DEFAULT_BALL_RENDER_CONFIG)

@@ -6,6 +6,7 @@ import type {
 } from "@/api/realtimeMatch"
 import type { LocalArchiveSummary } from "@/api/localArchive"
 import type { RatingWeightConfiguration } from "@/lib/ratingCalculator"
+import type { PressureStats } from "@/components/tactical/shared/core/pressureStats"
 import type {
   HeatmapSnapshot,
   MatchEvent,
@@ -46,6 +47,7 @@ export type ReplayArchive = {
 }
 
 export type HistoricalDerivationSnapshot = {
+  pressureStats: PressureStats
   momentumPeriods: readonly MomentumPeriod[]
   xgTimeline: XgTimelinePoint[]
   events: MatchEvent[]

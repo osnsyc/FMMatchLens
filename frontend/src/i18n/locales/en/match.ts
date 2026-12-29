@@ -1,6 +1,29 @@
 import playerStatLabels from "./playerStatLabels"
 
 export default {
+  derivedStats: {
+    title: "Derived stats",
+    headers: {
+      matched: "Counted passes",
+      passRate: "Press. pass %",
+      pressedPasses: "Press. att.",
+      pressedPassesCompleted: "Press. cmp.",
+      freePasses: "Unpr. att.",
+      freePassesCompleted: "Unpr. cmp.",
+      free: "Unpr. cmp. %",
+      success: "Press. cmp. %",
+    },
+    metrics: {
+      matched: "Counted passes",
+      passRate: "Passes under pressure %",
+      pressedPasses: "Passes under pressure",
+      pressedPassesCompleted: "Completed passes under pressure",
+      freePasses: "Passes without pressure",
+      freePassesCompleted: "Completed passes without pressure",
+      free: "Completion without pressure",
+      success: "Completion under pressure",
+    },
+  },
   xg: {
   timeline: "Timeline",
   map: "Shot Map", // FM27 text ID 514222
@@ -462,6 +485,13 @@ export default {
     unsaved: "{{preset}} (unsaved)",
     save: "Save",
     reset: "Reset",
+  },
+  pressureCountdown: {
+    label: "Pressure Stats",
+    badges: {
+      P: "Played under pressure",
+      S: "Played without pressure",
+    },
   },
   pitchControl: {
     label: "Pitch Control",

@@ -1,8 +1,10 @@
 import { playerStatPosition } from "@/lib/playerStatPosition"
+import { pressureStatMetrics } from "@/lib/pressureStatMetrics"
 import type { MatchPlayer, PlayerStats, PlayerSeasonStatsSlot, PlayerSeasonDetailedStats } from "@/types/match"
 
 export type PlayerMetric = {
   id: string
+  derived?: boolean
   value: (player: MatchPlayer) => number | undefined
   seasonValue?: (stats: PlayerSeasonStatsSlot, player?: MatchPlayer) => number | undefined
   format?: (value: number) => string
@@ -262,9 +264,9 @@ export const playerStatColumnGroups = playerStatGroups
 
 const presetKeyStatIds = new Set(playerStatGroups[0].fields.map((field) => field.id))
 export const defaultKeyStatSelection = Object.fromEntries(
-  keyStatColumns.map((field) => [field.id, presetKeyStatIds.has(field.id)]),
+  [...keyStatColumns, ...pressureStatMetrics].map((field) => [field.id, presetKeyStatIds.has(field.id)]),
 )
-export const defaultKeyStatOrder = keyStatColumns.map(({ id }) => id)
+export const defaultKeyStatOrder = [...keyStatColumns, ...pressureStatMetrics].map(({ id }) => id)
 
 export function parseKeyStatOrder(value: unknown): string[] {
   if (!Array.isArray(value)) return defaultKeyStatOrder

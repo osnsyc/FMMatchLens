@@ -240,17 +240,21 @@ export function buildPassMapForPlayerIds(
   }
 }
 
-export function isOpenPlayPass(event: TacticalEventPoint) {
+export function isOpenPlayPass(
+  event: Pick<TacticalEventPoint, "nativeEventType" | "metricId" | "flags" | "annotations">
+) {
   return (
     event.nativeEventType >= 6 &&
     event.nativeEventType <= 11 &&
     (event.metricId === "passesCompleted" ||
       event.metricId === "passesIncomplete") &&
-    (event.flags & SET_PIECE_FLAGS) === 0 &&
-    !(event.annotations ?? []).some((annotation) =>
-      setPieceAnnotations.has(annotation)
-    )
+    !isSetPieceEvent(event)
   )
+}
+
+export function isSetPieceEvent(event: Pick<TacticalEventPoint, "flags" | "annotations">) {
+  return (event.flags & SET_PIECE_FLAGS) !== 0 ||
+    (event.annotations ?? []).some((annotation) => setPieceAnnotations.has(annotation))
 }
 
 export function passMapFrequencyThresholds(

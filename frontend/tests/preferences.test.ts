@@ -6,7 +6,7 @@ import {
   readPreference,
   writePreference,
 } from "../src/lib/preferences"
-import { defaultKeyStatOrder, parseKeyStatOrder } from "../src/lib/playerStatMetrics"
+import { defaultKeyStatOrder, defaultKeyStatSelection, parseKeyStatOrder } from "../src/lib/playerStatMetrics"
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -69,5 +69,8 @@ describe("panel preferences", () => {
     expect(parseKeyStatOrder(null)).toEqual(defaultKeyStatOrder)
     expect(defaultKeyStatOrder).toEqual(expect.arrayContaining(["matchSharpness", "overallPhysicalCondition", "morale"]))
     expect(defaultKeyStatOrder).not.toContain("minutes")
+    expect(defaultKeyStatOrder.at(-1)).toBe("free")
+    expect(defaultKeyStatSelection.pressedPasses).toBe(false)
+    expect(parseKeyStatOrder(["pressedPasses", "goals"]).slice(0, 2)).toEqual(["pressedPasses", "goals"])
   })
 })

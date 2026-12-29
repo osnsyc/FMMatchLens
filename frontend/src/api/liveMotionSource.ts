@@ -1,4 +1,4 @@
-import { validPitchHalf } from "@/components/tactical/shared/core/frameProjector"
+import { motionObservation, validPitchHalf } from "@/components/tactical/shared/core/frameProjector"
 import type { RealtimeFrame } from "@/api/realtimeMatch"
 import { playingPeriod } from "@/api/matchPeriod"
 import {
@@ -9,6 +9,7 @@ import type { TeamSide } from "@/types/match"
 export type LiveMotionStatus =
   "buffering" | "playing" | "waiting" | "disconnected" | "ended" | "suspended"
 export type MotionSample = {
+  missingPositions?: readonly { playerId: number; team: TeamSide }[]
   generation: number
   matchId: string
   tick: number
@@ -84,7 +85,8 @@ export class LiveMotionSource {
   publish(
     frame: RealtimeFrame,
     anchor = true,
-    receivedAtMs = performance.now()
+    receivedAtMs = performance.now(),
+    missingIds?: ReadonlySet<number>
   ) {
     if (!this.listeners.size || !Number.isFinite(frame.tick) || !frame.matchId)
       return
@@ -113,6 +115,7 @@ export class LiveMotionSource {
       (!validPitchHalf(halfPitchLength) || Math.abs(y) <= halfPitchLength + 20)
     const period = playingPeriod(frame, previous?.matchId === frame.matchId ? previous.period : undefined)
     const sample: MotionSample = {
+      missingPositions: motionObservation(frame, validPosition, missingIds).missingPositions,
       generation: this.generation,
       matchId: frame.matchId,
       tick: frame.tick,

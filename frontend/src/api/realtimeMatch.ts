@@ -508,6 +508,7 @@ export function useRealtimeMatch(
         publishedSnapshot = {
           ...publishedSnapshot,
           momentumPeriods: historical.momentumPeriods,
+          pressureStats: historical.pressureStats,
           isFullTime,
           reportDataReady: reportDataReady &&
             historyLastTick === frame.tick &&
@@ -589,6 +590,8 @@ export function useRealtimeMatch(
         }
         const ball = sample.ballPosition
         const byId = new Map(sample.players.map(p => [Number(p.playerId), p]))
+        // Keep the display fallback, but never treat a held position as a new observation.
+        const missingPositions = new Set<number>()
         const previousPeriod = playingPeriod(current)
         current = {
           ...current, tick: sample.source.tick, displayTick: sample.source.displayTick, period: sample.source.period,
@@ -604,6 +607,7 @@ export function useRealtimeMatch(
           ballZCentimeters: ball ? ball.z * 100 : NaN,
           players: current.players.map(player => {
             const next = byId.get(player.playerId)
+            if (!next?.position) missingPositions.add(player.playerId)
             return next ? {
               ...player, isOnPitch: next.isOnPitch, isBallHolder: next.isBallHolder,
               x: next.position?.x ?? player.x, y: next.position?.y ?? player.y,
@@ -612,7 +616,7 @@ export function useRealtimeMatch(
             } : player
           }),
         }
-        motionSource?.publish(current)
+        motionSource?.publish(current, true, performance.now(), missingPositions)
         publish(current, false)
       },
       page(batch) {
@@ -633,6 +637,7 @@ export function useRealtimeMatch(
           const last = tail.finish()
           if (last) commitHistory([last])
           isFullTime = true
+          if (current) historical = derived.snapshot(current.tick, true)
           reportDataReady = metadata.current?.matchId === current?.matchId
           motionSource?.setStatus("ended")
         }

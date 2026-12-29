@@ -38,6 +38,7 @@ import type {
 type PixiTacticalProps = {
   pitchTextureEnabled?: boolean
   pitchTexturePattern?: PitchTexturePattern
+  pressureCountdownEnabled?: boolean
   pitchControlEnabled?: boolean
   convexHullEnabled?: boolean
   ballRenderEnabled?: boolean
@@ -62,6 +63,7 @@ type PixiTacticalProps = {
 export function PixiTactical({
   pitchTextureEnabled = false,
   pitchTexturePattern = DEFAULT_PITCH_TEXTURE_PATTERN,
+  pressureCountdownEnabled = false,
   pitchControlEnabled = false,
   convexHullEnabled = false,
   ballRenderEnabled = false,
@@ -107,12 +109,17 @@ export function PixiTactical({
   useEffect(() => {
     renderer?.setPitchTextureEnabled(pitchTextureEnabled)
   }, [renderer, pitchTextureEnabled])
+  const showPressureCountdown =
+    pressureCountdownEnabled && active && liveMode && !playback
   useEffect(() => {
     renderer?.setPitchControlEnabled(pitchControlEnabled)
   }, [renderer, pitchControlEnabled])
   useEffect(() => {
     renderer?.setConvexHullEnabled(convexHullEnabled)
   }, [renderer, convexHullEnabled])
+  useEffect(() => {
+    renderer?.setPressureCountdownEnabled(pressureCountdownEnabled)
+  }, [renderer, pressureCountdownEnabled])
   useEffect(() => {
     renderer?.setBallRenderEnabled(ballRenderEnabled)
   }, [renderer, ballRenderEnabled])
@@ -327,6 +334,10 @@ export function PixiTactical({
           latestRef.current.onHover(null, 0, 0)
         }}
         onClick={(event) => {
+          if (showPressureCountdown) {
+            const bounds = event.currentTarget.getBoundingClientRect()
+            if (rendererRef.current?.selectPressure(event.clientX - bounds.left, event.clientY - bounds.top)) return
+          }
           const hit = hitAtPointer(event)
           if (hit) latestRef.current.onPointClick(hit)
           else latestRef.current.onEmptyClick()

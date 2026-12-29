@@ -84,7 +84,7 @@ export class ReplayMotionSource {
   }
 }
 
-export function hasPlayingStage(frame: RealtimeFrame) {
+export function hasPlayingStage(frame: Pick<RealtimeFrame, "executedStage">) {
   const stage = frame.executedStage
   return stage === 1 || stage === 2 || stage === 3 || stage === 4
 }

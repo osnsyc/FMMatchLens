@@ -1,6 +1,7 @@
 import { memo, useState, type CSSProperties } from "react"
 import { useTranslation } from "react-i18next"
 import { useStoredChoice, useStoredPreference } from "@/hooks/useStoredPreference"
+import { BrandIcon } from "@/components/BrandIcon"
 import { Analytics01Icon, AdventureIcon, GripVerticalIcon, ShieldCogIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
@@ -14,6 +15,7 @@ import { Button } from "@/components/ui/button"
 import { NativeTabs } from "@/components/ui/tabs"
 import { aggregatePlayerTeamStats, oppda, possessionTotal, samePlayerTeamStatInputs, type PlayerTeamStats } from "@/lib/teamStatMetrics"
 import { sameTeamStats } from "@/lib/matchRenderEquality"
+import { teamPressureStatMetrics, type PressureMetric } from "@/lib/pressureStatMetrics"
 import type {
   MatchSnapshot,
   TeamSide,
@@ -26,7 +28,7 @@ type MatchStatsPanelProps = {
   isFocusMode: boolean
 }
 
-type StatGroup = "all" | "attack" | "defence"
+type StatGroup = "all" | "attack" | "defence" | "derived"
 
 type StatSource =
   | keyof TeamStats
@@ -39,6 +41,7 @@ type StatSource =
   | "crossAccuracy"
   | "tackleSuccess"
   | "aerialSuccess"
+  | `pressure.${PressureMetric["id"]}`
 
 type StatRow = {
   label: string
@@ -46,6 +49,7 @@ type StatRow = {
   precision?: number
   suffix?: string
   lowerIsBetter?: boolean
+  pressureMetric?: PressureMetric
 }
 
 // Native team counters are supplemented by full-squad player totals.
@@ -237,17 +241,21 @@ const defenceRows: StatRow[] = [
   { label: "stats.errorsLeadingToGoal", source: "errorsLeadingToGoal", lowerIsBetter: true },
 ]
 
-function focusedRowColumns(rows: readonly StatRow[]) {
-  const baseSize = Math.floor(rows.length / 3)
-  const remainder = rows.length % 3
-  const firstColumnSize = baseSize + (remainder > 0 ? 1 : 0)
-  const secondColumnEnd = firstColumnSize + baseSize + (remainder > 1 ? 1 : 0)
+const derivedRows: StatRow[] = teamPressureStatMetrics.map((metric) => ({
+  label: `derivedStats.metrics.${metric.id}`,
+  source: `pressure.${metric.id}`,
+  pressureMetric: metric,
+}))
 
-  return [
-    rows.slice(0, firstColumnSize),
-    rows.slice(firstColumnSize, secondColumnEnd),
-    rows.slice(secondColumnEnd),
-  ]
+const focusColumnCount = 4
+
+function focusedRowColumns(rows: readonly StatRow[]) {
+  const baseSize = Math.floor(rows.length / focusColumnCount)
+  const remainder = rows.length % focusColumnCount
+  return Array.from({ length: focusColumnCount }, (_, column) => {
+    const start = column * baseSize + Math.min(column, remainder)
+    return rows.slice(start, start + baseSize + Number(column < remainder))
+  })
 }
 
 const groups: Array<{
@@ -258,7 +266,7 @@ const groups: Array<{
     {
       id: "all",
       label: "stats.all",
-      rows: allRows,
+      rows: [...allRows, ...derivedRows],
     },
     {
       id: "attack",
@@ -269,6 +277,11 @@ const groups: Array<{
       id: "defence",
       label: "stats.defence",
       rows: defenceRows,
+    },
+    {
+      id: "derived",
+      label: "derivedStats.title",
+      rows: derivedRows,
     },
   ]
 
@@ -310,10 +323,11 @@ export const MatchStatsPanel = memo(function MatchStatsPanel({
   isFocusMode,
 }: MatchStatsPanelProps) {
   const { t } = useTranslation()
+  const { pressureStats } = match
   const playerTotals = aggregatePlayerTeamStats(match.players)
 
   const [activeGroup, setActiveGroup] =
-    useStoredChoice<StatGroup>("matchStats.group", "all", ["all", "attack", "defence"])
+    useStoredChoice<StatGroup>("matchStats.group", "all", ["all", "attack", "defence", "derived"])
   const [savedOrder, setSavedOrder] = useStoredPreference<StatOrder>("matchStats.order", {}, parseStatOrder)
   const [draftOrder, setDraftOrder] = useState<StatOrder | null>(null)
   const [drag, setDrag] = useState<{ source: StatSource; target?: StatSource } | null>(null)
@@ -357,7 +371,10 @@ export const MatchStatsPanel = memo(function MatchStatsPanel({
   function numericValue(
     row: StatRow,
     side: TeamSide
-  ) {
+  ): number | undefined {
+    if (row.pressureMetric) {
+      return typeof pressureStats === "object" ? row.pressureMetric.value(pressureStats.teams[side]) : 0
+    }
     const stats =
       match[side].stats
 
@@ -410,8 +427,13 @@ export const MatchStatsPanel = memo(function MatchStatsPanel({
 
   function formattedValue(
     row: StatRow,
-    side: TeamSide
+    side: TeamSide,
+    value: number | undefined
   ) {
+    if (row.pressureMetric) {
+      if (value == null) return "—"
+      return row.pressureMetric.format?.(value) ?? String(value)
+    }
     const stats = match[side].stats
     const source = row.source
     if (source === "oppda" ? oppda(stats, match[opposite(side)].stats) == null
@@ -419,37 +441,20 @@ export const MatchStatsPanel = memo(function MatchStatsPanel({
       : source in playerTotals[side] ? playerTotals[side][source as keyof PlayerTeamStats] == null
       : source in stats ? stats[source as keyof TeamStats] == null
       : !["possession", "passAccuracy", "crossAccuracy", "tackleSuccess", "aerialSuccess"].includes(source)) return "?"
-    return `${numericValue(
-      row,
-      side
-    ).toFixed(
+    return `${(value ?? 0).toFixed(
       row.precision ?? 0
     )}${row.suffix ?? ""}`
   }
 
   function barStyle(
-    row: StatRow
+    homeValue: number | undefined,
+    awayValue: number | undefined
   ): CSSProperties {
-    const home = Math.max(
-      0,
-      numericValue(
-        row,
-        "home"
-      )
-    )
+    const home = Math.max(0, homeValue ?? 0)
+    const away = Math.max(0, awayValue ?? 0)
+    const total = home + away
 
-    const away = Math.max(
-      0,
-      numericValue(
-        row,
-        "away"
-      )
-    )
-
-    const total =
-      home + away
-
-    if (total <= 0) {
+    if (total <= 0 || homeValue == null || awayValue == null) {
       return {
         gridTemplateColumns:
           "1fr 1fr",
@@ -481,29 +486,35 @@ export const MatchStatsPanel = memo(function MatchStatsPanel({
     }
   }
 
-  function isLeading(
-    row: StatRow,
-    side: TeamSide
+  function renderComparison(
+    home: number | undefined,
+    away: number | undefined,
+    homeText: string,
+    awayText: string,
+    { lowerIsBetter = false, widerValues = false } = {},
   ) {
-    const current =
-      numericValue(
-        row,
-        side
-      )
-
-    const other =
-      numericValue(
-        row,
-        opposite(side)
-      )
-
-    if (current === other) {
-      return false
-    }
-
-    return row.lowerIsBetter
-      ? current < other
-      : current > other
+    const lead = home != null && away != null && home !== away
+      ? (lowerIsBetter ? home < away : home > away) ? "home" : "away"
+      : undefined
+    const emphasis = (side: TeamSide) => side === lead
+      ? "font-semibold text-foreground"
+      : "font-medium text-muted-foreground"
+    return (
+      <div className={`grid items-center gap-1.5 ${widerValues ? "grid-cols-[3.25rem_minmax(0,1fr)_3.25rem]" : "grid-cols-[2.5rem_minmax(0,1fr)_2.5rem]"}`}>
+        <span className={`truncate text-right text-sm leading-none tabular-nums ${emphasis("home")}`}>{homeText}</span>
+        <div className="grid h-2.5 w-full min-w-0 gap-1" style={barStyle(home, away)} aria-hidden="true">
+          <div
+            className="h-full min-w-0 rounded-[var(--radius-stat-bar)]"
+            style={{ backgroundColor: home == null ? "var(--muted)" : homeColor }}
+          />
+          <div
+            className="stat-bar-away h-full min-w-0 rounded-[var(--radius-stat-bar)]"
+            style={{ backgroundColor: away == null ? "var(--muted)" : awayColor }}
+          />
+        </div>
+        <span className={`truncate text-left text-sm leading-none tabular-nums ${emphasis("away")}`}>{awayText}</span>
+      </div>
+    )
   }
 
   function possession(
@@ -536,6 +547,8 @@ export const MatchStatsPanel = memo(function MatchStatsPanel({
   function renderStatRow(row: StatRow, position?: { column: number; row: number }) {
     const label = t(row.label)
     const canMove = isEditing && position != null
+    const home = numericValue(row, "home")
+    const away = numericValue(row, "away")
     return (
       <div
         key={row.source}
@@ -562,7 +575,7 @@ export const MatchStatsPanel = memo(function MatchStatsPanel({
         } : undefined}
       >
         <div
-          className={`${position ? "mb-1" : "mb-1.5"} ${canMove ? "flex items-center justify-center gap-1" : "truncate text-center"} text-xs leading-none text-muted-foreground`}
+          className={`${position ? "mb-1" : "mb-1.5"} ${canMove || row.pressureMetric ? "flex items-center justify-center gap-1" : "truncate text-center"} text-xs leading-none text-muted-foreground`}
         >
           {canMove && (
             <button
@@ -587,45 +600,19 @@ export const MatchStatsPanel = memo(function MatchStatsPanel({
               <HugeiconsIcon icon={GripVerticalIcon} className="pointer-events-none size-3" aria-hidden="true" />
             </button>
           )}
-          {canMove ? <span className="truncate">{label}</span> : label}
+          {canMove || row.pressureMetric ? (
+            <span className="truncate" title={row.pressureMetric ? undefined : label}>{label}</span>
+          ) : label}
+          {row.pressureMetric && <BrandIcon className="size-3 shrink-0 text-primary" />}
         </div>
 
-        <div className="grid grid-cols-[2.5rem_minmax(0,1fr)_2.5rem] items-center gap-1.5">
-          <span
-            className={`truncate text-right text-sm leading-none tabular-nums ${
-              isLeading(row, "home")
-                ? "font-semibold text-foreground"
-                : "font-medium text-muted-foreground"
-            }`}
-          >
-            {formattedValue(row, "home")}
-          </span>
-
-          <div
-            className="grid h-2.5 w-full min-w-0 gap-1"
-            style={barStyle(row)}
-            aria-hidden="true"
-          >
-            <div
-              className="h-full min-w-0 rounded-[var(--radius-stat-bar)]"
-              style={{ backgroundColor: homeColor }}
-            />
-            <div
-              className="stat-bar-away h-full min-w-0 rounded-[var(--radius-stat-bar)]"
-              style={{ backgroundColor: awayColor }}
-            />
-          </div>
-
-          <span
-            className={`truncate text-left text-sm leading-none tabular-nums ${
-              isLeading(row, "away")
-                ? "font-semibold text-foreground"
-                : "font-medium text-muted-foreground"
-            }`}
-          >
-            {formattedValue(row, "away")}
-          </span>
-        </div>
+        {renderComparison(
+          home,
+          away,
+          formattedValue(row, "home", home),
+          formattedValue(row, "away", away),
+          { lowerIsBetter: row.lowerIsBetter, widerValues: !exportMode },
+        )}
       </div>
     )
   }
@@ -683,6 +670,7 @@ export const MatchStatsPanel = memo(function MatchStatsPanel({
           items={groups.map((group) => ({
             id: group.id,
             label: t(group.label),
+            icon: group.id === "derived" ? <BrandIcon className="size-3 text-primary" /> : undefined,
             content: null,
           }))}
         />
@@ -700,7 +688,7 @@ export const MatchStatsPanel = memo(function MatchStatsPanel({
           </div>
         ) : isFocusMode ? (
           <div className="scrollbar-hidden min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-3">
-            <div className="grid grid-cols-3">
+            <div className="grid grid-cols-4">
               {focusedColumns.flatMap((rows, columnIndex) => rows.map((row, rowIndex) =>
                 renderStatRow(row, { column: columnIndex + 1, row: rowIndex + 1 })
               ))}
@@ -720,6 +708,7 @@ export const MatchStatsPanel = memo(function MatchStatsPanel({
 
 function sameMatchStatsPanelProps(previous: MatchStatsPanelProps, next: MatchStatsPanelProps) {
   return previous.exportMode === next.exportMode && previous.isFocusMode === next.isFocusMode
+    && previous.match.pressureStats === next.match.pressureStats
     && previous.match.home.color === next.match.home.color
     && previous.match.away.color === next.match.away.color
     && sameTeamStats(previous.match.home.stats, next.match.home.stats)

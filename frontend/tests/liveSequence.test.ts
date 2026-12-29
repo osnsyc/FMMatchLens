@@ -5,6 +5,7 @@ import type { V1Client, Batch } from "@/api/v1Client"
 import { frame, replayFixture } from "./replay/replayTestFixtures"
 import { decodeRealtimeRatingInputs } from "@/lib/ratingCalculator"
 import type { RealtimeRatingInputs } from "@/api/realtimeMatch"
+import type { MatchSnapshot } from "@/types/match"
 import type { LiveMotionSource } from "@/api/liveMotionSource"
 
 function through(matchId: string, revision: number): Batch["through"] {
@@ -47,6 +48,65 @@ vi.mock("@/api/liveClient", async (original) => ({
 afterEach(() => {
   state.cleanup?.()
   state.setMatch.mockClear()
+})
+
+it("publishes pressure statistics as confirmed live frames arrive", () => {
+  useRealtimeMatch(true, "http://127.0.0.1", undefined, {} as V1Client)
+  const sink = state.sink!
+  const samples = [1, 2, 3, 4].map((tick) => {
+    const next = frame(tick)
+    next.executedStage = 1
+    next.ballHolderPlayerId = undefined
+    next.ballYCentimeters = [-100, 0, 300, 600][tick - 1]
+    next.players = next.players.map((player) => ({
+      ...player,
+      x: 0,
+      y: player.team === "home" ? 0 : 1,
+      isOnPitch: true,
+      speedCentimetersPerSecond: 0,
+      angleDegrees: 0,
+    }))
+    return next
+  })
+  const event = replayFixture().frames[1].momentumEvents[0]
+  samples[1].momentumEvents = [{
+    ...event,
+    tick: 1,
+    lateralPosition: 0,
+    longitudinalPosition: 0,
+    trajectoryEndLateralPosition: 0,
+    trajectoryEndLongitudinalPosition: 12,
+  }]
+  const pressure = () => (state.setMatch.mock.lastCall?.[0]?.value as MatchSnapshot)?.pressureStats
+  sink.reset(samples[0].matchId)
+  samples.forEach((sample, index) => {
+    sink.page({
+      through: through(sample.matchId, index + 1),
+      frames: [sample],
+      rows: [],
+      frameRevision: String(index + 1),
+      last: true,
+    })
+    if (index < 2) expect(pressure()).toBe("empty")
+    if (index === 2) {
+      const match = state.setMatch.mock.lastCall?.[0]?.value as MatchSnapshot
+      expect(match.tacticalEvents).toEqual(expect.arrayContaining([
+        expect.objectContaining({ sequenceIndex: event.sequenceIndex, playerId: event.playerId }),
+      ]))
+      expect(pressure()).toMatchObject({
+        teams: { home: { ordinary: { total: 1, pressed: 0, free: 0 } } },
+        passPressure: new Map(),
+      })
+    }
+  })
+  expect(pressure()).toMatchObject({
+    teams: { home: { ordinary: { total: 1, pressed: 1, pressedComplete: 1 } } },
+    passPressure: new Map([[event.sequenceIndex, true]]),
+  })
+  sink.settled(true)
+  expect(pressure()).toMatchObject({ teams: { home: { ordinary: { total: 1, pressed: 1 } } } })
+  sink.reset("new-match")
+  expect(pressure()).toBeUndefined()
 })
 
 it("keeps rating event prefixes when JSON resumes after an archive snapshot", () => {

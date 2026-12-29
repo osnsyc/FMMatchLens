@@ -122,6 +122,7 @@ export interface NativeTabsProps {
   items: {
     id: string
     label: string
+    icon?: React.ReactNode
     content: React.ReactNode
   }[]
   defaultValue?: string
@@ -174,6 +175,7 @@ export function NativeTabs({
               className={triggerClassName}
             >
               {tab.label}
+              {tab.icon}
             </TabsTrigger>
           )
         })}

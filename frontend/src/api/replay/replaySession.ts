@@ -265,7 +265,8 @@ function replaySnapshot(
   ratingContributions?: readonly (RatingContribution | undefined)[]
 ) {
   const frame = archive.frames[index]
-  const historical = derivations.snapshot(frame.tick)
+  const isFullTime = archive.summary.ended && index === archive.frameCount - 1
+  const historical = derivations.snapshot(frame.tick, isFullTime)
   const metadata =
     metadataAtTick(archive.metadataTimeline, frame.tick) ??
     archive.metadataTimeline[0] ??
@@ -295,7 +296,8 @@ function replaySnapshot(
   return {
     ...snapshot,
     momentumPeriods: historical.momentumPeriods,
-    isFullTime: archive.summary.ended && index === archive.frameCount - 1,
+    pressureStats: historical.pressureStats,
+    isFullTime,
   }
 }
 

@@ -1,6 +1,29 @@
 import playerStatLabels from "./playerStatLabels"
 
 export default {
+  derivedStats: {
+    title: "Türetilmiş istatistikler",
+    headers: {
+      matched: "Sayılan pas",
+      passRate: "Bask. pas %",
+      pressedPasses: "Bask. pas",
+      pressedPassesCompleted: "Bask. isp.",
+      freePasses: "Baskısız pas",
+      freePassesCompleted: "Baskısız isp.",
+      free: "Baskısız isp. %",
+      success: "Bask. isp. %",
+    },
+    metrics: {
+      matched: "Sayılan paslar",
+      passRate: "Baskıda pas %",
+      pressedPasses: "Baskı altında pas",
+      pressedPassesCompleted: "Baskı altında isabetli pas",
+      freePasses: "Baskısız pas",
+      freePassesCompleted: "Baskısız isabetli pas",
+      free: "Baskısız isabet %",
+      success: "Baskıda isabet %",
+    },
+  },
   xg: {
     timeline: "Akış",
     map: "Şut Haritası",
@@ -463,6 +486,13 @@ export default {
       unsaved: "{{preset}} (kaydedilmedi)",
       save: "Kaydet",
       reset: "Sıfırla",
+    },
+    pressureCountdown: {
+      label: "Baskı İstatistikleri",
+      badges: {
+        P: "Baskı altında oynandı",
+        S: "Baskı olmadan oynandı",
+      },
     },
     pitchControl: {
       label: "Saha kontrolü",

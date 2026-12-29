@@ -825,6 +825,7 @@ export function App() {
                   pomUid={match.isFullTime ? match.pomUid : undefined}
                   teamUid={match.home.uid}
                   side="home"
+                  pressureStats={match.pressureStats}
                   keyStatSelection={keyStatSelection}
                   onKeyStatSelectionChange={setKeyStatSelection}
                   keyStatOrder={keyStatOrder}
@@ -1008,6 +1009,7 @@ export function App() {
                   pomUid={match.isFullTime ? match.pomUid : undefined}
                   teamUid={match.away.uid}
                   side="away"
+                  pressureStats={match.pressureStats}
                   keyStatSelection={keyStatSelection}
                   onKeyStatSelectionChange={setKeyStatSelection}
                   keyStatOrder={keyStatOrder}

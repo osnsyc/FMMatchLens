@@ -53,6 +53,7 @@ export type DataMetric = {
 
 export type TacticalRenderPoint = {
   id: string
+  sequenceIndex?: number
   playerId: number
   receiverPlayerId?: number
   team: TeamSide
@@ -444,6 +445,7 @@ export function renderPointForEvent(
 ): TacticalRenderPoint {
   return {
     id: event.id,
+    sequenceIndex: event.sequenceIndex,
     playerId: event.playerId,
     receiverPlayerId: event.receiverPlayerId,
     team: event.team,

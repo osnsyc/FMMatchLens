@@ -12,6 +12,7 @@ import type { PitchTexturePattern } from "@/components/tactical/shared/core/pitc
 import { PitchTextureRenderer } from "@/components/tactical/shared/renderer/PitchTextureRenderer"
 import { PitchControlRenderer } from "@/components/tactical/shared/renderer/PitchControlRenderer"
 import { ConvexHullRenderer } from "@/components/tactical/shared/renderer/ConvexHullRenderer"
+import type { PressurePalette } from "./shared/renderer/PressureCountdownRenderer"
 import { MotionRenderer } from "@/components/tactical/shared/renderer/MotionRenderer"
 import ballSvg from "../../../public/goal.svg?raw"
 import {
@@ -60,6 +61,7 @@ export type TacticalHit = {
 }
 
 type ResolvedAppearance = {
+  pressure: PressurePalette
   fontFamily: string[]
   contourColor: number
   contourOpacity: number
@@ -149,6 +151,7 @@ export class PixiTacticalRenderer {
   )
   private liveMode = false
   private panelActive = true
+  private pressureCountdownEnabled = false
   private disposed = false
   private readonly reduceMotion = window.matchMedia(
     "(prefers-reduced-motion: reduce)"
@@ -215,7 +218,7 @@ export class PixiTacticalRenderer {
       width,
       height,
       ballTexture,
-      this.playbackAppearance()
+      this.motionAppearance()
     )
     this.motionRenderer.container.visible = false
     this.playbackRenderer = new PlaybackRenderer(
@@ -365,7 +368,7 @@ export class PixiTacticalRenderer {
     this.drawSelectionRing()
     this.drawShotChains(this.shotChains)
     this.playbackRenderer.updateAppearance(this.playbackAppearance())
-    this.motionRenderer.updateAppearance(this.playbackAppearance())
+    this.motionRenderer.updateAppearance(this.motionAppearance())
     this.convexHullRenderer.updateAppearance(this.convexHullAppearance())
     this.pitchControlRenderer.updateAppearance(
       this.resolvedAppearance.homeColor,
@@ -393,6 +396,7 @@ export class PixiTacticalRenderer {
   }
 
   updatePlayback(playback: TacticalPlayback | null) {
+    if (playback && !this.playbackRenderer.active) this.motionRenderer.setPressureEnabled(false)
     const changed = this.playbackRenderer.updatePlayback(playback)
     if (!changed) return
     this.syncLiveOverlays()
@@ -428,6 +432,20 @@ export class PixiTacticalRenderer {
   setPitchTexturePattern(pattern: PitchTexturePattern) {
     this.pitchTextureRenderer.setPattern(pattern)
   }
+  setPressureCountdownEnabled(enabled: boolean) {
+    if (this.pressureCountdownEnabled === enabled) return
+    this.pressureCountdownEnabled = enabled
+    this.syncLiveOverlays()
+    this.renderOnce()
+  }
+  selectPressure(x: number, y: number) {
+    const handled = this.motionRenderer.selectPressure(
+      x - TACTICAL_EVENT_OVERSCAN_PX,
+      y - TACTICAL_EVENT_OVERSCAN_PX
+    )
+    if (handled) this.renderOnce()
+    return handled
+  }
   setPitchControlEnabled(enabled: boolean) {
     this.pitchControlEnabled = enabled
     this.syncLiveOverlays()
@@ -444,11 +462,15 @@ export class PixiTacticalRenderer {
     this.motionRenderer.setBallRenderConfig(config)
     this.renderOnce()
   }
-  renderMotionFrame(frame: TacticalMotionFrame, ballRotation?: BallRotation) {
+  renderMotionFrame(
+    frame: TacticalMotionFrame,
+    ballRotation?: BallRotation,
+    paused = false
+  ) {
     this.pitchControlRenderer.renderFrame(frame)
     this.convexHullRenderer.renderFrame(frame)
     this.motionRenderer.container.visible = true
-    this.motionRenderer.renderFrame(frame, undefined, ballRotation)
+    this.motionRenderer.renderFrame(frame, undefined, ballRotation, paused)
     this.renderOnce()
   }
   clearMotion() {
@@ -456,7 +478,12 @@ export class PixiTacticalRenderer {
     this.motionRenderer.clear()
     this.clearLiveOverlays()
   }
+  clearPressure() {
+    this.motionRenderer.clearPressure()
+    this.renderOnce()
+  }
   clearLiveOverlays() {
+    this.motionRenderer.clearPressure()
     this.pitchControlRenderer.clear()
     this.convexHullRenderer.clear()
     this.renderOnce()
@@ -1009,7 +1036,21 @@ export class PixiTacticalRenderer {
     appearance: TacticalAppearance
   ): ResolvedAppearance {
     const style = getComputedStyle(document.documentElement)
+    const mutedText = this.resolveCssColor("var(--text-muted)", 0x94a3b8)
+    const nameColor = appearance.tokens.contrast === "high" || appearance.tokens.colorVision === "colorblind"
+      ? this.resolveCssColor(appearance.tokens.textPrimary, mutedText)
+      : mutedText
+    const negative = this.resolveCssColor("var(--status-negative)", 0xff7188)
     return {
+      pressure: {
+        fontFamily: ["IBM Plex Mono", ...readThemeFont("font-preset-data")],
+        urgent: negative,
+        close: this.resolveCssColor("var(--status-warning)", 0xfacc15),
+        middle: this.resolveCssColor("var(--status-info)", 0x60a5fa),
+        loose: this.resolveCssColor("var(--status-positive)", 0x34d399),
+        track: mutedText,
+        text: nameColor,
+      },
       fontFamily: readThemeFont(appearance.tokens.pitchLabelFont),
       contourColor: this.resolveCssColor(
         appearance.tokens.pitchControlContour,
@@ -1027,14 +1068,9 @@ export class PixiTacticalRenderer {
         appearance.tokens.eventImportant,
         0xf6c453
       ),
-      negative: this.resolveCssColor("var(--status-negative)", 0xff7188),
+      negative,
       contrast: this.resolveCssColor(appearance.tokens.eventContrast, 0xf4f0ff),
-      nameColor: this.resolveCssColor(
-        appearance.tokens.contrast === "high" || appearance.tokens.colorVision === "colorblind"
-          ? appearance.tokens.textPrimary
-          : "var(--text-muted)",
-        0x94a3b8
-      ),
+      nameColor,
       ballShadowColor: appearance.tokens.scheme === "dark"
         ? this.resolveCssColor(appearance.tokens.textPrimary, 0xe6e6fa)
         : 0x010708,
@@ -1051,6 +1087,7 @@ export class PixiTacticalRenderer {
     this.pitchTextureRenderer.setEnabled(active && this.pitchTextureEnabled)
     this.pitchControlRenderer.setEnabled(active && this.pitchControlEnabled)
     this.convexHullRenderer.setEnabled(active && this.convexHullEnabled)
+    this.motionRenderer.setPressureEnabled(active && this.pressureCountdownEnabled)
     this.motionRenderer.setBallRenderEnabled(active && this.ballRenderEnabled)
   }
 
@@ -1060,6 +1097,13 @@ export class PixiTacticalRenderer {
       away: this.resolvedAppearance.awayColor,
       highContrast: this.appearance.tokens.contrast === "high",
       fontFamily: this.resolvedAppearance.fontFamily,
+    }
+  }
+
+  private motionAppearance() {
+    return {
+      ...this.playbackAppearance(),
+      pressure: this.resolvedAppearance.pressure,
     }
   }
 

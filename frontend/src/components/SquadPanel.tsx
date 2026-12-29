@@ -1,4 +1,7 @@
 import { useStoredChoice } from "@/hooks/useStoredPreference"
+import type { PressureStats } from "@/components/tactical/shared/core/pressureStats"
+import { BrandIcon } from "@/components/BrandIcon"
+import { pressureStatMetrics } from "@/lib/pressureStatMetrics"
 import { playerStatPosition } from "@/lib/playerStatPosition"
 import { defaultKeyStatOrder, defaultKeyStatSelection, keyStatColumns, playerStatColumns, playerStatGroups, type PlayerMetric, type StatGroupId } from "@/lib/playerStatMetrics"
 import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react"
@@ -77,6 +80,7 @@ type SquadPanelProps = KeyStatPreferencesProps & {
   teamUid?: number
   side: TeamSide
   players: MatchPlayer[]
+  pressureStats?: PressureStats
   allPlayers?: MatchPlayer[]
   events: MatchEvent[]
   teamColor?: string
@@ -235,6 +239,7 @@ export const SquadPanel = memo(function SquadPanel({
   teamUid,
   side,
   players,
+  pressureStats,
   allPlayers = players,
   events,
   teamColor,
@@ -668,6 +673,7 @@ export const SquadPanel = memo(function SquadPanel({
           open={isStatsDrawerOpen}
           title={title}
           players={orderedPlayers}
+          pressureStats={pressureStats}
           allPlayers={allPlayers}
           side={side}
           teamColor={resolvedTeamColor}
@@ -689,6 +695,7 @@ function sameSquadPanelProps(previous: SquadPanelProps, next: SquadPanelProps) {
     && previous.pomUid === next.pomUid
     && previous.teamUid === next.teamUid
     && previous.side === next.side
+    && previous.pressureStats === next.pressureStats
     && previous.keyStatSelection === next.keyStatSelection
     && previous.onKeyStatSelectionChange === next.onKeyStatSelectionChange
     && previous.keyStatOrder === next.keyStatOrder
@@ -1877,6 +1884,7 @@ function TeamStatsDrawer({
   open,
   title,
   players,
+  pressureStats,
   allPlayers,
   side,
   teamColor,
@@ -1890,6 +1898,7 @@ function TeamStatsDrawer({
   open: boolean
   title: string
   players: MatchPlayer[]
+  pressureStats?: PressureStats
   allPlayers: MatchPlayer[]
   side: TeamSide
   teamColor: string
@@ -1897,10 +1906,10 @@ function TeamStatsDrawer({
   onClose: () => void
 }) {
   const { t } = useTranslation()
-  const [activeGroup, setActiveGroup] = useStoredChoice<StatGroupId>(
+  const [activeGroup, setActiveGroup] = useStoredChoice<StatGroupId | "derived">(
     "squad.group",
     "key",
-    playerStatGroups.map((group) => group.id),
+    [...playerStatGroups.map((group) => group.id), "derived"],
   )
   const [dataScope, setDataScope] = useStoredChoice<PlayerDataScope>(
     "squad.scope",
@@ -1911,16 +1920,50 @@ function TeamStatsDrawer({
   const [isEditingColumns, setIsEditingColumns] = useState(false)
   const columnEditorTriggerId = useId()
   const width = Math.min(window.innerWidth - 24, 1680)
-  const availableFields = new Set(playerStatColumns
+  const nativeFields = new Set(playerStatColumns
     .filter((field) => allPlayers.some((player) => playerMetricValue(player, field, dataScope) != null))
     .map((field) => field.id))
-  const groups = playerStatGroups.filter((item) => item.id === "key" || item.fields.some((field) => availableFields.has(field.id)))
+  const groups = playerStatGroups.filter((item) => item.id === "key" || item.fields.some((field) => nativeFields.has(field.id)))
   const group = groups.find((item) => item.id === activeGroup) ?? playerStatGroups[0]
-  const isKeyGroup = group.id === "key"
-  const fields = isKeyGroup
-    ? keyStatColumns.filter((field) => keyStatSelection[field.id])
-      .sort((left, right) => keyStatOrder.indexOf(left.id) - keyStatOrder.indexOf(right.id))
-    : group.fields.filter((field) => availableFields.has(field.id))
+  const isDerivedGroup = dataScope === "match" && activeGroup === "derived"
+  const isKeyGroup = !isDerivedGroup && group.id === "key"
+  const derivedFields = useMemo<PlayerMetric[]>(() => {
+    const pressurePlayers = typeof pressureStats === "object" ? pressureStats.players : undefined
+    return pressureStatMetrics.map((metric) => ({
+      id: metric.id,
+      derived: true,
+      value: (player) => {
+        const row = pressurePlayers?.get(player.id)
+        return row ? metric.value(row) : 0
+      },
+      format: metric.format,
+    }))
+  }, [pressureStats])
+  const availableFields = isDerivedGroup
+    ? new Set(derivedFields.map((field) => field.id))
+    : isKeyGroup && dataScope === "match"
+      ? new Set([...nativeFields, ...derivedFields.map((field) => field.id)])
+      : nativeFields
+  const fields = isDerivedGroup
+    ? derivedFields
+    : isKeyGroup
+      ? (dataScope === "match" ? [...keyStatColumns, ...derivedFields] : keyStatColumns)
+        .filter((field) => keyStatSelection[field.id])
+        .sort((left, right) => keyStatOrder.indexOf(left.id) - keyStatOrder.indexOf(right.id))
+      : group.fields.filter((field) => availableFields.has(field.id))
+  const groupTabs = groups.map<{ id: string; label: string; content: null; icon?: React.ReactNode }>((item) => ({
+    id: item.id,
+    label: t(`playerData.groups.${item.id}`),
+    content: null,
+  }))
+  if (dataScope === "match") {
+    groupTabs.push({
+      id: "derived",
+      label: t("derivedStats.title"),
+      content: null,
+      icon: <BrandIcon className="size-3 text-primary" />,
+    })
+  }
   const sortMetricId = sort.kind === "metric" ? sort.metricId : undefined
   const sortMetric = sortMetricId && availableFields.has(sortMetricId)
     ? fields.find((field) => field.id === sortMetricId)
@@ -1947,9 +1990,13 @@ function TeamStatsDrawer({
   })()
 
   const selectGroup = (value: string | number) => {
-    const nextGroup = playerStatGroups.find((item) => item.id === value)
-    if (!nextGroup) return
-    setActiveGroup(nextGroup.id)
+    if (value === "derived" && dataScope === "match") {
+      setActiveGroup(value)
+    } else {
+      const nextGroup = playerStatGroups.find((item) => item.id === value)
+      if (!nextGroup) return
+      setActiveGroup(nextGroup.id)
+    }
     setIsEditingColumns(false)
     setSort({ kind: "initial" })
   }
@@ -2047,9 +2094,9 @@ function TeamStatsDrawer({
         <div className="flex shrink-0 items-center justify-between gap-2 border-b px-3 py-2">
           <div className="scrollbar-hidden min-w-0 overflow-x-auto">
             <NativeTabs
-              items={groups.map((item) => ({ id: item.id, label: t(`playerData.groups.${item.id}`), content: null }))}
+              items={groupTabs}
               renderContent={false}
-              value={group.id}
+              value={isDerivedGroup ? "derived" : group.id}
               onValueChange={selectGroup}
               className="w-max max-w-none"
               listClassName="h-6 w-max min-w-full"
@@ -2071,6 +2118,7 @@ function TeamStatsDrawer({
               </PopoverTrigger>
               <PlayerStatColumnEditor
                 selection={keyStatSelection}
+                includeDerived={dataScope === "match"}
                 onChange={changeKeyStatSelection}
                 onReset={resetKeyStatSelection}
               />
@@ -2087,6 +2135,7 @@ function TeamStatsDrawer({
             scope={dataScope}
             sort={activeSort}
             teamColor={teamColor}
+            derived={isDerivedGroup}
             onMoveColumn={isKeyGroup ? moveKeyStatColumn : undefined}
             onResetSort={() => setSort({ kind: "initial" })}
             onNumberSort={toggleNumberSort}
@@ -2109,6 +2158,7 @@ function PlayerStatsTable({
   scope,
   sort,
   teamColor,
+  derived,
   onMoveColumn,
   onResetSort,
   onNumberSort,
@@ -2121,6 +2171,7 @@ function PlayerStatsTable({
   scope: PlayerDataScope
   sort: PlayerSort
   teamColor: string
+  derived: boolean
   onMoveColumn?: (sourceId: string, targetId: string) => void
   onResetSort: () => void
   onNumberSort: () => void
@@ -2162,7 +2213,7 @@ function PlayerStatsTable({
         {fields.map((field, index) => {
           const active = sort.kind === "metric" && sort.metricId === field.id
           const disabled = !availableFields.has(field.id)
-          const label = t(`playerData.metrics.${field.id}`)
+          const label = t(field.derived ? `derivedStats.metrics.${field.id}` : `playerData.metrics.${field.id}`)
           return (
             <th
               key={field.id}
@@ -2211,7 +2262,7 @@ function PlayerStatsTable({
                 <div className="grid min-w-0 flex-1">
                   <HoverCardHint content={label}>
                     <SortHeaderButton
-                      label={t(`playerData.headers.${field.id}`)}
+                      label={t(field.derived ? `derivedStats.headers.${field.id}` : `playerData.headers.${field.id}`)}
                       accessibleLabel={label}
                       active={active}
                       direction={active ? sort.direction : undefined}
@@ -2229,7 +2280,7 @@ function PlayerStatsTable({
     </thead>
   )
 
-  const metricColumnWidth = onMoveColumn ? 96 : 84
+  const metricColumnWidth = derived ? 128 : onMoveColumn ? 96 : 84
   const tableWidth = 220 + fields.length * metricColumnWidth
 
   return (

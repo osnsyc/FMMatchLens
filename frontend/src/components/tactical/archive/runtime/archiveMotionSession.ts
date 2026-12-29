@@ -15,10 +15,14 @@ import {
 import {
   projectPositionToTacticalBoard,
   needsMotionDisplayRotation,
+  motionObservation,
   projectPositionToPitchMeters,
   validPitchHalf,
 } from "@/components/tactical/shared/core/frameProjector"
-import { motionVelocity } from "@/components/tactical/shared/core/motionVelocity"
+import {
+  measuredVelocity,
+  motionVelocity,
+} from "@/components/tactical/shared/core/motionVelocity"
 import { interpolateMotionFrame } from "@/components/tactical/shared/core/interpolation"
 import type { TacticalMotionFrame } from "@/components/tactical/shared/core/types"
 import type { MatchPlayer } from "@/types/match"
@@ -129,6 +133,7 @@ export class ArchiveMotionSession {
     const project = (x: number, y: number) =>
       projectPositionToTacticalBoard(x, y, rotate, halfWidth, halfLength)
     const frame: TacticalMotionFrame = {
+      observation: motionObservation(raw),
       tick: raw.tick,
       ballHolderPlayerId: raw.ballHolderPlayerId,
       pitchDimensions: { length: halfLength * 2, width: halfWidth * 2 },
@@ -139,6 +144,10 @@ export class ArchiveMotionSession {
         .slice(0, 64)
         .map((p) => {
           const detail = details.get(p.playerId)
+          const speed =
+            p.speedCentimetersPerSecond == null
+              ? undefined
+              : p.speedCentimetersPerSecond / 100
           return {
             playerId: p.playerId,
             team: p.team,
@@ -156,10 +165,12 @@ export class ArchiveMotionSession {
             angleDegrees: Number.isFinite(p.angleDegrees)
               ? (p.angleDegrees! + 90 + (rotate ? 180 : 0)) % 360
               : undefined,
+            displayOnlyVelocity:
+              neighbor != null &&
+              neighbor.tick > raw.tick &&
+              !measuredVelocity(speed, p.angleDegrees, rotate),
             velocity: motionVelocity(
-              p.speedCentimetersPerSecond == null
-                ? undefined
-                : p.speedCentimetersPerSecond / 100,
+              speed,
               p.angleDegrees,
               raw,
               p,

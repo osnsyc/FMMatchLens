@@ -1,4 +1,5 @@
-import { homeAttackDirection } from "@/api/matchPeriod"
+import type { RealtimeFrame } from "@/api/realtimeMatch"
+import { homeAttackDirection, playingPeriod } from "@/api/matchPeriod"
 
 /** Keep home attacking left-to-right across normal and extra-time halves. */
 export function needsMotionDisplayRotation(period: number) {
@@ -42,4 +43,25 @@ export function validPitchHalf(value: number) {
 
 function normalize(value: number, min: number, max: number) {
   return Math.min(100, Math.max(0, ((value - min) / (max - min)) * 100))
+}
+
+/** Retain invalid on-pitch observations even when the renderer drops the marker. */
+export function motionObservation(
+  frame: RealtimeFrame,
+  validPosition = (x: number, y: number) =>
+    Number.isFinite(x) && Number.isFinite(y),
+  missingIds?: ReadonlySet<number>
+) {
+  return {
+    matchId: frame.matchId,
+    period: playingPeriod(frame),
+    executedStage: frame.executedStage,
+    missingPositions: frame.players
+      .filter(
+        (p) =>
+          p.isOnPitch &&
+          (missingIds?.has(p.playerId) || !validPosition(p.x, p.y))
+      )
+      .map(({ playerId, team }) => ({ playerId, team })),
+  }
 }

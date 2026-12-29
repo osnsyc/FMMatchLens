@@ -173,6 +173,16 @@ const getIdlePlaybackSnapshot = () => idlePlaybackSnapshot
 const allTimelineMetrics = Object.fromEntries(
   metrics.map((metric) => [metric.id, true])
 )
+const emptyPassPressure = new Map<number, boolean>()
+
+function passPressureForMatch(match: MatchSnapshot) {
+  return typeof match.pressureStats === "object" ? match.pressureStats.passPressure : emptyPassPressure
+}
+
+const pressureBadgeColor = {
+  P: "border-status-negative/35 bg-status-negative/10 text-status-negative",
+  S: "border-status-positive/35 bg-status-positive/10 text-status-positive",
+}
 const metricPresetIds = ["1", "2", "3"] as const
 const metricPresetIcons = {
   "1": Progress02Icon,
@@ -224,6 +234,7 @@ export const TacticalBoard = memo(function TacticalBoard({
   >("buffering")
   const motionAvailable = isLiveSource || replayMotionSource != null
   const liveMode = mode === "liveMotion" && motionAvailable
+  const [pressureCountdownEnabled, setPressureCountdownEnabled] = useState(false)
   const [pitchControlEnabled, setPitchControlEnabled] = useState(false)
   const [convexHullEnabled, setConvexHullEnabled] = useState(false)
   const [ballRenderEnabled, setBallRenderEnabled] = useState(false)
@@ -529,6 +540,14 @@ export const TacticalBoard = memo(function TacticalBoard({
     }))
   }
 
+  function changeMode(nextMode: "events" | "liveMotion") {
+    if (nextMode === mode) return
+    clearPlayback()
+    setSelectedShotId(null)
+    setHovered(null)
+    setMode(nextMode)
+  }
+
   return (
     <section className="flex h-full min-h-0 flex-col overflow-hidden">
       <CardHeader className="tactical-header-controls flex shrink-0 flex-row items-center gap-2 px-4 py-2">
@@ -544,13 +563,7 @@ export const TacticalBoard = memo(function TacticalBoard({
             disabled={!motionAvailable}
             showLabel={false}
             aria-label={currentModeLabel}
-            onValueChange={(nextMode) => {
-              if (nextMode === mode) return
-              clearPlayback()
-              setSelectedShotId(null)
-              setHovered(null)
-              setMode(nextMode)
-            }}
+            onValueChange={changeMode}
             states={[
               {
                 value: "events",
@@ -627,6 +640,16 @@ export const TacticalBoard = memo(function TacticalBoard({
               onClick={() => setConvexHullEnabled((current) => !current)}
             >
               {t("dataMap.convexHull.label")}
+            </Button>
+            <Button
+              type="button"
+              variant="control"
+              size="sm"
+              aria-pressed={pressureCountdownEnabled}
+              className="shrink-0 px-1.5 text-[10px]"
+              onClick={() => setPressureCountdownEnabled((current) => !current)}
+            >
+              {t("dataMap.pressureCountdown.label")}
             </Button>
             <div className="flex items-center gap-2">
               <span role="status" className="text-[10px] text-muted-foreground">
@@ -818,6 +841,7 @@ export const TacticalBoard = memo(function TacticalBoard({
               match={match}
               metricLabel={metricLabel}
               playback={tacticalPlayback}
+              passPressure={passPressureForMatch(match)}
             />
           )}
           {!liveMode && !tacticalPlayback && (
@@ -882,6 +906,7 @@ export const TacticalBoard = memo(function TacticalBoard({
                   liveMode={liveMode}
                   pitchTextureEnabled={pitchTextureEnabled}
                   pitchTexturePattern={pitchTexturePattern}
+                  pressureCountdownEnabled={pressureCountdownEnabled}
                   pitchControlEnabled={pitchControlEnabled}
                   convexHullEnabled={convexHullEnabled}
                   ballRenderEnabled={ballRenderEnabled}
@@ -1001,6 +1026,7 @@ function sameTacticalBoardProps(
   const right = next.match
   return (
     left.tacticalEvents === right.tacticalEvents &&
+    passPressureForMatch(left) === passPressureForMatch(right) &&
     left.matchId === right.matchId &&
     previous.isPanelActive === next.isPanelActive &&
     previous.liveMotionSource === next.liveMotionSource &&
@@ -1173,10 +1199,12 @@ function TacticalEventTimeline({
   match,
   metricLabel,
   playback = null,
+  passPressure,
 }: {
   match: MatchSnapshot
   metricLabel: (metric: DataMetric) => string
   playback?: TacticalPlayback | null
+  passPressure: ReadonlyMap<number, boolean>
 }) {
   const { t } = useTranslation()
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -1251,6 +1279,7 @@ function TacticalEventTimeline({
               scrollRef={scrollRef}
               activeTick={playback ? activeTick : undefined}
               activeEventIds={activeEventIds}
+              passPressure={passPressure}
             />
           )}
         </div>
@@ -1335,6 +1364,7 @@ const TacticalTimelineRows = memo(
     scrollRef,
     activeTick,
     activeEventIds,
+    passPressure,
   }: {
     points: readonly TacticalRenderPoint[]
     players: ReadonlyMap<number, MatchPlayer>
@@ -1343,6 +1373,7 @@ const TacticalTimelineRows = memo(
     scrollRef: RefObject<HTMLDivElement | null>
     activeTick?: number
     activeEventIds?: ReadonlySet<string>
+    passPressure: ReadonlyMap<number, boolean>
   }) {
     const { t } = useTranslation()
     const [windowState, setWindowState] = useState({ first: 0, rowHeight: 48 })
@@ -1409,6 +1440,10 @@ const TacticalTimelineRows = memo(
           ]
           const mutedClass =
             activeEventIds && !activeEventIds.has(point.id) ? "opacity-40" : ""
+          const pressed = point.sequenceIndex == null ? undefined : passPressure.get(point.sequenceIndex)
+          const pressureBadge = pressed !== undefined && point.group === "distribution"
+            ? pressed ? "P" : "S"
+            : undefined
           return (
             <li
               key={point.id}
@@ -1450,11 +1485,9 @@ const TacticalTimelineRows = memo(
                   playerName(point.playerId),
                   ...associatedIds.map(playerName),
                 ].join(" → ")}
-                className="text-[10px] leading-4"
+                className={`flex items-center gap-1 text-[10px] leading-4 transition-opacity ${mutedClass}`}
               >
-                <span
-                  className={`block truncate transition-opacity ${mutedClass}`}
-                >
+                <span className="min-w-0 truncate">
                   {playerName(point.playerId)}
                   {associatedIds.map((id) => (
                     <span key={id} className="text-muted-foreground">
@@ -1463,6 +1496,17 @@ const TacticalTimelineRows = memo(
                     </span>
                   ))}
                 </span>
+                {pressureBadge && (
+                  <HoverCardHint content={t(`dataMap.pressureCountdown.badges.${pressureBadge}`)}>
+                    <Badge
+                      variant="outline"
+                      className={`px-1 py-0 text-[9px] leading-3 ${pressureBadgeColor[pressureBadge]}`}
+                    >
+                      <span aria-hidden="true">{pressureBadge}</span>
+                      <span className="sr-only">{t(`dataMap.pressureCountdown.badges.${pressureBadge}`)}</span>
+                    </Badge>
+                  </HoverCardHint>
+                )}
               </div>
             </li>
           )
@@ -1476,6 +1520,7 @@ const TacticalTimelineRows = memo(
     previous.scrollRef === next.scrollRef &&
     previous.activeTick === next.activeTick &&
     previous.activeEventIds === next.activeEventIds &&
+    previous.passPressure === next.passPressure &&
     previous.match.home.color === next.match.home.color &&
     previous.match.away.color === next.match.away.color &&
     samePlayerLabels(previous.match.players, next.match.players)

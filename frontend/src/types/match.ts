@@ -590,6 +590,7 @@ export type MatchSnapshot = {
   matchPeriod?: number | null
   executedStage?: number | null
   momentumPeriods?: readonly MomentumPeriod[]
+  pressureStats?: import("@/components/tactical/shared/core/pressureStats").PressureStats
   score: { home: number; away: number }
   home: {
     uid?: number

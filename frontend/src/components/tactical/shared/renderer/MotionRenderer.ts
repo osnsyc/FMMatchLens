@@ -18,9 +18,14 @@ import {
   type BallRenderConfig,
   type BallRotation,
 } from "../core/ballMotion"
+import {
+  PressureCountdownRenderer,
+  type PressurePalette,
+} from "./PressureCountdownRenderer"
 import { BallRenderer } from "./BallRenderer"
 import type { TeamSide } from "@/types/match"
 export type MotionRendererAppearance = {
+  pressure?: PressurePalette
   home: number
   away: number
   fontFamily?: string[]
@@ -58,6 +63,10 @@ type MotionMarkerRecord = {
 
 export class MotionRenderer {
   readonly container = new Container()
+  private pressure?: PressureCountdownRenderer
+  private pressureEnabled = false
+  private pressureAvailable = false
+  private paused = false
   private readonly playerLayer = new Container()
   private readonly ball: Sprite
   private ballRenderer?: BallRenderer
@@ -109,6 +118,55 @@ export class MotionRenderer {
     }
     this.updateSizes()
   }
+  setPressureEnabled(enabled: boolean) {
+    if (enabled === this.pressureEnabled) return
+    this.pressureEnabled = enabled
+    if (!enabled) this.pressure?.clear()
+    else this.drawPressure()
+  }
+
+  clearPressure() {
+    this.pressureAvailable = false
+    this.pressure?.clear()
+  }
+
+  selectPressure(x: number, y: number) {
+    if (!this.pressure?.select(x, y)) return false
+    this.drawPressure()
+    return true
+  }
+
+  private drawPressure() {
+    if (
+      !this.frame ||
+      !this.pressureEnabled ||
+      !this.pressureAvailable ||
+      !this.appearance.pressure
+    )
+      return
+    if (!this.pressure) {
+      this.pressure = new PressureCountdownRenderer(this.appearance.pressure)
+      this.container.addChildAt(this.pressure.geometry, 0)
+      this.container.addChild(this.pressure.labels)
+    }
+    const names = this.holderNames
+      .filter(({ label }) => label.visible)
+      .map(({ label }) => ({
+        x: label.x - label.width / 2,
+        y: label.y - label.height,
+        width: label.width,
+        height: label.height,
+      }))
+    this.pressure.render(
+      this.frame,
+      this.width,
+      this.height,
+      MOTION_MARKER_RADIUS * this.markerScale,
+      this.paused,
+      names
+    )
+  }
+
   setBallRenderEnabled(enabled: boolean) {
     if (enabled === this.ballRenderEnabled) return
     this.ballRenderEnabled = enabled
@@ -126,14 +184,21 @@ export class MotionRenderer {
   renderFrame(
     frame: TacticalMotionFrame,
     now = performance.now(),
-    ballRotation?: BallRotation
+    ballRotation?: BallRotation,
+    paused = false
   ) {
+    this.pressureAvailable = true
+    this.paused = paused
     this.ballRotation = ballRotation
     if (this.frame && frame.tick < this.frame.tick) {
       this.clearHolderNames()
     }
     this.frame = frame
     this.frameTime = now
+    this.positionFrame(frame, now)
+  }
+
+  private positionFrame(frame: TacticalMotionFrame, now: number) {
     const visible = this.visiblePlayers
     visible.clear()
     for (let index = 0; index < Math.min(frame.players.length, 64); index++) {
@@ -186,13 +251,13 @@ export class MotionRenderer {
           6 * this.markerScale
       )
     }
+    this.drawPressure()
   }
   resize(width: number, height: number) {
     this.width = width
     this.height = height
     this.updateSizes()
-    if (this.frame)
-      this.renderFrame(this.frame, this.frameTime, this.ballRotation)
+    if (this.frame) this.positionFrame(this.frame, this.frameTime)
   }
   updateAppearance(appearance: MotionRendererAppearance) {
     this.appearance = appearance
@@ -202,8 +267,12 @@ export class MotionRenderer {
       label.style.fill = appearance.nameColor ?? appearance.foreground
     }
     for (const marker of this.markers.values()) this.drawMarker(marker)
+    if (appearance.pressure)
+      this.pressure?.updateAppearance(appearance.pressure)
+    this.drawPressure()
   }
   clear() {
+    this.clearPressure()
     this.frame = undefined
     this.clearMarkers()
     this.hideBall()
@@ -219,6 +288,7 @@ export class MotionRenderer {
   }
   destroy() {
     this.clear()
+    this.pressure?.destroy()
     this.ballRenderer?.destroy()
     this.container.destroy({ children: true })
   }
@@ -344,7 +414,8 @@ export class MotionRenderer {
         : this.appearance.awayGoalkeeperColor
     // A raw keeper kit can undo the accessible team palette. Reverse the
     // number and body colours instead, keeping the team outline and shape.
-    const reverse = marker.isGoalkeeper &&
+    const reverse =
+      marker.isGoalkeeper &&
       (this.appearance.colorblind || this.appearance.highContrast)
     const square = this.appearance.colorblind && marker.team === "away"
     const teamColor =
@@ -367,7 +438,10 @@ export class MotionRenderer {
         ? body.roundRect(-radius, -radius, radius * 2, radius * 2, 2)
         : body.circle(0, 0, radius)
     outline(MOTION_MARKER_RADIUS)
-      .fill({ color: fillColor, alpha: this.appearance.highContrast ? 1 : 0.96 })
+      .fill({
+        color: fillColor,
+        alpha: this.appearance.highContrast ? 1 : 0.96,
+      })
       .stroke({ width, color: teamColor })
     outline(MOTION_MARKER_RADIUS - 2).stroke({
       width,

@@ -86,6 +86,7 @@ export function useLiveTacticalMotion(
       const result = session.sample(now, details.current, media.matches)
       if (result.frame)
         renderer.renderMotionFrame(result.frame, result.ballRotation)
+      if (result.status !== "playing") renderer.clearPressure()
       report(result.status)
       return result.animate
     }
@@ -129,6 +130,7 @@ export function useLiveTacticalMotion(
         }
         session.reset()
         renderer.scheduler.removeTask("live")
+        renderer.clearPressure()
         report(next)
       } else if (next === "buffering") {
         clearTimeout(waitingTimer)

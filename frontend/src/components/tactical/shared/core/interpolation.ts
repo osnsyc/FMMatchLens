@@ -61,7 +61,9 @@ export function interpolateMotionFrame(
   )
   const currentBall = current.ball
   const nextBall = next.ball ?? currentBall
+  const sample = current.sample ?? (current.observation ? current : undefined)
   return {
+    ...(sample && { sample }),
     tick: current.tick + (next.tick - current.tick) * clamp(progress, 0, 1),
     ballHolderPlayerId: current.ballHolderPlayerId,
     pitchDimensions: current.pitchDimensions,

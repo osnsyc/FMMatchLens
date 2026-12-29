@@ -1,6 +1,29 @@
 import playerStatLabels from "./playerStatLabels.json"
 
 export default {
+  derivedStats: {
+    title: "衍生统计",
+    headers: {
+      matched: "统计传球数",
+      passRate: "受压传球占比",
+      pressedPasses: "受压传球数",
+      pressedPassesCompleted: "受压传球成功数",
+      freePasses: "非受压传球数",
+      freePassesCompleted: "非受压传球成功数",
+      free: "非受压成功率",
+      success: "受压成功率",
+    },
+    metrics: {
+      matched: "统计传球数",
+      passRate: "受压传球占比",
+      pressedPasses: "受压传球数",
+      pressedPassesCompleted: "受压传球成功数",
+      freePasses: "非受压传球数",
+      freePassesCompleted: "非受压传球成功数",
+      free: "非受压成功率",
+      success: "受压成功率",
+    },
+  },
   xg: {
   timeline: "时间线",
   map: "xG分布",
@@ -455,6 +478,13 @@ export default {
     unsaved: "{{preset}}（未保存）",
     save: "保存",
     reset: "重置",
+  },
+  pressureCountdown: {
+    label: "压迫统计",
+    badges: {
+      P: "受压出球",
+      S: "非受压出球",
+    },
   },
   pitchControl: {
     label: "空间控制",

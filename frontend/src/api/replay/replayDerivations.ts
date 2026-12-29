@@ -12,6 +12,7 @@ import {
   streamRevision,
 } from "@/api/replay/replayPreprocessor"
 import { MomentumEventReconciler } from "@/api/momentumEventReconciler"
+import { PressureStatsTracker } from "@/components/tactical/shared/core/pressureStats"
 import type {
   HistoricalDerivationSnapshot,
   ReplayStreamRevision,
@@ -75,6 +76,7 @@ export type HistoricalDerivationsState = {
   momentumStream: RealtimeMomentumPoint[]
   rollingStream: RealtimeMomentumPoint[]
   heatmaps: HeatmapDerivationsState
+  pressure: ReturnType<PressureStatsTracker["exportState"]>
 }
 
 /** Shared incremental history engine used by both live capture and replay. */
@@ -97,6 +99,7 @@ export class HistoricalDerivations {
   private momentumStream: RealtimeMomentumPoint[] = []
   private rollingStream: RealtimeMomentumPoint[] = []
   private heatmaps = new HeatmapDerivations()
+  private pressure = new PressureStatsTracker()
   private tacticalOutput: TacticalEventPoint[] = []
   private xgShotOutput: XgShotPoint[] = []
   private momentumOutput: MatchMomentumPoint[] = []
@@ -127,6 +130,7 @@ export class HistoricalDerivations {
     this.momentumStream = []
     this.rollingStream = []
     this.heatmaps.reset()
+    this.pressure = new PressureStatsTracker()
     this.markAllDirty()
   }
 
@@ -172,6 +176,7 @@ export class HistoricalDerivations {
     this.appendXg(frame)
     this.applyMomentumRevision(streams.momentum, false)
     this.applyMomentumRevision(streams.rollingMomentum, true)
+    this.pressure.appendFrame(frame)
     this.applyNativeRevision(frame, streams.momentumEvents)
     this.ingestShotCandidates(frame, streams.momentumEvents.tail)
     if (this.previous) {
@@ -184,7 +189,8 @@ export class HistoricalDerivations {
     this.previous = frame
   }
 
-  snapshot(currentTick: number): HistoricalDerivationSnapshot {
+  snapshot(currentTick: number, finished = false): HistoricalDerivationSnapshot {
+    if (finished) this.pressure.finish()
     if (this.xgDirty) {
       this.xgOutput = this.xg.slice()
       this.xgDirty = false
@@ -235,6 +241,7 @@ export class HistoricalDerivations {
       heatmaps: this.heatmaps.snapshot(),
       momentum: this.momentumOutput,
       rollingMomentum: this.rollingOutput,
+      pressureStats: this.pressure.snapshot(),
     }
   }
 
@@ -262,6 +269,7 @@ export class HistoricalDerivations {
       momentumStream: this.momentumStream.slice(),
       rollingStream: this.rollingStream.slice(),
       heatmaps: this.heatmaps.exportState(),
+      pressure: this.pressure.exportState(),
     }
   }
 
@@ -285,6 +293,7 @@ export class HistoricalDerivations {
     this.momentumStream = state.momentumStream.slice()
     this.rollingStream = state.rollingStream.slice()
     this.heatmaps.restoreState(state.heatmaps)
+    this.pressure.restoreState(state.pressure)
     this.markAllDirty()
   }
 
@@ -343,10 +352,12 @@ export class HistoricalDerivations {
     frame: RealtimeFrame,
     revision: StreamRevision<RealtimeMomentumEventUpdate>
   ) {
+    let changed = false
     for (const update of revision.tail) {
       const event = update.event
       const existing = this.nativeEvents.get(update.sequenceIndex)
       if (existing && update.revision <= existing.revision) continue
+      changed = true
       this.nativeEvents.set(update.sequenceIndex, {
         event,
         revision: update.revision,
@@ -376,9 +387,12 @@ export class HistoricalDerivations {
         )
       }
       this.appendNativeCard(frame, event)
-      this.refreshAuxiliaryAnnotations()
+      this.pressure.reviseEvent(update.sequenceIndex, event, frame.tick)
     }
-    if (revision.tail.length > 0) this.tacticalDirty = true
+    if (changed) {
+      this.refreshAuxiliaryAnnotations()
+      this.tacticalDirty = true
+    }
   }
 
   private appendNativeCard(frame: RealtimeFrame, event: RealtimeMomentumEvent) {
