@@ -14,6 +14,11 @@ export default {
       success: "受压成功率",
     },
     metrics: {
+      packing: "Packing",
+      packingPass: "传球 Packing",
+      packingCarry: "带球 Packing",
+      packingActions: "Packing 动作次数",
+      packingDefenders: "越过防守者",
       matched: "统计传球数",
       passRate: "受压传球占比",
       pressedPasses: "受压传球数",
@@ -297,6 +302,14 @@ export default {
   },
 },
   playerData: {
+    packing: {
+      packing: "传球和带球越过的对手总人次，不含门将。按动作前后球与对手到球门中心的距离计算，接应不重复累加。",
+      packingPass: "成功传球和传中越过的对手人次，使用事件的起止坐标及对应时刻的对手站位。不含界外球。",
+      packingCarry: "同一球员连续控球向球门推进时越过的对手人次。球员位移至少 1 米。",
+      packingActions: "至少越过一名对手的成功传球或带球次数。一次越过多人也只记一次。",
+      packingDefenders: "越过动作开始时距球门最近的五名外场球员的人次，已包含在 Packing 中。",
+      packingReceiving: "作为接球者，通过该次成功传球越过的对手人次。单独展示，不计入个人或球队的 Packing 总数。",
+    },
     chains: {
       xgChain: "参与的进攻回合所产生的合并预期进球。含角球和任意球，不含点球。",
       xgBuildup: "除射门和关键传球外，曾参与组织的进攻回合所产生的合并预期进球。含角球和任意球，不含点球。",

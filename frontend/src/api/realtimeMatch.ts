@@ -508,6 +508,7 @@ export function useRealtimeMatch(
         )
         publishedSnapshot = {
           ...publishedSnapshot,
+          packing: historical.packing,
           possessions: historical.possessions,
           momentumPeriods: historical.momentumPeriods,
           pressureStats: historical.pressureStats,
@@ -551,8 +552,10 @@ export function useRealtimeMatch(
       hydrateRealtimeRatingFrame(hydratePitchDimensions(raw, metadata.current), historyRatingInputs)
     const commitHistory = (frames: RealtimeFrame[]) => {
       if (!frames.length) return
-      for (const frame of frames) formations.append(frame, metadata.current)
-      derived.append(frames)
+      for (const frame of frames) {
+        formations.append(frame, metadata.current)
+        derived.appendFrame(frame, undefined, metadata.current)
+      }
       motionSource?.ingestMovementFrames(frames)
       historical = derived.snapshot(frames.at(-1)!.tick, isFullTime)
     }

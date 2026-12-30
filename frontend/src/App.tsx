@@ -831,6 +831,7 @@ export function App() {
                   players={homePlayers}
                   allPlayers={match.players}
                   possessions={match.possessions}
+                  packing={match.packing}
                   events={match.events}
                   teamColor={match.home.color}
                   pinnedPlayerId={pinnedHomePlayer?.id}
@@ -1017,6 +1018,7 @@ export function App() {
                   players={awayPlayers}
                   allPlayers={match.players}
                   possessions={match.possessions}
+                  packing={match.packing}
                   events={match.events}
                   teamColor={match.away.color}
                   pinnedPlayerId={pinnedAwayPlayer?.id}

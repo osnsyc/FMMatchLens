@@ -39,7 +39,7 @@ export function PlayerStatColumnEditor({
                     onChange={(event) => onChange(field.id, event.target.checked)}
                     className="size-3 shrink-0 accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                   />
-                  <span>{t(id === "derived" && !("chainMetric" in field)
+                  <span>{t(id === "derived" && !("chainMetric" in field) && !("packingMetric" in field)
                     ? `derivedStats.headers.${field.id}`
                     : `playerData.metrics.${field.id}`)}</span>
                 </label>

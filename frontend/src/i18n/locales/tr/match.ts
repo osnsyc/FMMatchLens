@@ -14,6 +14,11 @@ export default {
       success: "Bask. isp. %",
     },
     metrics: {
+      packing: "Packing",
+      packingPass: "Pasla Packing",
+      packingCarry: "Top Sürerek Packing",
+      packingActions: "Packing Aksiyonları",
+      packingDefenders: "Geçilen Savunmacılar",
       matched: "Sayılan paslar",
       passRate: "Baskıda pas %",
       pressedPasses: "Baskı altında pas",
@@ -305,6 +310,14 @@ export default {
     },
   },
   playerData: {
+    packing: {
+      packing: "Pas veya top sürme ile geçilen rakip sayısı. Kaleciler hariçtir. Topun ve rakiplerin kale merkezine uzaklıkları karşılaştırılır. Pas alma ayrıca gösterilir.",
+      packingPass: "Başarılı pas ve ortalarla geçilen rakip sayısı. Olayın başlangıç ve bitiş konumları ile rakiplerin o anlardaki yerleri kullanılır. Taçlar hariçtir.",
+      packingCarry: "Topu kontrol eden oyuncu kaleye doğru ilerlerken en az bir metre hareket ettiğinde geçilen rakipler.",
+      packingActions: "En az bir rakibin geçildiği pas ve top sürme sayısı. Her aksiyon bir kez sayılır.",
+      packingDefenders: "Aksiyonun başında kendi kalesine en yakın beş saha oyuncusu arasından geçilenler. Packing toplamına dahildir.",
+      packingReceiving: "Alınan paslarla geçilen rakipler. Oyuncu ve takım Packing toplamına eklenmez.",
+    },
     chains: {
       xgChain: "Oyuncunun katıldığı hücumların birleşik gol beklentisi. Korner ve serbest vuruşlar dahil, penaltılar hariç.",
       xgBuildup: "Oyuncunun şut ve kilit pas dışında katkı yaptığı hücumların birleşik gol beklentisi. Korner ve serbest vuruşlar dahil, penaltılar hariç.",

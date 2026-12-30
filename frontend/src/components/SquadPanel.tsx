@@ -1,3 +1,4 @@
+import type { PackingSnapshot } from "@/api/packing/packing"
 import { playerKey } from "@/api/possession/buildPossessions"
 import type { PossessionSnapshot } from "@/api/possession/possessionTypes"
 import { useStoredChoice, useStoredPreference } from "@/hooks/useStoredPreference"
@@ -5,7 +6,7 @@ import type { PressureStats } from "@/components/tactical/shared/core/pressureSt
 import { BrandIcon } from "@/components/BrandIcon"
 import { pressureStatMetrics } from "@/lib/pressureStatMetrics"
 import { playerStatPosition } from "@/lib/playerStatPosition"
-import { defaultKeyStatOrder, defaultKeyStatSelection, keyStatColumns, playerStatColumns, playerStatGroups, possessionStatMetrics, type PlayerMetric, type StatGroupId } from "@/lib/playerStatMetrics"
+import { defaultKeyStatOrder, defaultKeyStatSelection, keyStatColumns, packingStatMetrics, playerStatColumns, playerStatGroups, possessionStatMetrics, type PlayerMetric, type StatGroupId } from "@/lib/playerStatMetrics"
 import { parseChoice } from "@/lib/preferences"
 import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react"
 import { useTranslation } from "react-i18next"
@@ -86,6 +87,7 @@ type SquadPanelProps = KeyStatPreferencesProps & {
   pressureStats?: PressureStats
   allPlayers?: MatchPlayer[]
   possessions?: PossessionSnapshot
+  packing?: PackingSnapshot
   events: MatchEvent[]
   teamColor?: string
   pinnedPlayerId?: number
@@ -246,6 +248,7 @@ export const SquadPanel = memo(function SquadPanel({
   pressureStats,
   allPlayers = players,
   possessions,
+  packing,
   events,
   teamColor,
   pinnedPlayerId,
@@ -681,6 +684,7 @@ export const SquadPanel = memo(function SquadPanel({
           pressureStats={pressureStats}
           allPlayers={allPlayers}
           possessions={possessions}
+          packing={packing}
           side={side}
           teamColor={resolvedTeamColor}
           rect={drawerRect}
@@ -719,6 +723,7 @@ function sameSquadPanelProps(previous: SquadPanelProps, next: SquadPanelProps) {
     && previous.tacticalSelectedPlayerIds === next.tacticalSelectedPlayerIds
     && previous.onTacticalPlayerToggle === next.onTacticalPlayerToggle
     && previous.possessions === next.possessions
+    && previous.packing === next.packing
     && previous.events === next.events
     && sameSquadPlayers(previous.players, next.players)
     && sameSquadPlayers(
@@ -1881,8 +1886,8 @@ function playerSeasonStatsSlot(player: MatchPlayer, scope: PlayerDataScope) {
   return scope === "match" ? undefined : player.profile?.seasonStats?.[scope]
 }
 
-function playerMetricValue(player: MatchPlayer, field: PlayerMetric, scope: PlayerDataScope, possessions?: PossessionSnapshot) {
-  if (scope === "match") return field.value(player, possessions)
+function playerMetricValue(player: MatchPlayer, field: PlayerMetric, scope: PlayerDataScope, possessions?: PossessionSnapshot, packing?: PackingSnapshot) {
+  if (scope === "match") return field.value(player, possessions, packing)
   const stats = playerSeasonStatsSlot(player, scope)
   return stats && field.seasonValue ? field.seasonValue(stats, player) : undefined
 }
@@ -1894,6 +1899,7 @@ function TeamStatsDrawer({
   pressureStats,
   allPlayers,
   possessions,
+  packing,
   side,
   teamColor,
   rect,
@@ -1909,6 +1915,7 @@ function TeamStatsDrawer({
   pressureStats?: PressureStats
   allPlayers: MatchPlayer[]
   possessions?: PossessionSnapshot
+  packing?: PackingSnapshot
   side: TeamSide
   teamColor: string
   rect: DOMRect
@@ -1918,7 +1925,7 @@ function TeamStatsDrawer({
   const [activeGroup, setActiveGroup] = useStoredPreference<StatGroupId | "derived">(
     "squad.group",
     "key",
-    (value) => value === "chains"
+    (value) => value === "chains" || value === "packing"
       ? "derived"
       : parseChoice(value, [...playerStatGroups.map((group) => group.id), "derived"], "key"),
   )
@@ -1932,7 +1939,7 @@ function TeamStatsDrawer({
   const columnEditorTriggerId = useId()
   const width = Math.min(window.innerWidth - 24, 1680)
   const availableStatFields = new Set(playerStatColumns
-    .filter((field) => allPlayers.some((player) => playerMetricValue(player, field, dataScope, possessions) != null))
+    .filter((field) => allPlayers.some((player) => playerMetricValue(player, field, dataScope, possessions, packing) != null))
     .map((field) => field.id))
   const groups = playerStatGroups.filter((item) => item.id === "key" || item.fields.some((field) => availableStatFields.has(field.id)))
   const group = groups.find((item) => item.id === activeGroup) ?? playerStatGroups[0]
@@ -1954,9 +1961,9 @@ function TeamStatsDrawer({
     ? new Set([...availableStatFields, ...pressureFields.map((field) => field.id)])
     : availableStatFields
   const fields = isDerivedGroup
-    ? [...pressureFields, ...possessionStatMetrics]
+    ? [...pressureFields, ...possessionStatMetrics, ...packingStatMetrics]
     : isKeyGroup
-      ? (dataScope === "match" ? [...keyStatColumns, ...pressureFields] : keyStatColumns.filter((field) => !field.chainMetric))
+      ? (dataScope === "match" ? [...keyStatColumns, ...pressureFields] : keyStatColumns.filter((field) => !field.chainMetric && !field.packingMetric))
         .filter((field) => keyStatSelection[field.id])
         .sort((left, right) => keyStatOrder.indexOf(left.id) - keyStatOrder.indexOf(right.id))
       : group.fields.filter((field) => availableFields.has(field.id))
@@ -1986,10 +1993,10 @@ function TeamStatsDrawer({
       .sort((left, right) => {
         const leftValue = activeSort.kind === "number"
           ? left.player.shirtNumber
-          : sortMetric ? playerMetricValue(left.player, sortMetric, dataScope, possessions) : undefined
+          : sortMetric ? playerMetricValue(left.player, sortMetric, dataScope, possessions, packing) : undefined
         const rightValue = activeSort.kind === "number"
           ? right.player.shirtNumber
-          : sortMetric ? playerMetricValue(right.player, sortMetric, dataScope, possessions) : undefined
+          : sortMetric ? playerMetricValue(right.player, sortMetric, dataScope, possessions, packing) : undefined
         if (leftValue == null && rightValue == null) return left.index - right.index
         if (leftValue == null) return 1
         if (rightValue == null) return -1
@@ -2013,6 +2020,7 @@ function TeamStatsDrawer({
   const selectDataScope = (value: string) => {
     if (!playerDataScopes.includes(value as PlayerDataScope)) return
     setDataScope(value as PlayerDataScope)
+    setIsEditingColumns(false)
     setSort({ kind: "initial" })
   }
 
@@ -2140,6 +2148,7 @@ function TeamStatsDrawer({
             players={sortedPlayers}
             allPlayers={allPlayers}
             possessions={possessions}
+            packing={packing}
             fields={fields}
             availableFields={availableFields}
             scope={dataScope}
@@ -2164,6 +2173,7 @@ function PlayerStatsTable({
   players,
   allPlayers,
   possessions,
+  packing,
   fields,
   availableFields,
   scope,
@@ -2178,6 +2188,7 @@ function PlayerStatsTable({
   players: MatchPlayer[]
   allPlayers: MatchPlayer[]
   possessions?: PossessionSnapshot
+  packing?: PackingSnapshot
   fields: PlayerMetric[]
   availableFields: ReadonlySet<string>
   scope: PlayerDataScope
@@ -2201,11 +2212,11 @@ function PlayerStatsTable({
     const match = new Map<string, number>()
     for (const field of fields) {
       if (field.statusIcon) continue
-      team.set(field.id, maxMetricValue(players, field, scope, possessions))
-      match.set(field.id, maxMetricValue(allPlayers, field, scope, possessions))
+      team.set(field.id, maxMetricValue(players, field, scope, possessions, packing))
+      match.set(field.id, maxMetricValue(allPlayers, field, scope, possessions, packing))
     }
     return { team, match }
-  }, [allPlayers, fields, players, scope, possessions])
+  }, [allPlayers, fields, players, scope, possessions, packing])
 
   const header = (
     <thead className="sticky top-0 z-30 bg-card shadow-sm">
@@ -2273,8 +2284,8 @@ function PlayerStatsTable({
                 )}
                 <div className="grid min-w-0 flex-1">
                   <HoverCardHint
-                    side={field.chainMetric ? "top" : "bottom"}
-                    content={field.chainMetric ? t(`playerData.chains.${field.chainMetric}`) : label}
+                    side={field.packingMetric || field.chainMetric ? "top" : "bottom"}
+                    content={field.chainMetric ? t(`playerData.chains.${field.chainMetric}`) : field.packingMetric ? t(`playerData.packing.${field.packingMetric}`) : label}
                   >
                     <SortHeaderButton
                       label={t(field.derived ? `derivedStats.headers.${field.id}` : `playerData.headers.${field.id}`)}
@@ -2297,6 +2308,7 @@ function PlayerStatsTable({
 
   const metricColumnWidth = derived ? 128 : onMoveColumn ? 96 : 84
   const widthOf = (field: PlayerMetric) => {
+    if (field.packingMetric) return onMoveColumn ? 148 : 128
     if (!field.chainMetric) return metricColumnWidth
     if (field.id === "chainsInvolved") return metricColumnWidth
     const wide = field.id === "openPlayXgBuildup" || field.id === "chainShotRate"
@@ -2325,7 +2337,7 @@ function PlayerStatsTable({
             <td className="sticky left-[172px] z-20 overflow-hidden truncate border-b border-r bg-card px-1.5 py-2 text-center">{playerStatPosition(player)}</td>
             {fields.map((field) => {
               const disabled = !availableFields.has(field.id)
-              const value = disabled ? undefined : playerMetricValue(player, field, scope, possessions)
+              const value = disabled ? undefined : playerMetricValue(player, field, scope, possessions, packing)
               const chainStats = value != null && field.chainXg
                 ? possessions?.byPlayer.get(playerKey(player.team, player.id))
                 : undefined
@@ -2356,10 +2368,10 @@ function PlayerStatsTable({
   )
 }
 
-function maxMetricValue(players: MatchPlayer[], field: PlayerMetric, scope: PlayerDataScope, possessions?: PossessionSnapshot) {
+function maxMetricValue(players: MatchPlayer[], field: PlayerMetric, scope: PlayerDataScope, possessions?: PossessionSnapshot, packing?: PackingSnapshot) {
   let maximum = 0
   for (const player of players) {
-    const value = playerMetricValue(player, field, scope, possessions)
+    const value = playerMetricValue(player, field, scope, possessions, packing)
     if (value != null && Number.isFinite(value) && value > maximum) maximum = value
   }
   return maximum

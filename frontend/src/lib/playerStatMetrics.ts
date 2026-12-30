@@ -1,3 +1,4 @@
+import { teamPackingValue, type PackingMetric, type PackingSnapshot } from "@/api/packing/packing"
 import { playerKey, reliablePlayerId } from "@/api/possession/buildPossessions"
 import type { PlayerChainStats, PossessionSnapshot } from "@/api/possession/possessionTypes"
 import { playerStatPosition } from "@/lib/playerStatPosition"
@@ -10,9 +11,10 @@ export type ChainMetricId = Exclude<keyof PlayerChainStats,
 export type PlayerMetric = {
   id: string
   derived?: boolean
-  value: (player: MatchPlayer, possessions?: PossessionSnapshot) => number | undefined
+  value: (player: MatchPlayer, possessions?: PossessionSnapshot, packing?: PackingSnapshot) => number | undefined
   chainMetric?: ChainMetricId
   chainXg?: boolean
+  packingMetric?: PackingMetric
   seasonValue?: (stats: PlayerSeasonStatsSlot, player?: MatchPlayer) => number | undefined
   format?: (value: number) => string
   lowerIsBetter?: boolean
@@ -107,6 +109,29 @@ export const possessionStatMetrics = [
   chainMetric("openPlayXgBuildup"),
   chainMetric("preAssist", integer),
 ]
+
+function packingMetric(id: PackingMetric): PlayerMetric {
+  return {
+    id, packingMetric: id, format: integer,
+    value: (player, _possessions, snapshot) => {
+      if (!snapshot || !reliablePlayerId(player.id)) return undefined
+      const row = snapshot.byPlayer.get(playerKey(player.team, player.id))
+      if (!row && !player.isStarter && !player.isOnPitch && player.status?.subbedOnMinute == null && player.status?.subbedOnTick == null) return undefined
+      const team = snapshot.teams[player.team]
+      if (teamPackingValue(team, id === "packingReceiving" ? "packingPass" : id) == null) return undefined
+      return row?.[id] ?? 0
+    },
+  }
+}
+export const packingStatMetrics = [
+  packingMetric("packing"),
+  packingMetric("packingPass"),
+  packingMetric("packingCarry"),
+  packingMetric("packingActions"),
+  packingMetric("packingDefenders"),
+  packingMetric("packingReceiving"),
+]
+
 const distance: PlayerMetric = {
   id: "distance", value: (player) => player.stats.distanceM == null ? undefined : player.stats.distanceM / 1000,
   seasonValue: (stats) => stats.detailed?.distanceKmTimes10 == null ? undefined : stats.detailed.distanceKmTimes10 / 10,
@@ -286,8 +311,9 @@ for (const group of playerStatGroups) {
     }
   }
 }
-export const playerStatColumns = [...columnsById.values(), ...profileStatusMetrics, ...possessionStatMetrics]
+export const playerStatColumns = [...columnsById.values(), ...profileStatusMetrics, ...possessionStatMetrics, ...packingStatMetrics]
 export const keyStatColumns = playerStatColumns.filter((field) => columnCategories.get(field.id) !== "season")
+
 const standardColumnGroups = playerStatGroups
   .filter(({ id }) => id !== "season")
   .map(({ id, fields }) => ({
@@ -298,7 +324,7 @@ const standardColumnGroups = playerStatGroups
 
 export const playerStatColumnGroups = [
   ...standardColumnGroups,
-  { id: "derived", fields: [...pressureStatMetrics, ...possessionStatMetrics] },
+  { id: "derived", fields: [...pressureStatMetrics, ...possessionStatMetrics, ...packingStatMetrics] },
 ]
 
 const presetKeyStatIds = new Set(playerStatGroups[0].fields.map((field) => field.id))

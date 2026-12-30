@@ -27,6 +27,12 @@ export default {
     "openPlayXgChain": "OP xGChain",
     "openPlayXgBuildup": "OP xGBuildup",
     "preAssist": "Pre-Assists",
+    "packing": "Packing",
+    "packingPass": "Passing Packing",
+    "packingCarry": "Carrying Packing",
+    "packingActions": "Packing Actions",
+    "packingDefenders": "Defenders Bypassed",
+    "packingReceiving": "Receiving Packing",
     "openPlayXa": "op-xA", // FM27 text ID 552427
     "chancesCreated": "Chances Created", // FM27 text ID 447685
     "keyPasses": "Key Passes", // FM27 text ID 318355
@@ -144,6 +150,12 @@ export default {
     "openPlayXgChain": "OP xGChain",
     "openPlayXgBuildup": "OP xGBuildup",
     "preAssist": "Pre-Assists",
+    "packing": "Packing",
+    "packingPass": "Passing Packing",
+    "packingCarry": "Carrying Packing",
+    "packingActions": "Packing Actions",
+    "packingDefenders": "Defenders Bypassed",
+    "packingReceiving": "Receiving Packing",
     "openPlayXa": "op-xA", // FM27 text ID 552427
     "chancesCreated": "Ch Cre", // FM27 text ID 516931
     "keyPasses": "Key Passes", // FM27 text ID 318355

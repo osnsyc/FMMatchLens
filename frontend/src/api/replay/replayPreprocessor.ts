@@ -1,3 +1,4 @@
+import { PackingTracker } from "@/api/packing/packing"
 import { FormationTimeline } from "@/components/formation/formationProjection"
 import { metadataAtTick } from "@/api/archiveMetadata"
 import { toPitchDimensions } from "@/api/realtimeMatch"
@@ -41,6 +42,7 @@ export async function preprocessReplayArchive(
   options: ReplayPreprocessOptions = {}
 ): Promise<ReplayArchive> {
   const formations = new FormationTimeline()
+  const packing = new PackingTracker()
   const metadataTimeline = [...(input.metadataTimeline ?? [])].sort(
     (a, b) => a.capturedTick - b.capturedTick
   )
@@ -77,10 +79,8 @@ export async function preprocessReplayArchive(
         }
       }
       const source = legacyFormation ? { ...raw, tactics: undefined } : raw
-      formations.append(
-        source,
-        metadataAtTick(metadataTimeline, source.tick) ?? input.metadata
-      )
+      const metadata = metadataAtTick(metadataTimeline, source.tick) ?? input.metadata
+      formations.append(source, metadata)
       const previous = input.frames[index - 1]
       if (
         previous &&
@@ -107,7 +107,13 @@ export async function preprocessReplayArchive(
         source.rollingMomentum,
         sameMomentumPoint
       )
-      streamRevisions[index] = { momentumEvents, momentum, rollingMomentum }
+      const changes = packing.append(source, logicalUpdates, metadata)
+      streamRevisions[index] = {
+        momentumEvents, momentum, rollingMomentum,
+        packing: input.summary.ended && index === input.frames.length - 1
+          ? [...changes, ...packing.finalChanges()]
+          : changes,
+      }
       previousMomentum = source.momentum
       previousRolling = source.rollingMomentum
       ticks[index] = source.tick

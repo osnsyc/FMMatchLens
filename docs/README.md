@@ -1,6 +1,7 @@
 # Documentation
 
 - [Possession chains](derived-stats/possession-chains.md) explains single-match player participation, on-pitch shares and pre-assists.
+- [Packing](derived-stats/packing.md) explains opponent bypasses, receiving credit and tracking coverage.
 - [HTTP API v1](api-v1/README.md) covers local connections, live data, WebSocket subscriptions and the match library.
 - [SDK](sdk/README.md) covers BepInEx mod integration, subscriptions, live history and archive reads.
 - [2D kit asset pipeline](2d-kits/asset-pipeline.md): resource families, extraction, mask conversion and reproducibility checks.

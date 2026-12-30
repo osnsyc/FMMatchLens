@@ -1,3 +1,4 @@
+import { teamPackingKeys, teamPackingValue, type TeamPackingKey } from "@/api/packing/packing"
 import { memo, useState, type CSSProperties } from "react"
 import { useTranslation } from "react-i18next"
 import { useStoredChoice, useStoredPreference } from "@/hooks/useStoredPreference"
@@ -31,6 +32,7 @@ type MatchStatsPanelProps = {
 type StatGroup = "all" | "attack" | "defence" | "derived"
 
 type StatSource =
+  | TeamPackingKey
   | keyof TeamStats
   | keyof PlayerTeamStats
   | "oppda"
@@ -49,7 +51,10 @@ type StatRow = {
   precision?: number
   suffix?: string
   lowerIsBetter?: boolean
-  pressureMetric?: PressureMetric
+  derivedMetric?: {
+    value: (match: MatchSnapshot, side: TeamSide) => number | undefined
+    format?: (value: number) => string
+  }
 }
 
 // Native team counters are supplemented by full-squad player totals.
@@ -241,11 +246,23 @@ const defenceRows: StatRow[] = [
   { label: "stats.errorsLeadingToGoal", source: "errorsLeadingToGoal", lowerIsBetter: true },
 ]
 
-const derivedRows: StatRow[] = teamPressureStatMetrics.map((metric) => ({
-  label: `derivedStats.metrics.${metric.id}`,
-  source: `pressure.${metric.id}`,
-  pressureMetric: metric,
-}))
+const derivedRows: StatRow[] = [
+  ...teamPressureStatMetrics.map((metric): StatRow => ({
+    label: `derivedStats.metrics.${metric.id}`,
+    source: `pressure.${metric.id}`,
+    derivedMetric: {
+      value: ({ pressureStats }, side) => typeof pressureStats === "object" ? metric.value(pressureStats.teams[side]) : 0,
+      format: metric.format,
+    },
+  })),
+  ...teamPackingKeys.map((source): StatRow => ({
+    label: `derivedStats.metrics.${source}`,
+    source,
+    derivedMetric: {
+      value: ({ packing }, side) => teamPackingValue(packing?.teams[side], source),
+    },
+  })),
+]
 
 const focusColumnCount = 4
 
@@ -323,7 +340,6 @@ export const MatchStatsPanel = memo(function MatchStatsPanel({
   isFocusMode,
 }: MatchStatsPanelProps) {
   const { t } = useTranslation()
-  const { pressureStats } = match
   const playerTotals = aggregatePlayerTeamStats(match.players)
 
   const [activeGroup, setActiveGroup] =
@@ -372,9 +388,7 @@ export const MatchStatsPanel = memo(function MatchStatsPanel({
     row: StatRow,
     side: TeamSide
   ): number | undefined {
-    if (row.pressureMetric) {
-      return typeof pressureStats === "object" ? row.pressureMetric.value(pressureStats.teams[side]) : 0
-    }
+    if (row.derivedMetric) return row.derivedMetric.value(match, side)
     const stats =
       match[side].stats
 
@@ -430,9 +444,9 @@ export const MatchStatsPanel = memo(function MatchStatsPanel({
     side: TeamSide,
     value: number | undefined
   ) {
-    if (row.pressureMetric) {
+    if (row.derivedMetric) {
       if (value == null) return "—"
-      return row.pressureMetric.format?.(value) ?? String(value)
+      return row.derivedMetric.format?.(value) ?? String(value)
     }
     const stats = match[side].stats
     const source = row.source
@@ -547,6 +561,7 @@ export const MatchStatsPanel = memo(function MatchStatsPanel({
   function renderStatRow(row: StatRow, position?: { column: number; row: number }) {
     const label = t(row.label)
     const canMove = isEditing && position != null
+    const isDerived = row.derivedMetric != null
     const home = numericValue(row, "home")
     const away = numericValue(row, "away")
     return (
@@ -575,7 +590,7 @@ export const MatchStatsPanel = memo(function MatchStatsPanel({
         } : undefined}
       >
         <div
-          className={`${position ? "mb-1" : "mb-1.5"} ${canMove || row.pressureMetric ? "flex items-center justify-center gap-1" : "truncate text-center"} text-xs leading-none text-muted-foreground`}
+          className={`${position ? "mb-1" : "mb-1.5"} ${canMove || isDerived ? "flex items-center justify-center gap-1" : "truncate text-center"} text-xs leading-none text-muted-foreground`}
         >
           {canMove && (
             <button
@@ -600,10 +615,10 @@ export const MatchStatsPanel = memo(function MatchStatsPanel({
               <HugeiconsIcon icon={GripVerticalIcon} className="pointer-events-none size-3" aria-hidden="true" />
             </button>
           )}
-          {canMove || row.pressureMetric ? (
-            <span className="truncate" title={row.pressureMetric ? undefined : label}>{label}</span>
+          {canMove || isDerived ? (
+            <span className="truncate" title={isDerived ? undefined : label}>{label}</span>
           ) : label}
-          {row.pressureMetric && <BrandIcon className="size-3 shrink-0 text-primary" />}
+          {isDerived && <BrandIcon className="size-3 shrink-0 text-primary" />}
         </div>
 
         {renderComparison(
@@ -711,6 +726,7 @@ function sameMatchStatsPanelProps(previous: MatchStatsPanelProps, next: MatchSta
     && previous.match.pressureStats === next.match.pressureStats
     && previous.match.home.color === next.match.home.color
     && previous.match.away.color === next.match.away.color
+    && previous.match.packing === next.match.packing
     && sameTeamStats(previous.match.home.stats, next.match.home.stats)
     && sameTeamStats(previous.match.away.stats, next.match.away.stats)
     && samePlayerTeamStatInputs(previous.match.players, next.match.players)

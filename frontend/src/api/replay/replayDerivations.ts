@@ -1,3 +1,4 @@
+import { PackingHistory, PackingTracker, type PackingChange } from "@/api/packing/packing"
 import { buildPossessions, reliablePlayerId } from "@/api/possession/buildPossessions"
 import { PossessionHistory } from "@/api/possession/possessionHistory"
 import { periodMode } from "@/api/possession/possessionRules"
@@ -26,6 +27,7 @@ import type {
 } from "@/api/replay/replayTypes"
 import type {
   RealtimeFrame,
+  RealtimeMatchMetadata,
   RealtimeMomentumEvent,
   RealtimeMomentumEventUpdate,
   RealtimeMomentumPoint,
@@ -66,6 +68,8 @@ const XG_EPSILON = 1e-5
 const SHOT_MATCH_WINDOW_TICKS = 96
 
 export type HistoricalDerivationsState = {
+  packing: PackingChange[]
+  tracker?: ReturnType<PackingTracker["exportState"]>
   lineups: readonly PitchLineup[]
   possessionPeriods: readonly PeriodBoundary[]
   missingSequences: boolean
@@ -90,6 +94,8 @@ export type HistoricalDerivationsState = {
 
 /** Shared incremental history engine used by both live capture and replay. */
 export class HistoricalDerivations {
+  private packing = new PackingHistory()
+  private tracker?: PackingTracker
   private lineups: PitchLineup[] = []
   private possessionPeriods: PeriodBoundary[] = []
   private missingSequences = false
@@ -131,6 +137,8 @@ export class HistoricalDerivations {
   private momentumNextChangeTick = Number.NEGATIVE_INFINITY
 
   reset() {
+    this.packing = new PackingHistory()
+    this.tracker = undefined
     this.lineups = []
     this.possessionPeriods = []
     this.missingSequences = false
@@ -169,7 +177,7 @@ export class HistoricalDerivations {
     }
   }
 
-  appendFrame(frame: RealtimeFrame, revision?: ReplayStreamRevision) {
+  appendFrame(frame: RealtimeFrame, revision?: ReplayStreamRevision, metadata?: RealtimeMatchMetadata | null) {
     if (this.previous && this.previous.matchId !== frame.matchId) this.reset()
     // Keep only lineup changes, not a full player history for each tick.
     const previousPlayers = this.previous?.players
@@ -218,6 +226,11 @@ export class HistoricalDerivations {
       ),
     }
 
+    // Replays use precomputed deltas. Live capture sees only immutable, sealed frames.
+    const changes = revision?.packing ?? (this.tracker ??= new PackingTracker()).append(
+      frame, streams.momentumEvents.tail, metadata
+    )
+    this.packing.apply(changes)
     this.momentumPeriods = updateMomentumPeriods(
       this.momentumPeriods, frame, this.previous?.displayTick, streams.momentum.tail
     )
@@ -239,6 +252,7 @@ export class HistoricalDerivations {
 
   snapshot(currentTick: number, isFullTime = false): HistoricalDerivationSnapshot {
     if (isFullTime) this.pressure.finish()
+    if (isFullTime && this.tracker) this.packing.apply(this.tracker.finalChanges())
     const fullTimeTick = isFullTime ? currentTick : undefined
     if (!this.possessionOutput || this.possessionDirty || this.xgShotsDirty || fullTimeTick !== this.fullTimeTick) {
       const input = {
@@ -303,6 +317,7 @@ export class HistoricalDerivations {
       this.rollingDirty = false
     }
     return {
+      packing: this.packing.snapshot(),
       possessions: this.possessionOutput,
       momentumPeriods: this.momentumPeriods,
       xgTimeline: this.xgOutput,
@@ -318,6 +333,8 @@ export class HistoricalDerivations {
 
   exportState(): HistoricalDerivationsState {
     return {
+      packing: this.packing.exportState(),
+      tracker: this.tracker?.exportState(),
       lineups: this.lineups.slice(),
       possessionPeriods: this.possessionPeriods.slice(),
       missingSequences: this.missingSequences,
@@ -348,6 +365,10 @@ export class HistoricalDerivations {
   }
 
   restoreState(state: HistoricalDerivationsState) {
+    this.packing = new PackingHistory()
+    this.packing.apply(state.packing)
+    this.tracker = state.tracker ? new PackingTracker() : undefined
+    if (state.tracker) this.tracker!.restoreState(state.tracker)
     this.lineups = state.lineups.slice()
     this.possessionPeriods = state.possessionPeriods.slice()
     this.missingSequences = state.missingSequences

@@ -14,6 +14,11 @@ export default {
       success: "Press. cmp. %",
     },
     metrics: {
+      packing: "Packing",
+      packingPass: "Passing Packing",
+      packingCarry: "Carrying Packing",
+      packingActions: "Packing Actions",
+      packingDefenders: "Defenders Bypassed",
       matched: "Counted passes",
       passRate: "Passes under pressure %",
       pressedPasses: "Passes under pressure",
@@ -303,6 +308,14 @@ export default {
   },
 },
   playerData: {
+    packing: {
+      packing: "Opponents bypassed by passing or carrying, excluding goalkeepers. Compare distances to the goal centre before and after each action. Receiving is counted separately.",
+      packingPass: "Opponents bypassed by successful passes and crosses, using the event's start and end locations and the opponents' positions at both ticks. Excludes throw-ins.",
+      packingCarry: "Opponents bypassed during continuous possession as the carrier advances towards goal and moves at least one metre.",
+      packingActions: "Passes and carries bypassing at least one opponent. Each action counts once.",
+      packingDefenders: "Bypassed players among the five outfield opponents nearest their goal when the action started. Included in Packing.",
+      packingReceiving: "Opponents bypassed by passes received. Separate from player and team Packing totals.",
+    },
     chains: {
       xgChain: "Combined expected goals of possessions the player took part in. Includes corners and free kicks, excludes penalties.",
       xgBuildup: "Combined expected goals of possessions with a contribution other than a shot or key pass. Includes corners and free kicks, excludes penalties.",
