@@ -48,6 +48,7 @@ export type ReplayArchive = {
 
 export type HistoricalDerivationSnapshot = {
   pressureStats: PressureStats
+  possessions: import("@/api/possession/possessionTypes").PossessionSnapshot
   momentumPeriods: readonly MomentumPeriod[]
   xgTimeline: XgTimelinePoint[]
   events: MatchEvent[]

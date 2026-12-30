@@ -1,5 +1,9 @@
+import { ticksPerMinute } from "@/api/replay/momentumPeriods"
+import { THROW_IN_FLAG } from "@/api/momentumEventSemantics"
 import type {
+  MatchEvent,
   MatchPlayer,
+  MatchSnapshot,
   PositionHeatmapRange,
   TacticalEventPoint,
   TeamSide,
@@ -44,7 +48,6 @@ const setPieceAnnotations = new Set([
   "defensiveFreeKick",
   "penaltyKick",
 ])
-const THROW_IN_FLAG = 0x08
 const ATTACKING_FREE_KICK_FLAG = 0x10
 const DEFENSIVE_FREE_KICK_FLAG = 0x20
 const CORNER_FLAG = 0x40
@@ -54,62 +57,142 @@ const SET_PIECE_FLAGS =
   DEFENSIVE_FREE_KICK_FLAG |
   CORNER_FLAG
 
+function isGoalkeeperCode(value?: string) {
+  return (
+    !!value &&
+    ["GK", "SK", "LK", "BPGK", "NNGK"].includes(value.trim().toUpperCase())
+  )
+}
+
+export function isMapGoalkeeper(player: MatchPlayer) {
+  const assignments = [player.inPossession, player.outOfPossession]
+  if (
+    assignments.some(
+      (assignment) =>
+        assignment != null &&
+        ((assignment.positionMask & 0x0001ffff) === 1 ||
+          isGoalkeeperCode(assignment.position) ||
+          isGoalkeeperCode(assignment.roleAbbreviation) ||
+          assignment.role?.toUpperCase().includes("GOALKEEPER"))
+    )
+  )
+    return true
+  if (
+    assignments.some(
+      (assignment) => assignment?.positionMask || assignment?.position
+    )
+  )
+    return false
+  if (player.position?.trim()) return isGoalkeeperCode(player.position)
+  return (player.positionFamiliarities?.GK ?? 0) >= 15
+}
+
+export function mapPlayerIds(match: MatchSnapshot, team: TeamSide) {
+  return passMapPlayerIds(
+    match.players,
+    team,
+    match.clock.minute,
+    match.isFullTime,
+    {
+      elapsedTick: match.clock.elapsedTick,
+      events: match.events,
+      redCards: match[team].stats.redCards,
+    }
+  )
+}
+
+type LineupContext = {
+  events?: readonly MatchEvent[]
+  redCards?: number
+  elapsedTick?: number
+}
+
 export function passMapPlayerIds(
   players: readonly MatchPlayer[],
   team: TeamSide,
   currentMinute: number,
-  isFullTime = false
+  isFullTime = false,
+  { events = [], redCards = 0, elapsedTick }: LineupContext = {}
 ): Set<number> {
-  const teamPlayers = players.filter((player) => player.team === team)
-  if (!isFullTime)
-    return new Set(
-      teamPlayers
-        .filter((player) => player.isOnPitch)
-        .map((player) => player.id)
+  const cards = new Map<number, number>()
+  for (const event of events) {
+    if (
+      event.type === "red_card" &&
+      event.team === team &&
+      event.playerId != null
     )
+      cards.set(event.playerId, event.minute)
+  }
 
-  const minutesPlayed = (player: MatchPlayer) => {
-    const start =
-      player.status?.subbedOnMinute ?? (player.isStarter ? 0 : currentMinute)
-    return Math.max(
-      0,
-      (player.status?.subbedOffMinute ?? currentMinute) - start
+  let dismissed = 0,
+    benchCards = 0
+  const eligible = players.filter((player) => {
+    if (player.team !== team) return false
+    const { status } = player
+    const appeared =
+      player.isStarter ||
+      player.isOnPitch ||
+      status?.subbedOnMinute != null ||
+      status?.subbedOnTick != null
+    const sentOff = status?.sentOffMinute ?? cards.get(player.id)
+    if (sentOff != null || (player.stats?.redCards ?? 0) > 0) {
+      // A booking on the bench does not reduce the number of players on the field.
+      if (
+        !appeared ||
+        (status?.subbedOffMinute != null &&
+          (sentOff == null || status.subbedOffMinute < sentOff))
+      )
+        benchCards++
+      else {
+        dismissed++
+        return false
+      }
+    }
+    return isFullTime ? appeared : player.isOnPitch
+  })
+  const limit = Math.max(0, 11 - Math.max(dismissed, redCards - benchCards))
+  if (!limit) return new Set()
+
+  if (isFullTime) {
+    const duration = (player: MatchPlayer) => {
+      const { status } = player
+      if (
+        elapsedTick != null &&
+        (player.isStarter || status?.subbedOnTick != null) &&
+        (status?.leftPitchTick != null ||
+          (status?.subbedOffMinute == null && player.isOnPitch))
+      ) {
+        return Math.max(
+          0,
+          (status?.leftPitchTick ?? elapsedTick) - (status?.subbedOnTick ?? 0)
+        )
+      }
+      const start =
+        status?.subbedOnMinute ?? (player.isStarter ? 0 : currentMinute)
+      return (
+        Math.max(0, (status?.subbedOffMinute ?? currentMinute) - start) *
+        ticksPerMinute
+      )
+    }
+    eligible.sort(
+      (a, b) =>
+        duration(b) - duration(a) ||
+        Number(!!b.isStarter) - Number(!!a.isStarter) ||
+        a.id - b.id
     )
   }
-  const ranked = teamPlayers
-    .filter(
-      (player) =>
-        player.isStarter ||
-        player.isOnPitch ||
-        player.status?.subbedOnMinute != null
-    )
-    .sort(
-      (left, right) =>
-        minutesPlayed(right) - minutesPlayed(left) ||
-        Number(right.isStarter) - Number(left.isStarter) ||
-        left.id - right.id
-    )
-  const isGoalkeeper = (player: MatchPlayer) =>
-    [player.inPossession, player.outOfPossession].some(
-      (assignment) =>
-        assignment != null &&
-        ((assignment.positionMask & 0x0001ffff) === 1 ||
-          [assignment.position, assignment.roleAbbreviation].some((value) =>
-            ["GK", "SK", "LK", "BPGK", "NNGK"].includes(
-              value.trim().toUpperCase()
-            )
-          ))
-    ) ||
-    player.position?.trim().toUpperCase() === "GK" ||
-    (player.positionFamiliarities?.GK ?? 0) >= 15
-  const goalkeeper = ranked.find(isGoalkeeper)
-  return new Set([
-    ...(goalkeeper ? [goalkeeper.id] : []),
-    ...ranked
-      .filter((player) => !isGoalkeeper(player))
-      .slice(0, 10)
-      .map((player) => player.id),
-  ])
+  const keeper = eligible.find(isMapGoalkeeper)
+  const outfield = eligible
+    .filter((player) => !isMapGoalkeeper(player))
+    .slice(0, limit - (keeper ? 1 : 0))
+  // Preserve roster order during play and keeper-first ordering at full time.
+  const lineup =
+    isFullTime && keeper
+      ? [keeper, ...outfield]
+      : eligible.filter(
+          (player) => player === keeper || outfield.includes(player)
+        )
+  return new Set(lineup.map((player) => player.id))
 }
 
 export function buildPassMap(
@@ -120,11 +203,7 @@ export function buildPassMap(
   currentMinute: number,
   positionMode: PassMapPositionMode = "pass"
 ): PassMapData {
-  const currentPlayerIds = new Set(
-    players
-      .filter((player) => player.team === team && player.isOnPitch)
-      .map((player) => player.id)
-  )
+  const currentPlayerIds = passMapPlayerIds(players, team, currentMinute)
   return buildPassMapForPlayerIds(
     events,
     currentPlayerIds,

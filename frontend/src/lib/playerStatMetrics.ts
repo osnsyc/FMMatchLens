@@ -1,11 +1,18 @@
+import { playerKey, reliablePlayerId } from "@/api/possession/buildPossessions"
+import type { PlayerChainStats, PossessionSnapshot } from "@/api/possession/possessionTypes"
 import { playerStatPosition } from "@/lib/playerStatPosition"
 import { pressureStatMetrics } from "@/lib/pressureStatMetrics"
 import type { MatchPlayer, PlayerStats, PlayerSeasonStatsSlot, PlayerSeasonDetailedStats } from "@/types/match"
 
+export type ChainMetricId = Exclude<keyof PlayerChainStats,
+  "playerId" | "team" | "pending" | "provisional" | "onPitchTeamXg">
+
 export type PlayerMetric = {
   id: string
   derived?: boolean
-  value: (player: MatchPlayer) => number | undefined
+  value: (player: MatchPlayer, possessions?: PossessionSnapshot) => number | undefined
+  chainMetric?: ChainMetricId
+  chainXg?: boolean
   seasonValue?: (stats: PlayerSeasonStatsSlot, player?: MatchPlayer) => number | undefined
   format?: (value: number) => string
   lowerIsBetter?: boolean
@@ -73,6 +80,33 @@ const rating: PlayerMetric = {
 }
 const xg: PlayerMetric = { ...metric("xg", "expectedGoalsTimes100"), format: decimal, seasonValue: (stats) => stats.detailed?.expectedGoalsTimes100 == null ? undefined : stats.detailed.expectedGoalsTimes100 / 100 }
 const xa: PlayerMetric = { ...metric("xa", "expectedAssistsTimes100"), format: decimal, seasonValue: (stats) => stats.detailed?.expectedAssistsTimes100 == null ? undefined : stats.detailed.expectedAssistsTimes100 / 100 }
+function chainMetric(id: ChainMetricId, format = decimal): PlayerMetric {
+  return {
+    id, chainMetric: id, format,
+    chainXg: !["chainsInvolved", "shotChains", "goalChains", "chainShotRate", "preAssist"].includes(id),
+    value: (player, possessions) => {
+      if (!possessions?.available || !reliablePlayerId(player.id)) return undefined
+      const value = possessions.byPlayer.get(playerKey(player.team, player.id))?.[id]
+      if (id === "chainShotRate" || id === "xgPerChain" || id === "xgChainShare" || id === "buildupShare")
+        return value
+      return value ?? 0
+    },
+  }
+}
+export const possessionStatMetrics = [
+  chainMetric("xgChain"),
+  chainMetric("xgBuildup"),
+  chainMetric("chainsInvolved", integer),
+  chainMetric("shotChains", integer),
+  chainMetric("goalChains", integer),
+  chainMetric("chainShotRate", percent),
+  chainMetric("xgChainShare", percent),
+  chainMetric("buildupShare", percent),
+  chainMetric("xgPerChain", (value) => value.toFixed(3)),
+  chainMetric("openPlayXgChain"),
+  chainMetric("openPlayXgBuildup"),
+  chainMetric("preAssist", integer),
+]
 const distance: PlayerMetric = {
   id: "distance", value: (player) => player.stats.distanceM == null ? undefined : player.stats.distanceM / 1000,
   seasonValue: (stats) => stats.detailed?.distanceKmTimes10 == null ? undefined : stats.detailed.distanceKmTimes10 / 10,
@@ -252,15 +286,20 @@ for (const group of playerStatGroups) {
     }
   }
 }
-export const playerStatColumns = [...columnsById.values(), ...profileStatusMetrics]
+export const playerStatColumns = [...columnsById.values(), ...profileStatusMetrics, ...possessionStatMetrics]
 export const keyStatColumns = playerStatColumns.filter((field) => columnCategories.get(field.id) !== "season")
-export const playerStatColumnGroups = playerStatGroups
+const standardColumnGroups = playerStatGroups
   .filter(({ id }) => id !== "season")
   .map(({ id, fields }) => ({
     id,
     fields: (id === "key" ? [...fields, ...profileStatusMetrics] : fields)
       .filter((field) => (columnCategories.get(field.id) ?? "key") === id),
   }))
+
+export const playerStatColumnGroups = [
+  ...standardColumnGroups,
+  { id: "derived", fields: [...pressureStatMetrics, ...possessionStatMetrics] },
+]
 
 const presetKeyStatIds = new Set(playerStatGroups[0].fields.map((field) => field.id))
 export const defaultKeyStatSelection = Object.fromEntries(

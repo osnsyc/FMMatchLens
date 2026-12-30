@@ -2,7 +2,8 @@ import { useStoredChoice } from "@/hooks/useStoredPreference"
 import { PassMap } from "@/components/PassMap"
 import { PressMap } from "@/components/PressMap"
 import { ZonePanel } from "@/components/ZonePanel"
-import type { SpatialMapView } from "@/components/map/MapPanelControls"
+import { XgChainPassingNetwork } from "@/components/map/XgChainPassingNetwork"
+import type { SpatialMapView } from "@/lib/spatialMapViews"
 import type {
   MatchSnapshot,
   PositionHeatmapRange,
@@ -43,6 +44,8 @@ export function SpatialMapPanel({
   if (view === "press") {
     return active ? <PressMap {...sharedProps} isFocusMode={isFocusMode} /> : null
   }
+  if (view === "xgChain")
+    return active ? <XgChainPassingNetwork {...sharedProps} isFocusMode={isFocusMode} /> : null
 
   return view === "passMap" ? (
     <PassMap {...sharedProps} isFocusMode={isFocusMode} />

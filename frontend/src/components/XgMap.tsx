@@ -1,3 +1,4 @@
+import { formatDisplayTick } from "@/lib/formatDisplayTick"
 import { memo, useMemo, type CSSProperties } from "react"
 import { useTranslation } from "react-i18next"
 
@@ -158,11 +159,6 @@ export const XgMap = memo(function XgMap({
 function xgRadius(xg: number) {
   const normalized = Math.min(1, Math.max(0, xg))
   return Math.min(14, Math.max(3, 14 * Math.sqrt(normalized)))
-}
-
-function formatDisplayTick(displayTick: number) {
-  const seconds = Math.floor(Math.max(0, displayTick) / 4)
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`
 }
 
 function sameXgMapProps(previous: XgMapProps, next: XgMapProps) {

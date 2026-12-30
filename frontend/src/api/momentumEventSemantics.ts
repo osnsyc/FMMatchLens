@@ -9,6 +9,8 @@ const CORNER_FLAG = 0x40
 const ATTACKING_FREE_KICK_FLAG = 0x10
 const DEFENSIVE_FREE_KICK_FLAG = 0x20
 const KEY_PASS_FLAG = 0x02
+const ASSIST_FLAG = 0x04
+export const THROW_IN_FLAG = 0x08
 
 const METRIC_BY_EVENT_TYPE: Partial<Record<number, TacticalEventMetricId>> = {
   1: "goals",
@@ -81,11 +83,21 @@ export function nativeMomentumEventMetricIds(
   item: RealtimeMomentumEvent,
   primary: TacticalEventMetricId
 ): TacticalEventMetricId[] {
+  return isKeyPass(item) ? [primary, "keyPasses"] : [primary]
+}
+
+export function isKeyPass(item: Pick<RealtimeMomentumEvent, "eventType" | "flags">) {
   return item.eventType >= 6 &&
     item.eventType <= 17 &&
     (item.flags & KEY_PASS_FLAG) !== 0
-    ? [primary, "keyPasses"]
-    : [primary]
+}
+
+export function isCompletedPassOrCross(eventType: number) {
+  return eventType === 7 || eventType === 12
+}
+
+export function isAssistPass(item: Pick<RealtimeMomentumEvent, "eventType" | "flags">) {
+  return isCompletedPassOrCross(item.eventType) && (item.flags & ASSIST_FLAG) !== 0
 }
 
 export function nativeMomentumEventAnnotations(
@@ -108,12 +120,16 @@ export function nativeMomentumEventAnnotations(
   return annotations
 }
 
+export function isShotAnnotation(type: number) {
+  return type === 22 || type === 35 || type === 36
+}
+
 export function attachAuxiliaryEventAnnotations(
   points: Map<number, TacticalEventPoint>,
   nativeEvents: readonly RealtimeMomentumEvent[]
 ) {
   const auxiliaryEvents = nativeEvents.filter(
-    (event) => event.eventType === 22 || event.eventType === 35 || event.eventType === 36
+    (event) => isShotAnnotation(event.eventType)
   )
   for (const auxiliary of auxiliaryEvents) {
     const annotation: TacticalEventAnnotation =
@@ -123,8 +139,7 @@ export function attachAuxiliaryEventAnnotations(
       const point = entry[1]
       if (
         point.team !== auxiliary.team ||
-        point.nativeEventType < 1 ||
-        point.nativeEventType > 5 ||
+        !isShotEvent(point.nativeEventType) ||
         Math.abs(point.tick - auxiliary.tick) > 4
       )
         continue
@@ -141,4 +156,8 @@ export function attachAuxiliaryEventAnnotations(
       annotations: [...(best[1].annotations ?? []), annotation],
     })
   }
+}
+
+export function isShotEvent(eventType: number) {
+  return eventType >= 1 && eventType <= 5
 }

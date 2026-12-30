@@ -457,6 +457,7 @@ function readFrames(
       tactics: structureMinor >= 10 ? tacticsReader.read(reader, previous?.tactics, !previous) : undefined,
       sequence, matchId, tick, displayTick, period, matchPeriod, executedStage, capturedUnixMilliseconds, possessionTeam, ballHolderPlayerId,
       ballXCentimeters, ballYCentimeters, ballZCentimeters,
+      ...(structureMinor < 2 ? { missingMomentumSequences: true } : {}),
       halfPitchWidth, halfPitchLength, momentumEvents, momentum, rollingMomentum, home, away, players,
       ratingModel: previousRatingMatch && ratingModelMetadata ? {
         ...previousRatingMatch,

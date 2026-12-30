@@ -64,11 +64,13 @@ function HoverCardHint({
   content,
   children,
   disabled = false,
+  side = "bottom",
   positionerClassName,
 }: {
   content: ReactNode
   children: ReactNode
   disabled?: boolean
+  side?: PreviewCardPrimitive.Positioner.Props["side"]
   positionerClassName?: string
 }) {
   const [open, setOpen] = useState(false)
@@ -84,7 +86,7 @@ function HoverCardHint({
         {children}
       </HoverCardTrigger>
       <HoverCardContent
-        side="bottom"
+        side={side}
         sideOffset={6}
         alignOffset={0}
         positionerClassName={positionerClassName}

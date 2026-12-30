@@ -18,6 +18,11 @@ export class MomentumEventReconciler {
     sequenceCollisions: 0,
   }
 
+  restore(events: ReadonlyMap<number, LogicalEventState>) {
+    this.events.clear()
+    for (const [key, value] of events) this.events.set(key, { ...value })
+  }
+
   apply(
     observations: readonly RealtimeMomentumEvent[]
   ): RealtimeMomentumEventUpdate[] {

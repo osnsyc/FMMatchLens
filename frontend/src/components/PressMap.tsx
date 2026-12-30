@@ -8,12 +8,13 @@ import {
   PRESSURE_MAP_COLUMNS,
   PRESSURE_MAP_ROWS,
 } from "@/api/pressureMap"
-import { MapPanelControls, type SpatialMapView } from "@/components/map/MapPanelControls"
+import { MapPanelControls, MapViewTitle } from "@/components/map/MapPanelControls"
 import { PitchMarkings } from "@/components/pitch/PitchMarkings"
 import { resolvePitchDimensions, type PitchDimensions } from "@/components/pitch/pitchGeometry"
-import { CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { CardAction, CardContent, CardHeader } from "@/components/ui/card"
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card"
 import { pressurePassRate, pressurePassSuccess } from "@/lib/pressureStatMetrics"
+import type { SpatialMapView } from "@/lib/spatialMapViews"
 import type { MatchSnapshot, PositionHeatmapRange, TeamSide } from "@/types/match"
 
 type PressMapProps = {
@@ -35,7 +36,6 @@ export function PressMap({
   onRangeChange,
   onViewChange,
 }: PressMapProps) {
-  const { t } = useTranslation()
   const hostRef = useRef<HTMLDivElement>(null)
   const [visible, setVisible] = useState(false)
 
@@ -63,16 +63,7 @@ export function PressMap({
   return (
     <section className="flex h-full min-h-0 flex-col overflow-hidden">
       <CardHeader className="shrink-0 grid-cols-[auto_1fr] items-center gap-2 px-3 py-2">
-        <CardTitle className="min-w-0 text-sm font-semibold">
-          <button
-            type="button"
-            className="block w-full cursor-pointer truncate py-1 text-left hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-            aria-label={t("mapView.switchToHeatmap")}
-            onClick={() => onViewChange("heatmap")}
-          >
-            {t("panels.press")}
-          </button>
-        </CardTitle>
+        <MapViewTitle view="press" onViewChange={onViewChange} />
         <CardAction className="flex min-w-0 flex-nowrap items-center justify-end gap-1.5">
           <MapPanelControls
             selectedTeam={selectedTeam}

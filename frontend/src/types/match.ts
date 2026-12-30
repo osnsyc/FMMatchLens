@@ -44,6 +44,7 @@ export type XgTimelinePoint = {
 export type XgShotConfidence = "exact" | "matched" | "estimated"
 
 export type XgShotPoint = {
+  sequenceIndex?: number
   id: string
   eventIndex: number
   team: TeamSide
@@ -530,6 +531,9 @@ export type MatchPlayer = {
     ownGoals?: number
     subbedOnMinute?: number
     subbedOffMinute?: number
+    subbedOnTick?: number
+    leftPitchTick?: number
+    sentOffMinute?: number
   }
   profile?: PlayerProfile
   attributes?: PlayerAttributes
@@ -589,6 +593,7 @@ export type MatchSnapshot = {
   period: number
   matchPeriod?: number | null
   executedStage?: number | null
+  possessions?: import("@/api/possession/possessionTypes").PossessionSnapshot
   momentumPeriods?: readonly MomentumPeriod[]
   pressureStats?: import("@/components/tactical/shared/core/pressureStats").PressureStats
   score: { home: number; away: number }

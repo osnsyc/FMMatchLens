@@ -297,6 +297,7 @@ function replaySnapshot(
     ...snapshot,
     momentumPeriods: historical.momentumPeriods,
     pressureStats: historical.pressureStats,
+    possessions: historical.possessions,
     isFullTime,
   }
 }

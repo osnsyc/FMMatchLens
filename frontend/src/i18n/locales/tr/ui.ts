@@ -304,7 +304,7 @@ export default {
     tactical: "Taktik pano odağı",
     tacticalPreset: "Taktik hazır ayarları",
     heatmap: "Isı haritası odağı",
-    mapMode: "Isı haritası / Pas haritası / Baskı haritası",
+    mapMode: "Isı haritası / Pas haritası / Baskı haritası / xGChain",
     formation: "Diziliş odağı",
     playback: "Oynat / Duraklat",
     theme: "Temayı değiştir",
@@ -493,6 +493,7 @@ export default {
     positionHeatmap: "Isı haritası",
     passMap: "Pas haritası",
     press: "Baskı haritası",
+    xgChain: "xGChain Network",
     dataMap: "Taktik",
   },
   formationView: {
@@ -537,9 +538,18 @@ export default {
     switchToHeatmap: "Isı haritasına geç",
     switchToPassMap: "Pas haritasına geç",
     switchToPress: "Baskı haritasına geç",
+    switchToXgChain: "xGChain Network görünümüne geç",
   },
   pressMap: {
     description: "Hücum yönü yukarıdır. Her bölgede üstte baskı altında yapılan pasların oranı, altta bu pasların isabet oranı gösterilir.",
+  },
+  chainNetwork: {
+    noSamples: "Aksiyon yok · ısı haritası konumu",
+    openPlay: "Açık oyun",
+    empty: "Bu aralıkta uygun hareket yok",
+    unavailable: "Topa sahip olma verisi yok",
+    node: "{{samples}} örnek · {{passes}} pas · {{received}} alınan",
+    edge: "{{passes}} başarılı pas · {{chains}} şut zinciri",
   },
   passMap: {
     positionMode: "Ortalama konum",

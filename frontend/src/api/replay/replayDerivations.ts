@@ -1,8 +1,14 @@
+import { buildPossessions, reliablePlayerId } from "@/api/possession/buildPossessions"
+import { PossessionHistory } from "@/api/possession/possessionHistory"
+import { periodMode } from "@/api/possession/possessionRules"
+import type { PeriodBoundary, PitchLineup, PossessionSnapshot } from "@/api/possession/possessionTypes"
 import { playingPeriod } from "@/api/matchPeriod"
 import { initialMomentumPeriods, updateMomentumPeriods } from "@/api/replay/momentumPeriods"
 import { HeatmapDerivations, type HeatmapDerivationsState } from "@/api/heatmap"
 import {
   attachAuxiliaryEventAnnotations,
+  isShotEvent,
+  isShotAnnotation,
   nativeMomentumEventAnnotations,
   nativeMomentumEventMetric,
   nativeMomentumEventMetricIds,
@@ -60,6 +66,9 @@ const XG_EPSILON = 1e-5
 const SHOT_MATCH_WINDOW_TICKS = 96
 
 export type HistoricalDerivationsState = {
+  lineups: readonly PitchLineup[]
+  possessionPeriods: readonly PeriodBoundary[]
+  missingSequences: boolean
   previous?: RealtimeFrame
   momentumPeriods: readonly MomentumPeriod[]
   xg: XgTimelinePoint[]
@@ -81,6 +90,13 @@ export type HistoricalDerivationsState = {
 
 /** Shared incremental history engine used by both live capture and replay. */
 export class HistoricalDerivations {
+  private lineups: PitchLineup[] = []
+  private possessionPeriods: PeriodBoundary[] = []
+  private missingSequences = false
+  private possessionDirty = true
+  private possessionHistory?: PossessionHistory
+  private possessionOutput?: PossessionSnapshot
+  private fullTimeTick?: number
   private previous?: RealtimeFrame
   private momentumPeriods = initialMomentumPeriods
   private xg: XgTimelinePoint[] = [{ minute: 0, home: 0, away: 0 }]
@@ -115,6 +131,9 @@ export class HistoricalDerivations {
   private momentumNextChangeTick = Number.NEGATIVE_INFINITY
 
   reset() {
+    this.lineups = []
+    this.possessionPeriods = []
+    this.missingSequences = false
     this.previous = undefined
     this.momentumPeriods = initialMomentumPeriods
     this.xg = [{ minute: 0, home: 0, away: 0 }]
@@ -151,6 +170,35 @@ export class HistoricalDerivations {
   }
 
   appendFrame(frame: RealtimeFrame, revision?: ReplayStreamRevision) {
+    if (this.previous && this.previous.matchId !== frame.matchId) this.reset()
+    // Keep only lineup changes, not a full player history for each tick.
+    const previousPlayers = this.previous?.players
+    if (!previousPlayers || previousPlayers.length !== frame.players.length ||
+      frame.players.some((p, index) => {
+        const old = previousPlayers[index]
+        return p.isOnPitch !== old.isOnPitch || p.playerId !== old.playerId || p.team !== old.team
+      })) {
+      const home = new Set<number>()
+      const away = new Set<number>()
+      for (const player of frame.players) {
+        if (player.isOnPitch && reliablePlayerId(player.playerId))
+          (player.team === "home" ? home : away).add(player.playerId)
+      }
+      this.lineups.push({ tick: frame.tick, home: [...home], away: [...away] })
+      this.possessionDirty = true
+    }
+    const last = this.possessionPeriods.at(-1)
+    const period = playingPeriod(frame, last?.period)
+    const mode = periodMode(frame.matchPeriod, last?.mode)
+    if (last?.period !== period || last.mode !== mode) {
+      this.possessionPeriods.push({ tick: frame.tick, period, mode })
+      this.possessionHistory?.invalidateFrom(frame.tick)
+      this.possessionDirty = true
+    }
+    if (frame.missingMomentumSequences && !this.missingSequences) {
+      this.missingSequences = true
+      this.possessionDirty = true
+    }
     const streams = revision ?? {
       momentumEvents: {
         commonLength: 0,
@@ -177,8 +225,8 @@ export class HistoricalDerivations {
     this.applyMomentumRevision(streams.momentum, false)
     this.applyMomentumRevision(streams.rollingMomentum, true)
     this.pressure.appendFrame(frame)
-    this.applyNativeRevision(frame, streams.momentumEvents)
-    this.ingestShotCandidates(frame, streams.momentumEvents.tail)
+    if (streams.momentumEvents.tail.length)
+      this.applyNativeRevision(frame, streams.momentumEvents)
     if (this.previous) {
       this.appendMatchEvents(this.previous, frame)
       this.appendXgChanges(this.previous, frame)
@@ -189,8 +237,30 @@ export class HistoricalDerivations {
     this.previous = frame
   }
 
-  snapshot(currentTick: number, finished = false): HistoricalDerivationSnapshot {
-    if (finished) this.pressure.finish()
+  snapshot(currentTick: number, isFullTime = false): HistoricalDerivationSnapshot {
+    if (isFullTime) this.pressure.finish()
+    const fullTimeTick = isFullTime ? currentTick : undefined
+    if (!this.possessionOutput || this.possessionDirty || this.xgShotsDirty || fullTimeTick !== this.fullTimeTick) {
+      const input = {
+        matchId: this.previous?.matchId ?? "",
+        lineups: this.lineups,
+        periods: this.possessionPeriods,
+        tactical: this.tactical,
+        nativeEvents: this.nativeEvents,
+        xgShots: this.xgShots,
+        missingSequences: this.missingSequences,
+        fullTimeTick,
+      }
+      if (input.missingSequences) {
+        this.possessionHistory = undefined
+        this.possessionOutput = buildPossessions(input)
+      } else {
+        this.possessionHistory ??= new PossessionHistory(this.nativeEvents)
+        this.possessionOutput = this.possessionHistory.snapshot(input)
+      }
+      this.possessionDirty = false
+      this.fullTimeTick = fullTimeTick
+    }
     if (this.xgDirty) {
       this.xgOutput = this.xg.slice()
       this.xgDirty = false
@@ -233,6 +303,7 @@ export class HistoricalDerivations {
       this.rollingDirty = false
     }
     return {
+      possessions: this.possessionOutput,
       momentumPeriods: this.momentumPeriods,
       xgTimeline: this.xgOutput,
       events: this.eventsOutput,
@@ -247,6 +318,9 @@ export class HistoricalDerivations {
 
   exportState(): HistoricalDerivationsState {
     return {
+      lineups: this.lineups.slice(),
+      possessionPeriods: this.possessionPeriods.slice(),
+      missingSequences: this.missingSequences,
       previous: this.previous,
       momentumPeriods: this.momentumPeriods,
       xg: this.xg.slice(),
@@ -274,6 +348,9 @@ export class HistoricalDerivations {
   }
 
   restoreState(state: HistoricalDerivationsState) {
+    this.lineups = state.lineups.slice()
+    this.possessionPeriods = state.possessionPeriods.slice()
+    this.missingSequences = state.missingSequences
     this.previous = state.previous
     this.momentumPeriods = state.momentumPeriods
     this.xg = state.xg.slice()
@@ -290,6 +367,9 @@ export class HistoricalDerivations {
     this.momentum = new Map(state.momentum)
     this.rollingMomentum = new Map(state.rollingMomentum)
     this.nativeEvents = new Map(state.nativeEvents)
+    this.legacyEventReconciler = new MomentumEventReconciler()
+    if (state.previous && !state.previous.momentumEventUpdates)
+      this.legacyEventReconciler.restore(this.nativeEvents)
     this.momentumStream = state.momentumStream.slice()
     this.rollingStream = state.rollingStream.slice()
     this.heatmaps.restoreState(state.heatmaps)
@@ -298,6 +378,9 @@ export class HistoricalDerivations {
   }
 
   private markAllDirty() {
+    this.possessionDirty = true
+    this.possessionOutput = undefined
+    this.possessionHistory = undefined
     this.tacticalDirty = true
     this.xgShotsDirty = true
     this.momentumDirty = true
@@ -352,46 +435,48 @@ export class HistoricalDerivations {
     frame: RealtimeFrame,
     revision: StreamRevision<RealtimeMomentumEventUpdate>
   ) {
-    let changed = false
+    // Only the final accepted version of a sequence may update the shot matcher.
+    const accepted = new Map<number, RealtimeMomentumEventUpdate>()
     for (const update of revision.tail) {
-      const event = update.event
-      const existing = this.nativeEvents.get(update.sequenceIndex)
+      const existing = accepted.get(update.sequenceIndex) ?? this.nativeEvents.get(update.sequenceIndex)
       if (existing && update.revision <= existing.revision) continue
-      changed = true
-      this.nativeEvents.set(update.sequenceIndex, {
-        event,
-        revision: update.revision,
-      })
-      const point = nativeMomentumEventToTacticalPoint(frame, event)
-      if (point) {
-        const previousPoint = this.tactical.get(event.sequenceIndex)
-        this.tactical.set(
-          event.sequenceIndex,
-          previousPoint?.annotations?.some(
-            (annotation) =>
-              (annotation === "clearCutChance" || annotation === "halfChance") || annotation === "penaltyKick"
-          )
-            ? {
-                ...point,
-                annotations: [
-                  ...(point.annotations ?? []),
-                  ...(previousPoint.annotations ?? []).filter(
-                    (annotation) =>
-                      ((annotation === "clearCutChance" || annotation === "halfChance") ||
-                        annotation === "penaltyKick") &&
-                      !point.annotations?.includes(annotation)
-                  ),
-                ],
-              }
-            : point
-        )
-      }
-      this.appendNativeCard(frame, event)
-      this.pressure.reviseEvent(update.sequenceIndex, event, frame.tick, point)
+      accepted.set(update.sequenceIndex, update)
     }
-    if (changed) {
+    if (!accepted.size) return
+    this.possessionDirty = true
+    this.tacticalDirty = true
+    let refreshAnnotations = false
+    for (const { event, revision, sequenceIndex } of accepted.values()) {
+      if (!Number.isSafeInteger(sequenceIndex) || sequenceIndex < 0 || sequenceIndex !== event.sequenceIndex)
+        this.missingSequences = true
+      const previousEvent = this.nativeEvents.get(sequenceIndex)?.event
+      const oldType = previousEvent?.eventType
+      if (oldType != null && isShotEvent(oldType) && !isShotEvent(event.eventType)) {
+        this.pendingShotCandidates.delete(sequenceIndex)
+        if (this.xgShots.delete(sequenceIndex)) this.xgShotsDirty = true
+      }
+      refreshAnnotations ||= isShotEvent(event.eventType) || isShotAnnotation(event.eventType)
+        || (oldType != null && (isShotEvent(oldType) || isShotAnnotation(oldType)))
+      this.nativeEvents.set(sequenceIndex, { event, revision })
+      if (!this.missingSequences) this.possessionHistory?.upsert(event, previousEvent)
+      const point = nativeMomentumEventToTacticalPoint(frame, event)
+      if (point) this.tactical.set(event.sequenceIndex, point)
+      else this.tactical.delete(sequenceIndex)
+      this.appendNativeCard(frame, event)
+
+      if (isShotEvent(event.eventType) && !this.xgShots.has(sequenceIndex)) {
+        const candidate = this.pendingShotCandidates.get(sequenceIndex)
+        this.pendingShotCandidates.set(sequenceIndex, {
+          sequenceIndex,
+          firstSeenFrameTick: candidate?.firstSeenFrameTick ?? frame.tick,
+          lastSeenFrameTick: frame.tick,
+        })
+      }
+      this.pressure.reviseEvent(sequenceIndex, event, frame.tick, point)
+    }
+    if (refreshAnnotations) {
       this.refreshAuxiliaryAnnotations()
-      this.tacticalDirty = true
+      this.refreshXgShotDetails()
     }
   }
 
@@ -417,7 +502,9 @@ export class HistoricalDerivations {
   }
 
   private refreshAuxiliaryAnnotations() {
+    const previousPenalties = new Set<number>()
     for (const [key, point] of this.tactical) {
+      if (point.annotations?.includes("penaltyKick")) previousPenalties.add(key)
       const annotations = point.annotations?.filter(
         (annotation) =>
           annotation !== "clearCutChance" && annotation !== "halfChance" && annotation !== "penaltyKick"
@@ -429,6 +516,10 @@ export class HistoricalDerivations {
       this.tactical,
       [...this.nativeEvents.values()].map((state) => state.event)
     )
+    for (const [key, point] of this.tactical) {
+      if (previousPenalties.has(key) !== !!point.annotations?.includes("penaltyKick"))
+        this.possessionHistory?.invalidateFrom(point.tick)
+    }
   }
 
   private appendMatchEvents(previous: RealtimeFrame, frame: RealtimeFrame) {
@@ -493,44 +584,6 @@ export class HistoricalDerivations {
       Math.max(0, frame.away.goals - previous.away.goals - identifiedAwayGoals)
     )
     if (this.events.length !== previousEventCount) this.eventsDirty = true
-  }
-
-  private ingestShotCandidates(
-    frame: RealtimeFrame,
-    updates: readonly RealtimeMomentumEventUpdate[]
-  ) {
-    for (const { event, sequenceIndex } of updates) {
-      if (!isShotEvent(event.eventType)) continue
-      const existingShot = this.xgShots.get(sequenceIndex)
-      const point = this.tactical.get(sequenceIndex)
-      if (existingShot) {
-        if (!point || !validShotCoordinates(event)) continue
-        const refreshed = toXgShotPoint(
-          point,
-          event.eventIndex,
-          existingShot.xg,
-          existingShot.confidence
-        )
-        if (sameXgShotPoint(existingShot, refreshed)) continue
-        this.xgShots.set(sequenceIndex, refreshed)
-        this.xgShotsDirty = true
-        continue
-      }
-
-      const candidate = this.pendingShotCandidates.get(sequenceIndex)
-      this.pendingShotCandidates.set(sequenceIndex, {
-        sequenceIndex,
-        firstSeenFrameTick: candidate?.firstSeenFrameTick ?? frame.tick,
-        lastSeenFrameTick: frame.tick,
-      })
-    }
-    if (
-      updates.some(
-        ({ event }) => event.eventType === 22 || event.eventType === 35 || event.eventType === 36
-      )
-    ) {
-      this.refreshXgShotDetails()
-    }
   }
 
   private appendXgChanges(previous: RealtimeFrame, frame: RealtimeFrame) {
@@ -671,7 +724,7 @@ export class HistoricalDerivations {
           : playerMatches
             ? "matched"
             : "estimated"
-        this.xgShots.set(
+        this.setXgShot(
           entry.candidate.sequenceIndex,
           toXgShotPoint(
             entry.point,
@@ -682,7 +735,6 @@ export class HistoricalDerivations {
         )
         this.pendingShotCandidates.delete(entry.candidate.sequenceIndex)
       }
-      this.xgShotsDirty = true
       this.pendingXgChanges.splice(changeIndex, 1)
     }
 
@@ -730,11 +782,16 @@ export class HistoricalDerivations {
     const correction =
       teamXgDelta < -XG_EPSILON ? teamXgDelta : (playerDelta ?? 0)
     if (correction >= -XG_EPSILON) return
-    this.xgShots.set(sequenceIndex, {
+    this.setXgShot(sequenceIndex, {
       ...shot,
       xg: Math.max(0, shot.xg + correction),
     })
+  }
+
+  private setXgShot(sequenceIndex: number, shot: XgShotPoint) {
+    this.xgShots.set(sequenceIndex, shot)
     this.xgShotsDirty = true
+    this.possessionHistory?.invalidateFrom(shot.tick)
   }
 
   private refreshXgShotDetails() {
@@ -749,14 +806,9 @@ export class HistoricalDerivations {
         shot.confidence
       )
       if (sameXgShotPoint(shot, refreshed)) continue
-      this.xgShots.set(sequenceIndex, refreshed)
-      this.xgShotsDirty = true
+      this.setXgShot(sequenceIndex, refreshed)
     }
   }
-}
-
-function isShotEvent(eventType: number) {
-  return eventType >= 1 && eventType <= 5
 }
 
 function validShotCoordinates(event: RealtimeMomentumEvent) {
@@ -800,6 +852,7 @@ function toXgShotPoint(
 ): XgShotPoint {
   return {
     id: point.id,
+    sequenceIndex: point.sequenceIndex,
     eventIndex,
     team: point.team,
     playerId: point.playerId || undefined,
@@ -819,6 +872,7 @@ function toXgShotPoint(
 function sameXgShotPoint(left: XgShotPoint, right: XgShotPoint) {
   return (
     left.id === right.id &&
+    left.sequenceIndex === right.sequenceIndex &&
     left.eventIndex === right.eventIndex &&
     left.team === right.team &&
     left.playerId === right.playerId &&

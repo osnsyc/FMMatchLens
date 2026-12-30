@@ -21,6 +21,7 @@ for (let index = 0; index < 17_000; index += 1) {
       ...fixture.frames[2].momentumEvents.map((event) => ({
         ...event,
         eventIndex: index / 10,
+        sequenceIndex: index / 10,
         tick: index * 24,
       })),
     ]
@@ -79,7 +80,7 @@ describe("17k frame replay derivation", () => {
     const secondSeekStart = performance.now()
     session.seek(Math.floor(archive.frameCount * 0.75))
     const secondSeekMilliseconds = performance.now() - secondSeekStart
-    console.table({
+    console.log({
       preprocessMilliseconds,
       sequentialMilliseconds,
       advanceP95Milliseconds,

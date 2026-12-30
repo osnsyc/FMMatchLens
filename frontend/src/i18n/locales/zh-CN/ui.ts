@@ -272,7 +272,7 @@ export default {
   tactical: "专注战术板",
   tacticalPreset: "战术板预设切换",
   heatmap: "专注热图",
-  mapMode: "热图 / 传球网络 / 压迫地图",
+  mapMode: "热图 / 传球网络 / 压迫地图 / xGChain",
   formation: "专注阵型",
   playback: "播放 / 暂停",
   theme: "切换明暗主题",
@@ -457,6 +457,7 @@ export default {
   positionHeatmap: "位置热图",
   passMap: "传球网络",
   press: "压迫地图",
+  xgChain: "xGChain Network",
   dataMap: "战术板",
 },
   formationView: {
@@ -500,9 +501,18 @@ export default {
   switchToHeatmap: "切换到位置热图",
   switchToPassMap: "切换到传球网络",
   switchToPress: "切换到压迫地图",
+  switchToXgChain: "切换到 xGChain Network",
 },
   pressMap: {
     description: "进攻方向朝上。每格上方显示已判定传球中的受压迫比例，下方显示受压迫传球的成功率。",
+  },
+  chainNetwork: {
+    noSamples: "无动作样本 · 热图均位",
+    openPlay: "运动战",
+    empty: "所选时段内暂无有效控球动作",
+    unavailable: "暂无可用的控球回合数据",
+    node: "{{samples}} 个位置样本 · 传 {{passes}} · 接 {{received}}",
+    edge: "{{passes}} 次成功传球 · {{chains}} 个射门回合",
   },
   passMap: {
   positionMode: "平均位置",

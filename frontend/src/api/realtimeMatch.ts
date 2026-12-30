@@ -308,6 +308,7 @@ export type RealtimeFrame = {
   ballZCentimeters: number
   halfPitchWidth: number
   halfPitchLength: number
+  missingMomentumSequences?: boolean
   momentumEvents: RealtimeMomentumEvent[]
   momentumEventUpdates?: RealtimeMomentumEventUpdate[]
   momentum: RealtimeMomentumPoint[]
@@ -507,6 +508,7 @@ export function useRealtimeMatch(
         )
         publishedSnapshot = {
           ...publishedSnapshot,
+          possessions: historical.possessions,
           momentumPeriods: historical.momentumPeriods,
           pressureStats: historical.pressureStats,
           isFullTime,
@@ -552,7 +554,7 @@ export function useRealtimeMatch(
       for (const frame of frames) formations.append(frame, metadata.current)
       derived.append(frames)
       motionSource?.ingestMovementFrames(frames)
-      historical = derived.snapshot(frames.at(-1)!.tick)
+      historical = derived.snapshot(frames.at(-1)!.tick, isFullTime)
     }
     const stop = connectV1(v1, {
       reset(matchId) {
@@ -1592,6 +1594,9 @@ function toPlayer(
     status: {
       subbedOnMinute: player.subbedOnMinute || undefined,
       subbedOffMinute: player.subbedOffMinute || undefined,
+      subbedOnTick: player.subbedOnTick != null && player.subbedOnTick > 0 ? player.subbedOnTick : undefined,
+      leftPitchTick: player.leftPitchTick != null && player.leftPitchTick > 0 ? player.leftPitchTick : undefined,
+      sentOffMinute: player.sentOffMinute || undefined,
       penalties: player.penalties || undefined,
       ownGoals: player.ownGoals || undefined,
     },

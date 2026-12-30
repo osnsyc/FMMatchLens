@@ -8,21 +8,21 @@ import {
   prepareHeatmapRenderData,
   type HeatmapRenderData,
 } from "@/api/heatmap"
-import { passMapPlayerIds } from "@/api/passMap"
+import { isMapGoalkeeper, mapPlayerIds } from "@/api/passMap"
 import { PixiHeatmap } from "@/components/heatmap/PixiHeatmap"
 import { PitchMarkings } from "@/components/pitch/PitchMarkings"
 import { PitchPlayerBadge } from "@/components/pitch/PitchPlayerBadge"
 import {
   MapPanelControls,
-  type SpatialMapView,
+  MapViewTitle,
 } from "@/components/map/MapPanelControls"
+import type { SpatialMapView } from "@/lib/spatialMapViews"
 import { emitExploreTourInteraction } from "@/features/explore-tour/exploreTourEvents"
 import { resolvePitchDimensions } from "@/components/pitch/pitchGeometry"
 import {
   CardAction,
   CardContent,
   CardHeader,
-  CardTitle,
 } from "@/components/ui/card"
 import { MultiStateButton } from "@/components/ui/multi-state-button"
 import type {
@@ -108,8 +108,8 @@ export function ZonePanel({
   )
   const overviewPlayerIds = match.isFullTime
     ? {
-        home: passMapPlayerIds(match.players, "home", match.clock.minute, true),
-        away: passMapPlayerIds(match.players, "away", match.clock.minute, true),
+        home: mapPlayerIds(match, "home"),
+        away: mapPlayerIds(match, "away"),
       }
     : undefined
   const selectedPlayer = teamPlayers.find(
@@ -256,18 +256,9 @@ export function ZonePanel({
 
   return (
     <section className="flex h-full min-h-0 flex-col overflow-hidden">
-      <CardHeader className="shrink-0 grid-cols-[auto_1fr] items-center gap-2 px-3 py-2">
-        <CardTitle className="min-w-0 text-sm font-semibold">
-          <button
-            type="button"
-            className="block w-full cursor-pointer truncate py-1 text-left hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-            aria-label={t("mapView.switchToPassMap")}
-            onClick={() => onViewChange("passMap")}
-          >
-            {t("panels.positionHeatmap")}
-          </button>
-        </CardTitle>
-        <CardAction className="flex min-w-0 flex-nowrap items-center justify-end gap-1.5">
+      <CardHeader className="flex shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 px-3 py-2">
+        <MapViewTitle view="heatmap" onViewChange={onViewChange} />
+        <CardAction className="flex min-w-0 flex-wrap items-center justify-end gap-1.5">
           <MapPanelControls
             selectedRange={selectedRange}
             selectedTeam={selectedTeam}
@@ -416,26 +407,6 @@ export function ZonePanel({
   )
 }
 
-function isGoalkeeper(player: MatchPlayer) {
-  return (
-    [player.inPossession, player.outOfPossession].some((assignment) => {
-      if (!assignment) return false
-      const basePositionMask = assignment.positionMask & 0x0001ffff
-      return (
-        basePositionMask === 0x1 ||
-        isGoalkeeperCode(assignment.position) ||
-        isGoalkeeperCode(assignment.roleAbbreviation) ||
-        assignment.role.toUpperCase().includes("GOALKEEPER")
-      )
-    }) || isGoalkeeperCode(player.position)
-  )
-}
-
-function isGoalkeeperCode(value?: string) {
-  if (!value) return false
-  return ["GK", "SK", "LK", "BPGK", "NNGK"].includes(value.trim().toUpperCase())
-}
-
 function getPlayerSurname(player: MatchPlayer) {
   return player.name
 }
@@ -443,7 +414,7 @@ function getPlayerSurname(player: MatchPlayer) {
 function getOutfieldPlayerIdKeys(players: readonly MatchPlayer[]) {
   const ids: Record<TeamSide, number[]> = { home: [], away: [] }
   for (const player of players) {
-    if (!isGoalkeeper(player)) ids[player.team].push(player.id)
+    if (!isMapGoalkeeper(player)) ids[player.team].push(player.id)
   }
   return {
     home: ids.home.join(","),

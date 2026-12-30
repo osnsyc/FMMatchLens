@@ -13,7 +13,7 @@ import {
   passMapEdgesForPlayer,
   passMapFrequencyThresholds,
   passMapFrequencyTier,
-  passMapPlayerIds,
+  mapPlayerIds,
   type PassMapEdge,
   type PassMapData,
   type PassMapFrequencyThresholds,
@@ -23,8 +23,10 @@ import {
 } from "@/api/passMap"
 import {
   MapPanelControls,
-  type SpatialMapView,
+  MapViewTitle,
 } from "@/components/map/MapPanelControls"
+import { sameMapRoster } from "@/lib/matchRenderEquality"
+import type { SpatialMapView } from "@/lib/spatialMapViews"
 import { PitchMarkings } from "@/components/pitch/PitchMarkings"
 import { resolvePitchDimensions } from "@/components/pitch/pitchGeometry"
 import { PitchPlayerBadge } from "@/components/pitch/PitchPlayerBadge"
@@ -104,14 +106,7 @@ export const PassMap = memo(function PassMap({
   const displayedTeams = isFocusMode ? TEAM_SIDES : ([selectedTeam] as const)
   const onPitchPlayerIdsKeyByTeam = TEAM_SIDES.reduce(
     (keys, team) => {
-      keys[team] = [
-        ...passMapPlayerIds(
-          match.players,
-          team,
-          match.clock.minute,
-          match.isFullTime
-        ),
-      ]
+      keys[team] = [...mapPlayerIds(match, team)]
         .sort((left, right) => left - right)
         .join(",")
       return keys
@@ -219,22 +214,13 @@ export const PassMap = memo(function PassMap({
 
   return (
     <section className="flex h-full min-h-0 flex-col overflow-hidden">
-      <CardHeader className="shrink-0 grid-cols-[auto_1fr] items-center gap-2 px-3 py-2">
-        <CardTitle className="min-w-0 text-sm font-semibold">
-          {onViewChange ? (
-            <button
-              type="button"
-              className="block w-full cursor-pointer truncate py-1 text-left hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-              aria-label={t("mapView.switchToPress")}
-              onClick={() => onViewChange("press")}
-            >
-              {t("panels.passMap")}
-            </button>
-          ) : (
-            <div className="truncate py-1">{t("panels.passMap")}</div>
-          )}
-        </CardTitle>
-        <CardAction className="flex min-w-0 flex-nowrap items-center justify-end gap-1.5">
+      <CardHeader className="flex shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 px-3 py-2">
+        {onViewChange ? (
+          <MapViewTitle view="passMap" onViewChange={onViewChange} />
+        ) : (
+          <CardTitle className="min-w-0 truncate py-1 text-sm font-semibold">{t("panels.passMap")}</CardTitle>
+        )}
+        <CardAction className="flex min-w-0 flex-wrap items-center justify-end gap-1.5">
           <MapPanelControls
             selectedRange={selectedRange}
             selectedTeam={selectedTeam}
@@ -433,7 +419,6 @@ function samePassMapProps(previous: PassMapProps, next: PassMapProps) {
     previous.onTeamChange === next.onTeamChange &&
     previous.onRangeChange === next.onRangeChange &&
     previous.match.matchId === next.match.matchId &&
-    previous.match.isFullTime === next.match.isFullTime &&
     previous.match.clock.minute === next.match.clock.minute &&
     previous.match.tacticalEvents === next.match.tacticalEvents &&
     previous.match.pitchDimensions?.length ===
@@ -444,36 +429,7 @@ function samePassMapProps(previous: PassMapProps, next: PassMapProps) {
     previous.match.home.color === next.match.home.color &&
     previous.match.away.name === next.match.away.name &&
     previous.match.away.color === next.match.away.color &&
-    samePassMapPlayers(previous.match.players, next.match.players)
-  )
-}
-
-function samePassMapPlayers(
-  previous: readonly MatchPlayer[],
-  next: readonly MatchPlayer[]
-) {
-  return (
-    previous === next ||
-    (previous.length === next.length &&
-      previous.every((player, index) => {
-        const candidate = next[index]
-        return (
-          candidate != null &&
-          player.id === candidate.id &&
-          player.team === candidate.team &&
-          player.isOnPitch === candidate.isOnPitch &&
-          player.isStarter === candidate.isStarter &&
-          player.status?.subbedOnMinute === candidate.status?.subbedOnMinute &&
-          player.status?.subbedOffMinute ===
-            candidate.status?.subbedOffMinute &&
-          player.position === candidate.position &&
-          player.positionFamiliarities === candidate.positionFamiliarities &&
-          player.inPossession === candidate.inPossession &&
-          player.outOfPossession === candidate.outOfPossession &&
-          player.name === candidate.name &&
-          player.shirtNumber === candidate.shirtNumber
-        )
-      }))
+    sameMapRoster(previous.match, next.match)
   )
 }
 

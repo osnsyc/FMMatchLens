@@ -75,7 +75,7 @@ import { exploreTourCloseOverlaysEventName } from "@/features/explore-tour/explo
 import { FMMatchLensLogo } from "@/components/fmmatchlens-logo"
 import { UpdateBadge } from "@/components/UpdateBadge"
 import { StartupStatus } from "@/components/StartupStatus"
-import type { SpatialMapView } from "@/components/map/MapPanelControls"
+import { nextSpatialMapView, spatialMapViews, type SpatialMapView } from "@/lib/spatialMapViews"
 
 type PlayerDetailsOverlayState = {
   side: TeamSide
@@ -120,8 +120,6 @@ const SpatialMapPanel = lazy(() =>
     default: module.SpatialMapPanel,
   }))
 )
-
-const spatialMapViews: readonly SpatialMapView[] = ["heatmap", "passMap", "press"]
 
 const layoutTransition = {
   duration: 0.2,
@@ -472,9 +470,7 @@ export function App() {
           break
         }
         case "mapMode":
-          setSpatialMapView((current) =>
-            spatialMapViews[(spatialMapViews.indexOf(current) + 1) % spatialMapViews.length]
-          )
+          setSpatialMapView(nextSpatialMapView)
           break
         case "playback":
           window.dispatchEvent(new Event(playbackToggleEventName))
@@ -834,6 +830,7 @@ export function App() {
                   onKeyStatOrderChange={setKeyStatOrder}
                   players={homePlayers}
                   allPlayers={match.players}
+                  possessions={match.possessions}
                   events={match.events}
                   teamColor={match.home.color}
                   pinnedPlayerId={pinnedHomePlayer?.id}
@@ -1019,6 +1016,7 @@ export function App() {
                   onKeyStatOrderChange={setKeyStatOrder}
                   players={awayPlayers}
                   allPlayers={match.players}
+                  possessions={match.possessions}
                   events={match.events}
                   teamColor={match.away.color}
                   pinnedPlayerId={pinnedAwayPlayer?.id}

@@ -15,6 +15,18 @@ export default {
     "assists": "Assists", // FM27 text ID 247590
     "xg": "Expected Goals", // FM27 text ID 513483
     "xa": "Expected Assists", // FM27 text ID 513484
+    "xgChain": "xGChain",
+    "xgBuildup": "xGBuildup",
+    "chainsInvolved": "Chains",
+    "shotChains": "Shot Chains",
+    "goalChains": "Goal Chains",
+    "chainShotRate": "Chain Shot %",
+    "xgChainShare": "xGChain %",
+    "buildupShare": "Buildup %",
+    "xgPerChain": "xG/Chain",
+    "openPlayXgChain": "OP xGChain",
+    "openPlayXgBuildup": "OP xGBuildup",
+    "preAssist": "Pre-Assists",
     "openPlayXa": "op-xA", // FM27 text ID 552427
     "chancesCreated": "Chances Created", // FM27 text ID 447685
     "keyPasses": "Key Passes", // FM27 text ID 318355
@@ -120,6 +132,18 @@ export default {
     "assists": "Assists", // FM27 text ID 247590
     "xg": "xG", // FM27 text ID 513483 (FM27: Expected Goals)
     "xa": "xA", // FM27 text ID 552426
+    "xgChain": "xGChain",
+    "xgBuildup": "xGBuildup",
+    "chainsInvolved": "Chains",
+    "shotChains": "Shot Chains",
+    "goalChains": "Goal Chains",
+    "chainShotRate": "Chain Shot %",
+    "xgChainShare": "xGChain %",
+    "buildupShare": "Buildup %",
+    "xgPerChain": "xG/Chain",
+    "openPlayXgChain": "OP xGChain",
+    "openPlayXgBuildup": "OP xGBuildup",
+    "preAssist": "Pre-Assists",
     "openPlayXa": "op-xA", // FM27 text ID 552427
     "chancesCreated": "Ch Cre", // FM27 text ID 516931
     "keyPasses": "Key Passes", // FM27 text ID 318355

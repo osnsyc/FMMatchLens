@@ -1,4 +1,4 @@
-import type { MatchPlayer, TeamStats } from "@/types/match"
+import type { MatchPlayer, MatchSnapshot, TeamStats } from "@/types/match"
 
 export function sameTeamStats(left: TeamStats, right: TeamStats) {
   if (left === right) return true
@@ -28,6 +28,37 @@ export function samePlayerLabels(
           player.shirtNumber === candidate.shirtNumber
         )
       }))
+  )
+}
+
+/** Map labels, playing time, dismissals and goalkeeper selection. */
+export function sameMapRoster(a: MatchSnapshot, b: MatchSnapshot) {
+  return (
+    a.isFullTime === b.isFullTime &&
+    a.events === b.events &&
+    a.home.stats.redCards === b.home.stats.redCards &&
+    a.away.stats.redCards === b.away.stats.redCards &&
+    (!a.isFullTime ||
+      (a.clock.elapsedTick === b.clock.elapsedTick &&
+        a.clock.minute === b.clock.minute)) &&
+    samePlayerLabels(a.players, b.players) &&
+    a.players.every((player, i) => {
+      const next = b.players[i]
+      return (
+        player.isStarter === next.isStarter &&
+        player.isOnPitch === next.isOnPitch &&
+        player.inPossession === next.inPossession &&
+        player.outOfPossession === next.outOfPossession &&
+        player.position === next.position &&
+        player.positionFamiliarities?.GK === next.positionFamiliarities?.GK &&
+        player.stats?.redCards === next.stats?.redCards &&
+        player.status?.sentOffMinute === next.status?.sentOffMinute &&
+        player.status?.subbedOnMinute === next.status?.subbedOnMinute &&
+        player.status?.subbedOffMinute === next.status?.subbedOffMinute &&
+        player.status?.subbedOnTick === next.status?.subbedOnTick &&
+        player.status?.leftPitchTick === next.status?.leftPitchTick
+      )
+    })
   )
 }
 
