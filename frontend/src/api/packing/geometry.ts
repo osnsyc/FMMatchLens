@@ -1,26 +1,9 @@
+import { carryEvent, type ControlledRun, type TrackingPlayer, type TrackingSample } from "@/api/carries"
 import { homeAttackDirection } from "@/api/matchPeriod"
 import { reliablePlayerId } from "@/api/possession/buildPossessions"
-import type { RealtimeFrame, RealtimeMatchMetadata, RealtimeMomentumEvent, RealtimePlayer } from "@/api/realtimeMatch"
+import type { RealtimeFrame, RealtimeMatchMetadata, RealtimeMomentumEvent } from "@/api/realtimeMatch"
 import { formationGoalkeeper } from "@/components/formation/formationProjection"
 import type { TeamSide } from "@/types/match"
-
-export type TrackingPlayer = Pick<RealtimePlayer, "playerId" | "team" | "isOnPitch" | "x" | "y"> & {
-  goalkeeper: boolean
-}
-
-export type TrackingSample = {
-  frame: Pick<RealtimeFrame, "tick" | "displayTick" | "halfPitchLength"> & {
-    players: readonly TrackingPlayer[]
-  }
-  period: number
-  x: number
-  y: number
-  holder?: number
-}
-
-export function hasTrackedBall(sample?: TrackingSample): sample is TrackingSample {
-  return sample != null && Number.isFinite(sample.x) && Number.isFinite(sample.y)
-}
 
 const legacyKeeperFlags = new WeakMap<RealtimeMatchMetadata, Record<TeamSide, Map<number, boolean>>>()
 
@@ -48,9 +31,7 @@ export function packingSample(
   const usesLegacyRoles = frame.tactics === undefined || (frame.tactics === null && frame.legacyFormation)
   const legacy = usesLegacyRoles && metadata ? legacyKeepers(metadata) : undefined
   const hasObservedRoles = frame.tactics != null && !frame.legacyFormation
-  let holder = frame.ballHolderPlayerId || undefined
   for (const player of frame.players) {
-    if (holder == null && player.isBallHolder) holder = player.playerId
     if (!player.isOnPitch) continue
     players.push({
       playerId: player.playerId,
@@ -67,13 +48,16 @@ export function packingSample(
     frame: {
       tick: frame.tick,
       displayTick: frame.displayTick,
+      executedStage: frame.executedStage,
+      halfPitchWidth: frame.halfPitchWidth,
       halfPitchLength: frame.halfPitchLength,
       players,
     },
     period,
     x: frame.ballXCentimeters / 100,
     y: frame.ballYCentimeters / 100,
-    holder,
+    holder: frame.ballHolderPlayerId || undefined,
+    possessionTeam: frame.possessionTeam,
   }
 }
 
@@ -181,26 +165,11 @@ export function measurePacking(
   }
 }
 
-// Holder flags can linger during stoppages. Verify proximity in pitch metres.
-export function controlledPlayer(sample: TrackingSample, id: number) {
-  const player = sample.frame.players.find(
-    (p) => p.playerId === id && p.isOnPitch
-  )
-  if (player && squared(player.x - sample.x, player.y - sample.y) <= 9)
-    return player
-}
-
-export function measureCarry(
-  start: TrackingSample,
-  end: TrackingSample,
-  player: TrackingPlayer
-) {
-  const last = controlledPlayer(end, player.playerId)
+export function measureCarry(run: ControlledRun) {
+  const { start, end, player, lastPlayer } = run
   if (
-    !last ||
-    last.team !== player.team ||
-    squared(last.x - player.x, last.y - player.y) < 1 ||
-    distanceToGoal(end, player.team, last) >=
+    !carryEvent(run) ||
+    distanceToGoal(end, player.team, lastPlayer) >=
       distanceToGoal(start, player.team, player)
   )
     return

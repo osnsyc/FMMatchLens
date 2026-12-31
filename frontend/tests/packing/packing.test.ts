@@ -35,6 +35,8 @@ const metadata: RealtimeMatchMetadata = {
 }
 function sample(tick: number, end = false, holder?: number) {
   const f = frame(tick)
+  f.executedStage = 1
+  f.possessionTeam = "home"
   const y = end ? -20 : 0
   f.halfPitchLength = 50
   f.ballHolderPlayerId = holder
@@ -210,28 +212,140 @@ it("uses legacy keeper roles only when the frame allows a fallback", () => {
 })
 
 it("closes a continuous controlled carry only once and bridges a single empty holder observation", () => {
+  const first = sample(1, false, 101)
+  const middle = sample(2)
+  middle.frame.ballYCentimeters = -300
+  middle.frame.players[0].y = -3
+  const advance = sample(3, false, 101)
+  const last = sample(4, false, 101)
+  for (const { frame } of [advance, last]) {
+    frame.ballYCentimeters = -600
+    frame.players[0].y = -6
+    frame.players[3].y = 1
+  }
   const s = track(
-    [
-      sample(1, false, 101),
-      sample(2),
-      sample(3, true, 101),
-      sample(4, true, 101),
-    ],
+    [first, middle, advance, last],
     []
   )
   expect(s.teams.home).toMatchObject({
-    packingCarry: 3,
-    packing: 3,
+    packingCarry: 1,
+    packing: 1,
     packingPass: undefined,
     packingActions: 1,
   })
   expect(s.actions[0].receiverId).toBeUndefined()
-  expect(
-    track([sample(1, false, 101), sample(3, true, 101)], []).actions
-  ).toHaveLength(0)
-  expect(
-    track([sample(1, true, 101), sample(2, false, 101)], []).actions
-  ).toHaveLength(0)
+  expect(track([first, advance], []).teams.home.packingCarry).toBe(1)
+  expect(track([first, last], []).actions).toHaveLength(0)
+  const backward = sample(4, false, 101)
+  backward.frame.ballYCentimeters = -300
+  backward.frame.players[0].y = -3
+  expect(track([advance, backward], []).actions).toHaveLength(0)
+})
+
+it.each([false, true])("rejects a 20 m movement across two ticks in live and replay (holder change: %s)", async (holderChange) => {
+  const samples = [sample(1, false, 101), sample(2), sample(3, true, 101)]
+  if (holderChange) samples.push(sample(4, true, 102))
+  const frames = samples.map(({ frame }) => frame)
+  const lastIndex = frames.length - 1
+  const live = new HistoricalDerivations()
+  for (const frame of frames) live.appendFrame(frame, undefined, metadata)
+  live.finishPacking()
+  const expected = live.snapshot(frames[lastIndex].tick, true).packing
+  expect(expected.teams.home.packingCarry).toBeUndefined()
+  expect(expected.byPlayer.size).toBe(0)
+
+  const archive = await preprocessReplayArchive({
+    ...replayFixture(), frames, metadata, metadataTimeline: [metadata],
+  })
+  const session = new ReplaySession(archive, { checkpointInterval: 1 })
+  expect(session.seek(lastIndex).packing).toEqual(expected)
+  session.seek(0)
+  expect(session.seek(lastIndex).packing).toEqual(expected)
+  session.dispose()
+})
+
+function boundaryFlight() {
+  return [0, -3, -6].map((y, index) => {
+    const item = sample(index + 1, false, 101)
+    item.frame.ballYCentimeters = y * 100
+    item.frame.players[0].y = y
+    item.frame.players[3].y = -2
+    return item
+  })
+}
+
+it("leaves pass endpoints available on a non-stage-1 tick while splitting a carry", () => {
+  const frames = flight()
+  frames[2].frame.executedStage = 2
+  expect(track(frames).teams.home.packingPass).toBe(3)
+
+  const carry = boundaryFlight()
+  expect(track(carry, []).teams.home.packingCarry).toBe(1)
+  carry[1].frame.executedStage = 2
+  expect(track(carry, []).teams.home.packingCarry).toBeUndefined()
+})
+
+it.each([
+  [7, 0x08, 2, 0],  // throw-in
+  [12, 0x40, 2, 0], // corner
+  [7, 0x10, 2, 0],  // attacking free kick
+  [7, 0x20, 2, 0],  // defensive free kick
+  [18, 0, 2, 0],    // fouled
+  [19, 0, 2, 0],    // foul committed
+  [22, 0, 2, 0],    // penalty
+  [23, 0, 2, 0],    // offside
+  [1, 0, 1, 2],     // goal
+  [49, 0, 1, 2],    // own goal
+  [11, 0, 1, 2],    // pass out of play
+  [16, 0, 1, 2],    // cross out of play
+])("breaks a same-holder carry for event type %i with flags %i", (type, flags, tick, completionTick) => {
+  const frames = boundaryFlight()
+  frames[1].frame.momentumEventUpdates = [{
+    ...pass(0, type, flags),
+    event: { ...pass(0, type, flags).event, tick, completionTick },
+  }]
+  const live = new HistoricalDerivations()
+  for (const { frame } of frames) live.appendFrame(frame, undefined, metadata)
+  live.finishPacking()
+  expect(live.snapshot(3, true).packing.teams.home.packingCarry).toBeUndefined()
+})
+
+it("retracts a closed carry at an arriving stoppage and restores it when the event is corrected", async () => {
+  const frames = [...boundaryFlight(), sample(4), sample(5), sample(6), sample(7)].map(({ frame }) => frame)
+  frames[3].executedStage = 2
+  const foul = pass(0, 19)
+  foul.event.tick = 2
+  frames[4].momentumEventUpdates = [foul]
+  frames[5].momentumEventUpdates = [{ ...pass(1, 54), event: { ...foul.event, eventType: 54 } }]
+  const archive = await preprocessReplayArchive({
+    ...replayFixture(), frames, metadata, metadataTimeline: [metadata],
+  })
+  const session = new ReplaySession(archive, { checkpointInterval: 1 })
+  const live = new HistoricalDerivations()
+  for (const [index, frame] of frames.entries()) {
+    live.appendFrame(frame, undefined, metadata)
+    if (index === frames.length - 1) live.finishPacking()
+    expect(session.advanceTo(index).packing).toEqual(live.snapshot(frame.tick).packing)
+  }
+  expect(session.seek(4).packing?.teams.home.packingCarry).toBeUndefined()
+  expect(session.seek(3).packing?.teams.home.packingCarry).toBe(1)
+  expect(session.seek(5).packing?.teams.home.packingCarry).toBe(1)
+  session.dispose()
+})
+
+it("withdraws a carry crossing a stoppage whose tracking has expired", () => {
+  const tracker = new PackingTracker()
+  const history = new PackingHistory()
+  for (const { frame } of boundaryFlight()) history.apply(tracker.append(frame, [], metadata))
+  const stopped = sample(4).frame
+  stopped.executedStage = 2
+  history.apply(tracker.append(stopped, [], metadata))
+  expect(history.snapshot().teams.home.packingCarry).toBe(1)
+
+  const foul = pass(0, 19)
+  foul.event.tick = 2
+  history.apply(tracker.append(sample(600).frame, [foul], metadata))
+  expect(history.snapshot().teams.home.packingCarry).toBeUndefined()
 })
 it("retracts a corrected pass, ignores stale revisions, and never mutates prior snapshots", () => {
   const tracker = new PackingTracker()
@@ -294,7 +408,7 @@ it("keeps only tracking and revision fields and releases them when finishing", (
   expect(tracker.exportState().frames.filter(Boolean)).toHaveLength(0)
   expect(tracker.exportState().pending.size).toBe(0)
   expect(tracker.exportState().latest.size).toBe(0)
-  expect(tracker.exportState().carry).toBeUndefined()
+  expect(tracker.activeRun).toBeUndefined()
   expect(tracker.finish()).toHaveLength(0)
   tracker.restoreState(state)
   expect(tracker.append(sample(3, true, 102).frame, [pass(1, 7, 4)], metadata))
@@ -302,14 +416,11 @@ it("keeps only tracking and revision fields and releases them when finishing", (
 })
 
 it("settles the terminal carry once in live and only on the last replay frame", async () => {
-  const first = sample(1, false, 101).frame
-  const last = sample(2, false, 101).frame
-  last.ballYCentimeters = -300
-  last.players[0].y = -3
-  last.players[3].y = 1
+  const frames = boundaryFlight().map(({ frame }) => frame)
+  frames[1].ballHolderPlayerId = undefined
+  const last = frames[2]
   const live = new HistoricalDerivations()
-  live.appendFrame(first, undefined, metadata)
-  live.appendFrame(last, undefined, metadata)
+  for (const frame of frames) live.appendFrame(frame, undefined, metadata)
   const before = live.snapshot(last.tick).packing
   expect(before.teams.home.packingCarry).toBeUndefined()
   expect(live.snapshot(last.tick, true).packing).toBe(before)
@@ -321,12 +432,12 @@ it("settles the terminal carry once in live and only on the last replay frame", 
   expect(live.snapshot(last.tick, true).packing).toBe(finished)
 
   const archive = await preprocessReplayArchive({
-    ...replayFixture(), frames: [first, last], metadata, metadataTimeline: [metadata],
+    ...replayFixture(), frames, metadata, metadataTimeline: [metadata],
   })
   const session = new ReplaySession(archive, { checkpointInterval: 1 })
-  expect(session.seek(1).packing).toEqual(finished)
+  expect(session.seek(2).packing).toEqual(finished)
   expect(session.seek(0).packing).toEqual(before)
-  expect(session.seek(1).packing).toEqual(finished)
+  expect(session.seek(2).packing).toEqual(finished)
   session.dispose()
 })
 
@@ -404,16 +515,53 @@ it("offers all six Packing columns as opt-in derived columns in the core editor"
 })
 
 it("ends a carry on the controlled release and starts the pass at that same contact", () => {
-  const first = sample(1, false, 101)
-  const release = sample(2, false, 101)
-  release.frame.ballYCentimeters = -300
-  release.frame.players[0].y = -3
+  const frames = boundaryFlight()
   const u = pass()
-  u.event.tick = 2
-  u.event.trajectoryStartLongitudinalPosition = -3
-  const result = track([first, release, sample(3, true, 102)], [u])
+  u.event.tick = 3
+  u.event.completionTick = 4
+  u.event.trajectoryStartLongitudinalPosition = -6
+  const result = track([...frames, sample(4, true, 102)], [u])
   expect(result.teams.home.packingCarry).toBeDefined()
-  expect(result.actions.find(action => action.receiverId === 102)?.startTick).toBe(2)
+  expect(result.actions.find(action => action.receiverId === 102)?.startTick).toBe(3)
+})
+
+it.each([
+  { type: 7, missingRelease: false },
+  { type: 12, missingRelease: false },
+  { type: 4, missingRelease: false },
+  { type: 7, missingRelease: true },
+])("truncates a stale holder at a late type $type release, with missing release frame $missingRelease", async ({ type, missingRelease }) => {
+  const releaseTick = 110
+  const frames = [105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115]
+    .filter((tick) => !missingRelease || tick !== releaseTick)
+    .map((tick) => {
+      const { frame } = sample(tick, false, 101)
+      const y = -1.5 * (tick - 105)
+      frame.ballYCentimeters = y * 100
+      frame.players[0].y = y
+      frame.players[3].y = -3
+      return frame
+    })
+  const release = pass(0, type)
+  release.event.tick = releaseTick
+  release.event.completionTick = 116
+  frames.at(-1)!.momentumEventUpdates = [release]
+
+  const tracker = new HistoricalDerivations()
+  for (const frame of frames) tracker.appendFrame(frame, undefined, metadata)
+  tracker.finishPacking()
+  const carries = tracker.exportState().packing.filter(({ id }) => id < 0)
+  expect(carries).toHaveLength(1)
+  expect(carries[0].action).toMatchObject({ startTick: 105, endTick: missingRelease ? 109 : 110 })
+
+  const archive = await preprocessReplayArchive({
+    ...replayFixture(), frames, metadata, metadataTimeline: [metadata],
+  })
+  const session = new ReplaySession(archive, { checkpointInterval: 1 })
+  expect(session.seek(frames.length - 1).packing).toEqual(tracker.snapshot(115, true).packing)
+  session.seek(0)
+  expect(session.seek(frames.length - 1).packing?.teams.home.packingCarry).toBe(1)
+  session.dispose()
 })
 
 it("uses event coordinates regardless of sampled ball positions and holders", () => {

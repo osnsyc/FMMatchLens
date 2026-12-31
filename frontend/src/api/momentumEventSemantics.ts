@@ -96,6 +96,26 @@ export function isCompletedPassOrCross(eventType: number) {
   return eventType === 7 || eventType === 12
 }
 
+export function isBallReleaseEvent(eventType: number) {
+  return isShotEvent(eventType) || (eventType >= 6 && eventType <= 17)
+}
+
+/** First tick at which this event prevents continuous open-play control. */
+export function carryBoundaryTick({ eventType, flags, tick, completionTick }: RealtimeMomentumEvent) {
+  const throwIn = eventType >= 6 && eventType <= 11 && (flags & THROW_IN_FLAG) !== 0
+  const corner = ((eventType >= 12 && eventType <= 17) || eventType === 52) &&
+    (flags & CORNER_FLAG) !== 0
+  const freeKick = (flags & (ATTACKING_FREE_KICK_FLAG | DEFENSIVE_FREE_KICK_FLAG)) !== 0
+  if (
+    throwIn || corner || freeKick ||
+    (eventType >= 18 && eventType <= 23)
+  ) return tick
+  // Goals, shots off target, and passes or crosses that went out of play.
+  if (eventType === 1 || eventType === 2 || eventType === 11 || eventType === 16 || eventType === 49) {
+    return completionTick > tick ? completionTick : tick
+  }
+}
+
 export function isAssistPass(item: Pick<RealtimeMomentumEvent, "eventType" | "flags">) {
   return isCompletedPassOrCross(item.eventType) && (item.flags & ASSIST_FLAG) !== 0
 }

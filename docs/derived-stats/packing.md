@@ -36,18 +36,31 @@ a later action can bypass them again.
   come from the event's trajectory endpoints. Opponent positions come from
   tracking frames at the event's start and completion ticks. Throw-ins are
   excluded.
-- **Carries.** FMMatchLens uses the first and last verified touches in a run
-  of continuous control. Both the carrier and ball must move closer to goal,
-  and the carrier must move at least one metre. The tracker can bridge a single
-  observed tick with no assigned holder. A change of holder or period, a
-  missing frame, or a stoppage closes the run. The run counts once when it ends,
-  including at full time.
+- **Carries.** Only stage-1 ticks with an observed possession team can
+  contribute. The current holder must belong to that team. A tick without a
+  holder can borrow the nearest raw holder observation within one tick in
+  either direction, preferring the earlier observation on a tie. Corrections
+  stay within the same continuous possession and use the positions on the tick
+  being corrected. An isolated missing frame can be interpolated when both
+  adjacent observations agree on the holder. Longer gaps and changes of holder,
+  team or period close the run.
+  A Carry requires at least five metres of straight-line ball displacement
+  between the first and last samples. Carrying Packing also requires the
+  carrier and ball to finish closer to goal. A player position jump greater
+  than 3 metres per elapsed tick plus 0.5 metres invalidates the run.
+  Passes, crosses and shots end the carry at their release tick. A stale
+  holder observation from the releasing player is ignored until the known
+  completion tick. Interpolation does not cross a release or stoppage.
+  Goals, fouls, offsides, balls out of play and restarts also break control
+  at the event tick or known completion tick. Delayed events can split and
+  recompute recent carries. If the relevant tracking has expired, an affected
+  carry can be withdrawn with no replacement.
+  A qualifying run counts once when it ends, including at full time.
 - **Coverage.** A pass or cross needs both event endpoints and both tracking
   frames in the same playing period. Unusable coordinates, ambiguous
   goalkeeper assignments, or a change in the opposing outfield IDs leave an
   action unmeasured. An unmeasured result is distinct from a measured zero.
-  Older archives with missing event data can still support Carrying Packing
-  when tracking and player roles are available.
+  Carrying Packing requires recorded stage-1 tracking and player roles.
 
 ## Real-football benchmark
 
