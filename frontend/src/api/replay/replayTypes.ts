@@ -23,6 +23,8 @@ export type StreamRevision<T> = {
 }
 
 export type ReplayStreamRevision = {
+  carryRevisions?: readonly { id: number; event?: import("@/api/carries").CarryEvent }[]
+  hasCarryControl?: boolean
   packing?: readonly import("@/api/packing/packing").PackingChange[]
   momentumEvents: StreamRevision<RealtimeMomentumEventUpdate>
   momentum: StreamRevision<RealtimeMomentumPoint>
@@ -49,6 +51,7 @@ export type ReplayArchive = {
 
 export type HistoricalDerivationSnapshot = {
   pressureStats: PressureStats
+  xt: import("@/api/xt/expectedThreat").XtSnapshot
   packing: import("@/api/packing/packing").PackingSnapshot
   possessions: import("@/api/possession/possessionTypes").PossessionSnapshot
   momentumPeriods: readonly MomentumPeriod[]

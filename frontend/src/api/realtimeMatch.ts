@@ -508,6 +508,7 @@ export function useRealtimeMatch(
         )
         publishedSnapshot = {
           ...publishedSnapshot,
+          xt: historical.xt,
           packing: historical.packing,
           possessions: historical.possessions,
           momentumPeriods: historical.momentumPeriods,

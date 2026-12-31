@@ -1,3 +1,4 @@
+import { formatXt, teamXtValue, xtKeys, type XtSnapshot } from "@/api/xt/expectedThreat"
 import type { PackingMetric, PackingSnapshot } from "@/api/packing/packing"
 import { playerKey, reliablePlayerId } from "@/api/possession/buildPossessions"
 import type { PlayerChainStats, PossessionSnapshot } from "@/api/possession/possessionTypes"
@@ -11,7 +12,7 @@ export type ChainMetricId = Exclude<keyof PlayerChainStats,
 export type PlayerMetric = {
   id: string
   derived?: boolean
-  value: (player: MatchPlayer, possessions?: PossessionSnapshot, packing?: PackingSnapshot) => number | undefined
+  value: (player: MatchPlayer, possessions?: PossessionSnapshot, packing?: PackingSnapshot, xt?: XtSnapshot) => number | undefined
   chainMetric?: ChainMetricId
   chainXg?: boolean
   packingMetric?: PackingMetric
@@ -131,6 +132,19 @@ export const packingStatMetrics = [
   packingMetric("packingDefenders"),
   packingMetric("packingReceiving"),
 ]
+
+export const xtStatMetrics: PlayerMetric[] = xtKeys.map((id) => ({
+  id,
+  derived: true,
+  format: formatXt,
+  value: (player, _possessions, _packing, xt) => {
+    if (!xt || !reliablePlayerId(player.id) || teamXtValue(xt, player.team, id) == null) return undefined
+    const row = xt.byPlayer.get(playerKey(player.team, player.id))
+    if (!row && !player.isStarter && !player.isOnPitch && player.status?.subbedOnMinute == null && player.status?.subbedOnTick == null)
+      return undefined
+    return row?.[id] ?? 0
+  },
+}))
 
 const distance: PlayerMetric = {
   id: "distance", value: (player) => player.stats.distanceM == null ? undefined : player.stats.distanceM / 1000,
@@ -311,7 +325,7 @@ for (const group of playerStatGroups) {
     }
   }
 }
-export const playerStatColumns = [...columnsById.values(), ...profileStatusMetrics, ...possessionStatMetrics, ...packingStatMetrics]
+export const playerStatColumns = [...columnsById.values(), ...profileStatusMetrics, ...possessionStatMetrics, ...packingStatMetrics, ...xtStatMetrics]
 export const keyStatColumns = playerStatColumns.filter((field) => columnCategories.get(field.id) !== "season")
 
 const standardColumnGroups = playerStatGroups
@@ -324,7 +338,7 @@ const standardColumnGroups = playerStatGroups
 
 export const playerStatColumnGroups = [
   ...standardColumnGroups,
-  { id: "derived", fields: [...pressureStatMetrics, ...possessionStatMetrics, ...packingStatMetrics] },
+  { id: "derived", fields: [...pressureStatMetrics, ...possessionStatMetrics, ...packingStatMetrics, ...xtStatMetrics] },
 ]
 
 const presetKeyStatIds = new Set(playerStatGroups[0].fields.map((field) => field.id))

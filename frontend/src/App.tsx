@@ -40,6 +40,7 @@ import { LanguageSelect } from "@/components/LanguageSelect"
 import { ScoreHeader } from "@/components/ScoreHeader"
 import { PlayerComparisonPopup, SquadPanel } from "@/components/SquadPanel"
 import { PackingContext } from "@/components/packingContext"
+import { XtContext } from "@/components/xtContext"
 import { PlayerMatchDetailsPopup } from "@/components/PlayerMatchDetailsPopup"
 import { useMatchKits } from "@/hooks/useMatchKits"
 import { MatchKitSymbols } from "@/components/PlayerShirt"
@@ -749,6 +750,7 @@ export function App() {
   return (
     <ConnectionContext.Provider value={connection}>
     <PackingContext value={match.packing}>
+    <XtContext value={match.xt}>
     <main className="scrollbar-hidden h-svh w-full overflow-auto bg-background p-4 sm:p-6">
       <MatchKitSymbols kits={kits} />
       {exploreTour.Tour}
@@ -1102,6 +1104,7 @@ export function App() {
         )}
       </AnimatePresence>
     </main>
+    </XtContext>
     </PackingContext>
     </ConnectionContext.Provider>
   )

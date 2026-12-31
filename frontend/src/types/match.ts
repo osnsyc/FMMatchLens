@@ -593,6 +593,7 @@ export type MatchSnapshot = {
   period: number
   matchPeriod?: number | null
   executedStage?: number | null
+  xt?: import("@/api/xt/expectedThreat").XtSnapshot
   packing?: import("@/api/packing/packing").PackingSnapshot
   possessions?: import("@/api/possession/possessionTypes").PossessionSnapshot
   momentumPeriods?: readonly MomentumPeriod[]

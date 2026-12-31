@@ -42,7 +42,10 @@ export async function preprocessReplayArchive(
   options: ReplayPreprocessOptions = {}
 ): Promise<ReplayArchive> {
   const formations = new FormationTimeline()
-  const packing = new PackingTracker()
+  let carryRevisions: NonNullable<ReplayStreamRevision["carryRevisions"]>[number][] | undefined
+  const packing = new PackingTracker((id, event) => {
+    (carryRevisions ??= []).push({ id, event })
+  })
   const metadataTimeline = [...(input.metadataTimeline ?? [])].sort(
     (a, b) => a.capturedTick - b.capturedTick
   )
@@ -108,12 +111,17 @@ export async function preprocessReplayArchive(
         sameMomentumPoint
       )
       const changes = packing.append(source, logicalUpdates, metadata)
+      const hasCarryControl = !!packing.activeRun
+      const packingChanges = input.summary.ended && index === input.frames.length - 1
+        ? [...changes, ...packing.finish()]
+        : changes
       streamRevisions[index] = {
         momentumEvents, momentum, rollingMomentum,
-        packing: input.summary.ended && index === input.frames.length - 1
-          ? [...changes, ...packing.finish()]
-          : changes,
+        packing: packingChanges,
+        carryRevisions,
+        hasCarryControl,
       }
+      carryRevisions = undefined
       previousMomentum = source.momentum
       previousRolling = source.rollingMomentum
       ticks[index] = source.tick

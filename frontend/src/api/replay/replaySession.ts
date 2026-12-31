@@ -297,6 +297,7 @@ function replaySnapshot(
     ...snapshot,
     momentumPeriods: historical.momentumPeriods,
     pressureStats: historical.pressureStats,
+    xt: historical.xt,
     packing: historical.packing,
     possessions: historical.possessions,
     isFullTime,

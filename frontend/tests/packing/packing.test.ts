@@ -1,3 +1,4 @@
+import { xtKeys } from "@/api/xt/expectedThreat"
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { expect, it, vi } from "vitest"
@@ -12,7 +13,7 @@ import { preprocessReplayArchive } from "@/api/replay/replayPreprocessor"
 import { HistoricalDerivations } from "@/api/replay/replayDerivations"
 import { ReplaySession } from "@/api/replay/replaySession"
 import { MatchStatsPanel } from "@/components/MatchStatsPanel"
-import { defaultKeyStatSelection, keyStatColumns, packingStatMetrics, parseKeyStatOrder, playerStatColumnGroups, playerStatGroups } from "@/lib/playerStatMetrics"
+import { defaultKeyStatSelection, keyStatColumns, packingStatMetrics, parseKeyStatOrder, xtStatMetrics, playerStatColumnGroups, playerStatGroups } from "@/lib/playerStatMetrics"
 import { teamPressureStatMetrics } from "@/lib/pressureStatMetrics"
 import { frame, replayFixture } from "../replay/replayTestFixtures"
 import { event } from "../possession/fixtures"
@@ -325,8 +326,14 @@ it("retracts a closed carry at an arriving stoppage and restores it when the eve
   for (const [index, frame] of frames.entries()) {
     live.appendFrame(frame, undefined, metadata)
     if (index === frames.length - 1) live.finishPacking()
-    expect(session.advanceTo(index).packing).toEqual(live.snapshot(frame.tick).packing)
+    const replay = session.advanceTo(index)
+    const snapshot = live.snapshot(frame.tick)
+    expect(replay.packing).toEqual(snapshot.packing)
+    expect(replay.xt).toEqual(snapshot.xt)
   }
+  expect(session.seek(4).xt?.teams.home.carries).toBe(0)
+  expect(session.seek(3).xt?.teams.home.carries).toBe(1)
+  expect(session.seek(5).xt?.teams.home.carries).toBe(1)
   expect(session.seek(4).packing?.teams.home.packingCarry).toBeUndefined()
   expect(session.seek(3).packing?.teams.home.packingCarry).toBe(1)
   expect(session.seek(5).packing?.teams.home.packingCarry).toBe(1)
@@ -435,9 +442,15 @@ it("settles the terminal carry once in live and only on the last replay frame", 
     ...replayFixture(), frames, metadata, metadataTimeline: [metadata],
   })
   const session = new ReplaySession(archive, { checkpointInterval: 1 })
-  expect(session.seek(2).packing).toEqual(finished)
-  expect(session.seek(0).packing).toEqual(before)
-  expect(session.seek(2).packing).toEqual(finished)
+  const liveXt = live.snapshot(last.tick, true).xt
+  expect(liveXt.teams.home.carries).toBe(1)
+  const terminal = session.seek(2)
+  expect(terminal.packing).toEqual(finished)
+  expect(terminal.xt).toEqual(liveXt)
+  const start = session.seek(0)
+  expect(start.packing).toEqual(before)
+  expect(start.xt?.teams.home.carries).toBe(0)
+  expect(session.seek(2).xt).toEqual(liveXt)
   session.dispose()
 })
 
@@ -498,14 +511,21 @@ it("publishes a pending pass at its completion tick in live and replay", async (
     allPosition = nextAllPosition
     expect(attack).not.toContain(brandedLabel)
   }
+  for (const key of xtKeys) {
+    const brandedLabel = `>derivedStats.metrics.${key}</span><svg`
+    expect(derived).toContain(brandedLabel)
+    expect(all).toContain(brandedLabel)
+    expect(attack).not.toContain(brandedLabel)
+  }
   expect(derived.indexOf(pressureLabel)).toBeGreaterThan(derivedPosition)
   expect(all.indexOf(pressureLabel)).toBeGreaterThan(allPosition)
   session.dispose()
 })
 
-it("offers all six Packing columns as opt-in derived columns in the core editor", () => {
+it("offers Packing and xT as opt-in derived columns in the core editor", () => {
   expect(packingStatMetrics).toHaveLength(6)
-  for (const field of packingStatMetrics) {
+  expect(xtStatMetrics.map(({ id }) => id)).toEqual(xtKeys)
+  for (const field of [...packingStatMetrics, ...xtStatMetrics]) {
     expect(keyStatColumns).toContain(field)
     expect(defaultKeyStatSelection[field.id]).toBe(false)
     expect(playerStatGroups.some((group) => group.fields.includes(field))).toBe(false)

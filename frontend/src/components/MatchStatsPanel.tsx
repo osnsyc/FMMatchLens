@@ -1,3 +1,4 @@
+import { formatXt, isXtMetric, teamXtValue, xtKeys, type XtMetric } from "@/api/xt/expectedThreat"
 import { teamPackingKeys, type TeamPackingKey } from "@/api/packing/packing"
 import { memo, useState, type CSSProperties } from "react"
 import { useTranslation } from "react-i18next"
@@ -43,6 +44,7 @@ type StatSource =
   | "crossAccuracy"
   | "tackleSuccess"
   | "aerialSuccess"
+  | XtMetric
   | `pressure.${PressureMetric["id"]}`
 
 type StatRow = {
@@ -262,6 +264,14 @@ const derivedRows: StatRow[] = [
       value: ({ packing }, side) => packing?.teams[side][source],
     },
   })),
+  ...xtKeys.map((source): StatRow => ({
+    label: `derivedStats.metrics.${source}`,
+    source,
+    derivedMetric: {
+      value: ({ xt }, side) => teamXtValue(xt, side, source),
+      format: formatXt,
+    },
+  })),
 ]
 
 const focusColumnCount = 4
@@ -462,10 +472,12 @@ export const MatchStatsPanel = memo(function MatchStatsPanel({
 
   function barStyle(
     homeValue: number | undefined,
-    awayValue: number | undefined
+    awayValue: number | undefined,
+    signed: boolean
   ): CSSProperties {
-    const home = Math.max(0, homeValue ?? 0)
-    const away = Math.max(0, awayValue ?? 0)
+    const offset = signed ? Math.max(0, -(homeValue ?? 0), -(awayValue ?? 0)) : 0
+    const home = Math.max(0, (homeValue ?? 0) + offset)
+    const away = Math.max(0, (awayValue ?? 0) + offset)
     const total = home + away
 
     if (total <= 0 || homeValue == null || awayValue == null) {
@@ -505,7 +517,7 @@ export const MatchStatsPanel = memo(function MatchStatsPanel({
     away: number | undefined,
     homeText: string,
     awayText: string,
-    { lowerIsBetter = false, widerValues = false } = {},
+    { lowerIsBetter = false, widerValues = false, signed = false } = {},
   ) {
     const lead = home != null && away != null && home !== away
       ? (lowerIsBetter ? home < away : home > away) ? "home" : "away"
@@ -516,7 +528,7 @@ export const MatchStatsPanel = memo(function MatchStatsPanel({
     return (
       <div className={`grid items-center gap-1.5 ${widerValues ? "grid-cols-[3.25rem_minmax(0,1fr)_3.25rem]" : "grid-cols-[2.5rem_minmax(0,1fr)_2.5rem]"}`}>
         <span className={`truncate text-right text-sm leading-none tabular-nums ${emphasis("home")}`}>{homeText}</span>
-        <div className="grid h-2.5 w-full min-w-0 gap-1" style={barStyle(home, away)} aria-hidden="true">
+        <div className="grid h-2.5 w-full min-w-0 gap-1" style={barStyle(home, away, signed)} aria-hidden="true">
           <div
             className="h-full min-w-0 rounded-[var(--radius-stat-bar)]"
             style={{ backgroundColor: home == null ? "var(--muted)" : homeColor }}
@@ -626,7 +638,7 @@ export const MatchStatsPanel = memo(function MatchStatsPanel({
           away,
           formattedValue(row, "home", home),
           formattedValue(row, "away", away),
-          { lowerIsBetter: row.lowerIsBetter, widerValues: !exportMode },
+          { lowerIsBetter: row.lowerIsBetter, widerValues: !exportMode, signed: isXtMetric(row.source) },
         )}
       </div>
     )
@@ -726,6 +738,7 @@ function sameMatchStatsPanelProps(previous: MatchStatsPanelProps, next: MatchSta
     && previous.match.pressureStats === next.match.pressureStats
     && previous.match.home.color === next.match.home.color
     && previous.match.away.color === next.match.away.color
+    && previous.match.xt?.teams === next.match.xt?.teams
     && previous.match.packing?.teams === next.match.packing?.teams
     && sameTeamStats(previous.match.home.stats, next.match.home.stats)
     && sameTeamStats(previous.match.away.stats, next.match.away.stats)

@@ -1,5 +1,7 @@
 import {
+  carryEvent,
   CarryTracker,
+  type CarryEvent,
   type CarryState,
   type ControlledRun,
   type TrackingSample,
@@ -63,6 +65,8 @@ export type PackingChange = {
 const noChanges: readonly PackingChange[] = []
 const historyLength = 512
 type PassRevision = PackingPass & { revision: number }
+type CarryRevisionListener = (id: number, event?: CarryEvent) => void
+
 type CarryTick = { tick: number; before: CarryState; changeIds?: number[] }
 type CarryRelease = { tick: number; completionTick: number; playerId: number; team: TeamSide }
 type TrackerState = {
@@ -71,7 +75,7 @@ type TrackerState = {
   latest: Map<number, number | PassRevision>
   carry: CarryState
   carryTicks: (CarryTick | undefined)[]
-  carryEndById: Map<number, number>
+  carryEndById: Map<number, { endTick: number; packed: boolean }>
   boundaryByEvent: Map<number, number>
   carryBoundaries: Map<number, number>
   releaseByEvent: Map<number, CarryRelease>
@@ -105,7 +109,7 @@ export class PackingTracker {
     this.playerInFlight(sample.possessionTeam, playerId, sample.frame.tick)
   )
   private carryTicks: TrackerState["carryTicks"] = new Array(historyLength)
-  private carryEndById = new Map<number, number>()
+  private carryEndById = new Map<number, { endTick: number; packed: boolean }>()
   private boundaryByEvent = new Map<number, number>()
   private carryBoundaries = new Map<number, number>()
   private releaseByEvent = new Map<number, CarryRelease>()
@@ -120,6 +124,12 @@ export class PackingTracker {
   private at = (tick: number) => {
     const sample = this.frames[tick % historyLength]
     return sample?.frame.tick === tick ? sample : undefined
+  }
+
+  private readonly onCarryRevision?: CarryRevisionListener
+
+  constructor(onCarryRevision?: CarryRevisionListener) {
+    this.onCarryRevision = onCarryRevision
   }
 
   append(
@@ -164,12 +174,10 @@ export class PackingTracker {
       ? { before: beforeMissingBoundary, after: afterRelease }
       : undefined
     for (const run of this.carries.append(observation, releases)) {
-      const change = this.finishCarry(run)
-      if (!change?.action) continue
-      this.carryEndById.set(change.id, change.action.endTick)
+      const id = this.recordCarry(run)
+      if (id == null) continue
       changeIds ??= []
-      changeIds.push(change.id)
-      this.add(change)
+      changeIds.push(id)
     }
     this.carryTicks[tick % historyLength] = { tick, before, changeIds }
   }
@@ -181,8 +189,8 @@ export class PackingTracker {
     const crossesExpiredBoundary = (start: number, end: number) =>
       start <= from && ((expiredStop && from <= end) || (expiredRelease && from < end))
     if (expiredStop || expiredRelease) {
-      for (const [id, end] of this.carryEndById)
-        if (crossesExpiredBoundary(-id - 1, end)) this.retractCarry(id)
+      for (const [id, { endTick }] of this.carryEndById)
+        if (crossesExpiredBoundary(-id - 1, endTick)) this.retractCarry(id)
     }
     let start: CarryTick | undefined
     // Retract old measurements first. A carry may keep its start ID and close
@@ -207,7 +215,11 @@ export class PackingTracker {
   }
 
   private retractCarry(id: number) {
-    if (this.carryEndById.delete(id)) this.add({ id })
+    const previous = this.carryEndById.get(id)
+    if (!previous) return
+    this.carryEndById.delete(id)
+    if (previous.packed) this.add({ id })
+    this.onCarryRevision?.(id)
   }
 
   private reviseBoundary(id: number, next?: number) {
@@ -344,13 +356,19 @@ export class PackingTracker {
     if (action) return { id, action }
   }
 
-  private finishCarry(carry: ControlledRun): PackingChange | undefined {
-    const action = measureCarry(carry)
-    if (action) return { id: -action.startTick - 1, action }
+  private recordCarry(run: ControlledRun): number | undefined {
+    const action = measureCarry(run)
+    const event = this.onCarryRevision ? carryEvent(run) : undefined
+    if (!action && !event) return
+    const id = -1 - run.start.frame.tick
+    this.carryEndById.set(id, { endTick: run.end.frame.tick, packed: action != null })
+    if (action) this.add({ id, action })
+    if (event) this.onCarryRevision?.(id, event)
+    return id
   }
 
   finish(): readonly PackingChange[] {
-    for (const carry of this.carries.append()) this.add(this.finishCarry(carry))
+    for (const carry of this.carries.append()) this.recordCarry(carry)
     this.pending.clear()
     this.latest.clear()
     this.frames.fill(undefined)

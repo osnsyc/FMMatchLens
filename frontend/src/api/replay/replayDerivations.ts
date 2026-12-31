@@ -1,3 +1,4 @@
+import { XtHistory } from "@/api/xt/expectedThreat"
 import { PackingHistory, PackingTracker, type PackingChange } from "@/api/packing/packing"
 import { buildPossessions, reliablePlayerId } from "@/api/possession/buildPossessions"
 import { PossessionHistory } from "@/api/possession/possessionHistory"
@@ -68,6 +69,7 @@ const XG_EPSILON = 1e-5
 const SHOT_MATCH_WINDOW_TICKS = 96
 
 export type HistoricalDerivationsState = {
+  xt: ReturnType<XtHistory["exportState"]>
   packing: PackingChange[]
   tracker?: ReturnType<PackingTracker["exportState"]>
   lineups: readonly PitchLineup[]
@@ -94,6 +96,7 @@ export type HistoricalDerivationsState = {
 
 /** Shared incremental history engine used by both live capture and replay. */
 export class HistoricalDerivations {
+  private xt = new XtHistory()
   private packing = new PackingHistory()
   private tracker?: PackingTracker
   private lineups: PitchLineup[] = []
@@ -137,6 +140,7 @@ export class HistoricalDerivations {
   private momentumNextChangeTick = Number.NEGATIVE_INFINITY
 
   reset() {
+    this.xt = new XtHistory()
     this.packing = new PackingHistory()
     this.tracker = undefined
     this.lineups = []
@@ -227,10 +231,12 @@ export class HistoricalDerivations {
     }
 
     // Replays use precomputed deltas. Live capture sees only immutable, sealed frames.
-    const changes = revision?.packing ?? (this.tracker ??= new PackingTracker()).append(
+    const changes = revision?.packing ?? (this.tracker ??= this.createTracker()).append(
       frame, streams.momentumEvents.tail, metadata
     )
     this.packing.apply(changes)
+    if (revision?.hasCarryControl || this.tracker?.activeRun) this.xt.observeControl()
+    for (const { id, event } of revision?.carryRevisions ?? []) this.xt.reviseCarry(id, event)
     this.momentumPeriods = updateMomentumPeriods(
       this.momentumPeriods, frame, this.previous?.displayTick, streams.momentum.tail
     )
@@ -248,6 +254,10 @@ export class HistoricalDerivations {
     this.expirePendingXg(frame.tick)
     this.heatmaps.appendFrame(frame)
     this.previous = frame
+  }
+
+  private createTracker() {
+    return new PackingTracker((id, event) => this.xt.reviseCarry(id, event))
   }
 
   finishPacking() {
@@ -322,6 +332,7 @@ export class HistoricalDerivations {
       this.rollingDirty = false
     }
     return {
+      xt: this.xt.snapshot(),
       packing: this.packing.snapshot(),
       possessions: this.possessionOutput,
       momentumPeriods: this.momentumPeriods,
@@ -338,6 +349,7 @@ export class HistoricalDerivations {
 
   exportState(): HistoricalDerivationsState {
     return {
+      xt: this.xt.exportState(),
       packing: this.packing.exportState(),
       tracker: this.tracker?.exportState(),
       lineups: this.lineups.slice(),
@@ -370,9 +382,10 @@ export class HistoricalDerivations {
   }
 
   restoreState(state: HistoricalDerivationsState) {
+    this.xt = new XtHistory(state.xt)
     this.packing = new PackingHistory()
     this.packing.apply(state.packing)
-    this.tracker = state.tracker ? new PackingTracker() : undefined
+    this.tracker = state.tracker ? this.createTracker() : undefined
     if (state.tracker) this.tracker!.restoreState(state.tracker)
     this.lineups = state.lineups.slice()
     this.possessionPeriods = state.possessionPeriods.slice()
@@ -486,6 +499,12 @@ export class HistoricalDerivations {
       this.nativeEvents.set(sequenceIndex, { event, revision })
       if (!this.missingSequences) this.possessionHistory?.upsert(event, previousEvent)
       const point = nativeMomentumEventToTacticalPoint(frame, event)
+      // The display defaults missing positions to midfield. Scoring needs a real start.
+      const validStart = (point?.trajectoryStartX != null && point.trajectoryStartY != null)
+        || (Number.isFinite(event.longitudinalPosition) && Number.isFinite(event.lateralPosition))
+        || (event.completionTick > event.tick && (point?.trajectoryPoints?.length ?? 0) >= 2)
+      if (!frame.missingMomentumSequences && event.sequenceIndex === sequenceIndex)
+        this.xt.revise(sequenceIndex, validStart ? point : undefined)
       if (point) this.tactical.set(event.sequenceIndex, point)
       else this.tactical.delete(sequenceIndex)
       this.appendNativeCard(frame, event)
