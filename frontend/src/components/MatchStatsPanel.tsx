@@ -1,4 +1,4 @@
-import { teamPackingKeys, teamPackingValue, type TeamPackingKey } from "@/api/packing/packing"
+import { teamPackingKeys, type TeamPackingKey } from "@/api/packing/packing"
 import { memo, useState, type CSSProperties } from "react"
 import { useTranslation } from "react-i18next"
 import { useStoredChoice, useStoredPreference } from "@/hooks/useStoredPreference"
@@ -259,7 +259,7 @@ const derivedRows: StatRow[] = [
     label: `derivedStats.metrics.${source}`,
     source,
     derivedMetric: {
-      value: ({ packing }, side) => teamPackingValue(packing?.teams[side], source),
+      value: ({ packing }, side) => packing?.teams[side][source],
     },
   })),
 ]
@@ -726,7 +726,7 @@ function sameMatchStatsPanelProps(previous: MatchStatsPanelProps, next: MatchSta
     && previous.match.pressureStats === next.match.pressureStats
     && previous.match.home.color === next.match.home.color
     && previous.match.away.color === next.match.away.color
-    && previous.match.packing === next.match.packing
+    && previous.match.packing?.teams === next.match.packing?.teams
     && sameTeamStats(previous.match.home.stats, next.match.home.stats)
     && sameTeamStats(previous.match.away.stats, next.match.away.stats)
     && samePlayerTeamStatInputs(previous.match.players, next.match.players)

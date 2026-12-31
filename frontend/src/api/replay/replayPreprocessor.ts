@@ -111,7 +111,7 @@ export async function preprocessReplayArchive(
       streamRevisions[index] = {
         momentumEvents, momentum, rollingMomentum,
         packing: input.summary.ended && index === input.frames.length - 1
-          ? [...changes, ...packing.finalChanges()]
+          ? [...changes, ...packing.finish()]
           : changes,
       }
       previousMomentum = source.momentum

@@ -1,24 +1,80 @@
 import { homeAttackDirection } from "@/api/matchPeriod"
 import { reliablePlayerId } from "@/api/possession/buildPossessions"
-import type {
-  RealtimeFrame,
-  RealtimeMatchMetadata,
-  RealtimeMomentumEvent,
-  RealtimePlayer,
-} from "@/api/realtimeMatch"
+import type { RealtimeFrame, RealtimeMatchMetadata, RealtimeMomentumEvent, RealtimePlayer } from "@/api/realtimeMatch"
 import { formationGoalkeeper } from "@/components/formation/formationProjection"
 import type { TeamSide } from "@/types/match"
 
+export type TrackingPlayer = Pick<RealtimePlayer, "playerId" | "team" | "isOnPitch" | "x" | "y"> & {
+  goalkeeper: boolean
+}
+
 export type TrackingSample = {
-  frame: RealtimeFrame
-  metadata?: RealtimeMatchMetadata | null
+  frame: Pick<RealtimeFrame, "tick" | "displayTick" | "halfPitchLength"> & {
+    players: readonly TrackingPlayer[]
+  }
   period: number
   x: number
   y: number
+  holder?: number
 }
 
 export function hasTrackedBall(sample?: TrackingSample): sample is TrackingSample {
   return sample != null && Number.isFinite(sample.x) && Number.isFinite(sample.y)
+}
+
+const legacyKeeperFlags = new WeakMap<RealtimeMatchMetadata, Record<TeamSide, Map<number, boolean>>>()
+
+function legacyKeepers(metadata: RealtimeMatchMetadata) {
+  let flags = legacyKeeperFlags.get(metadata)
+  if (!flags) {
+    flags = { home: new Map(), away: new Map() }
+    for (const player of metadata.players) {
+      const team = flags[player.team]
+      if (!team.has(player.playerId)) {
+        team.set(player.playerId, formationGoalkeeper({}, player, player))
+      }
+    }
+    legacyKeeperFlags.set(metadata, flags)
+  }
+  return flags
+}
+
+export function packingSample(
+  frame: RealtimeFrame,
+  period: number,
+  metadata?: RealtimeMatchMetadata | null
+): TrackingSample {
+  const players: TrackingPlayer[] = []
+  const usesLegacyRoles = frame.tactics === undefined || (frame.tactics === null && frame.legacyFormation)
+  const legacy = usesLegacyRoles && metadata ? legacyKeepers(metadata) : undefined
+  const hasObservedRoles = frame.tactics != null && !frame.legacyFormation
+  let holder = frame.ballHolderPlayerId || undefined
+  for (const player of frame.players) {
+    if (holder == null && player.isBallHolder) holder = player.playerId
+    if (!player.isOnPitch) continue
+    players.push({
+      playerId: player.playerId,
+      team: player.team,
+      x: player.x,
+      y: player.y,
+      isOnPitch: true,
+      goalkeeper: hasObservedRoles
+        ? formationGoalkeeper(frame, player)
+        : (legacy?.[player.team].get(player.playerId) ?? false),
+    })
+  }
+  return {
+    frame: {
+      tick: frame.tick,
+      displayTick: frame.displayTick,
+      halfPitchLength: frame.halfPitchLength,
+      players,
+    },
+    period,
+    x: frame.ballXCentimeters / 100,
+    y: frame.ballYCentimeters / 100,
+    holder,
+  }
 }
 
 export type PackingAction = {
@@ -58,13 +114,7 @@ function opposition(sample: TrackingSample, team: TeamSide) {
       keeper === player.playerId
     )
       return
-    const legacy =
-      sample.frame.tactics == null
-        ? sample.metadata?.players.find(
-            (p) => p.playerId === player.playerId && p.team === player.team
-          )
-        : undefined
-    if (formationGoalkeeper(sample.frame, player, legacy)) {
+    if (player.goalkeeper) {
       if (keeper != null) return
       keeper = player.playerId
       continue
@@ -143,7 +193,7 @@ export function controlledPlayer(sample: TrackingSample, id: number) {
 export function measureCarry(
   start: TrackingSample,
   end: TrackingSample,
-  player: RealtimePlayer
+  player: TrackingPlayer
 ) {
   const last = controlledPlayer(end, player.playerId)
   if (
@@ -157,19 +207,26 @@ export function measureCarry(
   return measurePacking(start, end, player.team, player.playerId)
 }
 
+export type PackingPass = Pick<
+  RealtimeMomentumEvent,
+  "tick" | "completionTick" | "team" | "playerId" | "receiverPlayerId" |
+  "trajectoryStartLateralPosition" | "trajectoryStartLongitudinalPosition" |
+  "trajectoryEndLateralPosition" | "trajectoryEndLongitudinalPosition"
+> & { singlePoint: boolean }
+
 export function measurePass(
-  event: RealtimeMomentumEvent,
+  event: PackingPass,
   at: (tick: number) => TrackingSample | undefined
 ) {
   const {
-    tick, completionTick, team, playerId, receiverPlayerId, trajectoryPoints,
+    tick, completionTick, team, playerId, receiverPlayerId, singlePoint,
     trajectoryStartLateralPosition: startX,
     trajectoryStartLongitudinalPosition: startY,
     trajectoryEndLateralPosition: endX,
     trajectoryEndLongitudinalPosition: endY,
   } = event
   if (
-    trajectoryPoints?.length === 1 ||
+    singlePoint ||
     startX == null || startY == null || endX == null || endY == null
   ) return
   const start = at(tick)

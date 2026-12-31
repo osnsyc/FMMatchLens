@@ -4,9 +4,7 @@ import { playerKey, reliablePlayerId } from "@/api/possession/buildPossessions"
 import { periodMode } from "@/api/possession/possessionRules"
 import type {
   RealtimeFrame,
-  RealtimePlayer,
   RealtimeMatchMetadata,
-  RealtimeMomentumEvent,
   RealtimeMomentumEventUpdate,
 } from "@/api/realtimeMatch"
 import type { TeamSide } from "@/types/match"
@@ -15,7 +13,10 @@ import {
   hasTrackedBall,
   measureCarry,
   measurePass,
+  packingSample,
   type PackingAction,
+  type PackingPass,
+  type TrackingPlayer,
   type TrackingSample,
 } from "./geometry"
 
@@ -28,8 +29,7 @@ export type PackingStats = {
   packingReceiving: number
 }
 export type PackingMetric = keyof PackingStats
-export type PackingTotals = Omit<PackingStats, "packingReceiving"> & {
-  completed: number
+type PackingTotals = Omit<PackingStats, "packingReceiving"> & {
   measured: number
   carries: number
 }
@@ -41,54 +41,48 @@ export const teamPackingKeys = [
   "packingDefenders",
 ] as const satisfies readonly PackingMetric[]
 export type TeamPackingKey = (typeof teamPackingKeys)[number]
-export function teamPackingValue(
-  totals: PackingTotals | undefined,
-  key: TeamPackingKey
-) {
-  if (!totals || !(totals.measured || totals.carries)) return undefined
+function teamPackingValue(totals: PackingTotals, key: TeamPackingKey) {
+  if (!(totals.measured || totals.carries)) return undefined
   if (key === "packingPass" && !totals.measured) return undefined
   if (key === "packingCarry" && !totals.carries) return undefined
   return totals[key]
 }
 
 export type PackingSnapshot = {
-  teams: Record<TeamSide, Readonly<PackingTotals>>
+  teams: Readonly<Record<TeamSide, Readonly<Record<TeamPackingKey, number | undefined>>>>
   byPlayer: ReadonlyMap<string, Readonly<PackingStats>>
-  actions: readonly PackingAction[]
 }
 
 type Carry = {
   start: TrackingSample
   end: TrackingSample
-  player: RealtimePlayer
+  player: TrackingPlayer
 }
 // Pass keys are native sequence indices. Negative keys identify separate holder runs.
 export type PackingChange = {
   id: number
-  team?: TeamSide
   action?: PackingAction
 }
 const noChanges: readonly PackingChange[] = []
 const historyLength = 512
+type PassRevision = PackingPass & { revision: number }
 type TrackerState = {
   frames: (TrackingSample | undefined)[]
-  pending: Map<number, RealtimeMomentumEvent>
-  latest: Map<number, RealtimeMomentumEventUpdate>
+  pending: Map<number, PackingPass>
+  latest: Map<number, number | PassRevision>
   carry?: Carry
   period: number
   mode: ReturnType<typeof periodMode>
 }
 
-function samePass(a: RealtimeMomentumEvent, b: RealtimeMomentumEvent) {
+function samePass(a: PackingPass, b: PackingPass) {
   return (
-    isCompletedPassOrCross(a.eventType) &&
-    !(a.flags & THROW_IN_FLAG) &&
     a.team === b.team &&
     a.playerId === b.playerId &&
     a.receiverPlayerId === b.receiverPlayerId &&
     a.tick === b.tick &&
     a.completionTick === b.completionTick &&
-    (a.trajectoryPoints?.length === 1) === (b.trajectoryPoints?.length === 1) &&
+    a.singlePoint === b.singlePoint &&
     a.trajectoryStartLateralPosition === b.trajectoryStartLateralPosition &&
     a.trajectoryStartLongitudinalPosition ===
       b.trajectoryStartLongitudinalPosition &&
@@ -98,11 +92,11 @@ function samePass(a: RealtimeMomentumEvent, b: RealtimeMomentumEvent) {
 }
 
 // Used once during replay preprocessing, or incrementally on sealed live frames.
-// Keep 128s of frame references for delayed events. Never copy the player arrays.
+// Keep 128s of tracking coordinates for delayed events.
 export class PackingTracker {
   private frames: TrackerState["frames"] = new Array(historyLength)
-  private pending = new Map<number, RealtimeMomentumEvent>()
-  private latest = new Map<number, RealtimeMomentumEventUpdate>()
+  private pending: TrackerState["pending"] = new Map()
+  private latest: TrackerState["latest"] = new Map()
   private carry?: Carry
   private period = 1
   private mode: TrackerState["mode"] = "playing"
@@ -120,19 +114,11 @@ export class PackingTracker {
     this.period = playingPeriod(frame, this.period)
     this.mode = periodMode(frame.matchPeriod, this.mode)
     const { tick } = frame
-    const holder =
-      frame.ballHolderPlayerId ||
-      frame.players.find((p) => p.isBallHolder)?.playerId
     const sample = this.mode === "playing" && frame.halfPitchLength > 0
-      ? {
-          frame,
-          metadata,
-          period: this.period,
-          x: frame.ballXCentimeters / 100,
-          y: frame.ballYCentimeters / 100,
-        }
+      ? packingSample(frame, this.period, metadata)
       : undefined
     this.frames[tick % historyLength] = sample
+    const holder = sample?.holder
     const carrySample = hasTrackedBall(sample) ? sample : undefined
     const player =
       carrySample && holder && reliablePlayerId(holder)
@@ -170,26 +156,32 @@ export class PackingTracker {
       for (const [id, event] of this.pending) {
         if (tick >= event.completionTick) {
           this.pending.delete(id)
-          this.add(this.pass(event))
+          this.add(this.pass(id, event))
         }
       }
+    return this.takeChanges()
+  }
+
+  private add(change?: PackingChange) {
+    if (!change) return
+    this.changes ??= []
+    this.changes.push(change)
+  }
+
+  private takeChanges() {
     const changes = this.changes ?? noChanges
     this.changes = undefined
     return changes
   }
 
-  private add(change: PackingChange) {
-    this.changes ??= []
-    this.changes.push(change)
-  }
-
   private revise(update: RealtimeMomentumEventUpdate, now: number) {
-    const { event, sequenceIndex: id } = update
+    const { event, revision, sequenceIndex: id } = update
     if (id !== event.sequenceIndex || !Number.isSafeInteger(id) || id < 0)
       return
-    const old = this.latest.get(id)
-    if (old && old.revision >= update.revision) return
-    this.latest.set(id, update)
+    const latest = this.latest.get(id)
+    const old = typeof latest === "object" ? latest : undefined
+    const latestRevision = typeof latest === "number" ? latest : old?.revision
+    if (latestRevision != null && latestRevision >= revision) return
     const { team, playerId, receiverPlayerId, completionTick, tick } = event
     const eligible =
       isCompletedPassOrCross(event.eventType) &&
@@ -197,11 +189,24 @@ export class PackingTracker {
       reliablePlayerId(playerId) &&
       reliablePlayerId(receiverPlayerId) &&
       playerId !== receiverPlayerId
+    const pass: PassRevision | undefined = eligible ? {
+      revision, team, playerId, receiverPlayerId, tick, completionTick,
+      singlePoint: event.trajectoryPoints?.length === 1,
+      trajectoryStartLateralPosition: event.trajectoryStartLateralPosition,
+      trajectoryStartLongitudinalPosition: event.trajectoryStartLongitudinalPosition,
+      trajectoryEndLateralPosition: event.trajectoryEndLateralPosition,
+      trajectoryEndLongitudinalPosition: event.trajectoryEndLongitudinalPosition,
+    } : undefined
+    this.latest.set(id, pass ?? revision)
     // Key pass and assist flags often arrive later. Preserve the measurement.
-    if (eligible && old && samePass(old.event, event)) return
+    if (pass && old && samePass(old, pass)) return
     this.pending.delete(id)
-    if (old && isCompletedPassOrCross(old.event.eventType)) this.add({ id })
-    if (!eligible) return
+    const action = pass && this.resolvePass(id, pass, now)
+    this.add(action ?? (old ? { id } : undefined))
+  }
+
+  private resolvePass(id: number, pass: PackingPass, now: number) {
+    const { tick, completionTick } = pass
     if (
       !Number.isSafeInteger(tick) ||
       !Number.isSafeInteger(completionTick) ||
@@ -209,32 +214,29 @@ export class PackingTracker {
       completionTick <= tick ||
       completionTick - tick >= historyLength ||
       tick > now
-    ) {
-      this.add({ id, team })
-    } else if (now < completionTick) this.pending.set(id, event)
-    else this.add(this.pass(event))
+    ) return
+    if (now < completionTick) this.pending.set(id, pass)
+    else return this.pass(id, pass)
   }
 
-  private pass(event: RealtimeMomentumEvent): PackingChange {
-    return {
-      id: event.sequenceIndex,
-      team: event.team,
-      action: measurePass(event, this.at),
-    }
+  private pass(id: number, event: PackingPass): PackingChange | undefined {
+    const action = measurePass(event, this.at)
+    if (action) return { id, action }
   }
 
   private finishCarry(carry: Carry): PackingChange | undefined {
     const action = measureCarry(carry.start, carry.end, carry.player)
-    if (action) return { id: -action.startTick - 1, team: action.team, action }
+    if (action) return { id: -action.startTick - 1, action }
   }
 
-  finalChanges() {
-    const changes = Array.from(this.pending.values(), (event) =>
-      this.pass(event)
-    )
-    const last = this.carry && this.finishCarry(this.carry)
-    if (last) changes.push(last)
-    return changes
+  finish(): readonly PackingChange[] {
+    if (this.carry) this.add(this.finishCarry(this.carry))
+    this.carry = undefined
+    this.pending.clear()
+    this.latest.clear()
+    this.frames.fill(undefined)
+    // A pending pass has a completion tick beyond the last observed frame.
+    return this.takeChanges()
   }
 
   exportState(): TrackerState {
@@ -266,47 +268,66 @@ const empty = () => ({
 })
 const totals = (): PackingTotals => ({
   ...empty(),
-  completed: 0,
   measured: 0,
   carries: 0,
 })
+
+function teamSnapshot(total: PackingTotals, previous?: PackingSnapshot["teams"][TeamSide]) {
+  if (previous && teamPackingKeys.every((key) => previous[key] === teamPackingValue(total, key)))
+    return previous
+  return {
+    packing: teamPackingValue(total, "packing"),
+    packingPass: teamPackingValue(total, "packingPass"),
+    packingCarry: teamPackingValue(total, "packingCarry"),
+    packingActions: teamPackingValue(total, "packingActions"),
+    packingDefenders: teamPackingValue(total, "packingDefenders"),
+  }
+}
+
+function samePlayer(left?: PackingStats, right?: Readonly<PackingStats>) {
+  return left === right || (left != null && right != null &&
+    left.packing === right.packing &&
+    left.packingPass === right.packingPass &&
+    left.packingCarry === right.packingCarry &&
+    left.packingActions === right.packingActions &&
+    left.packingDefenders === right.packingDefenders &&
+    left.packingReceiving === right.packingReceiving)
+}
 
 // Apply a sparse journal of measurements. Superseded observations are subtracted
 // before replacement. Published rows remain immutable during playback and seeks.
 export class PackingHistory {
   private entries = new Map<number, PackingChange>()
-  private actions = new Map<number, PackingAction>()
   private teams = { home: totals(), away: totals() }
   private players = new Map<string, PackingStats>()
+  private changedPlayers = new Set<string>()
+  private dirty = true
   private output?: PackingSnapshot
 
   apply(changes: readonly PackingChange[]) {
     if (!changes.length) return
     for (const change of changes) {
-      const { id, team, action } = change
-      const previous = this.entries.get(id)
+      const { id, action } = change
+      const previous = this.entries.get(id)?.action
       if (previous) {
-        this.adjust(previous, -1)
+        this.adjust(previous, id, -1)
         this.entries.delete(id)
-        this.actions.delete(id)
+        this.dirty = true
       }
-      if (team) {
+      if (action) {
         this.entries.set(id, change)
-        this.adjust(change, 1)
-        if (action?.bypassed.length) this.actions.set(id, action)
+        this.adjust(action, id, 1)
+        this.dirty = true
       }
     }
-    this.output = undefined
   }
 
-  private adjust({ team, action, id }: PackingChange, sign: number) {
-    if (!team) return
+  private adjust(action: PackingAction, id: number, sign: number) {
+    const { team } = action
     const total = this.teams[team]
-    if (id >= 0) {
-      total.completed += sign
-      if (action) total.measured += sign
-    } else total.carries += sign
-    if (!action?.bypassed.length) return
+    if (id < 0) total.carries += sign
+    else total.measured += sign
+    if (!action.bypassed.length) return
     const count = action.bypassed.length * sign
     const key = playerKey(team, action.playerId)
     const player = {
@@ -336,14 +357,39 @@ export class PackingHistory {
   private setPlayer(key: string, row: PackingStats) {
     if (!row.packing && !row.packingReceiving) this.players.delete(key)
     else this.players.set(key, row)
+    if (this.output) this.changedPlayers.add(key)
   }
 
   snapshot(): PackingSnapshot {
-    return (this.output ??= {
-      teams: { home: { ...this.teams.home }, away: { ...this.teams.away } },
-      byPlayer: new Map(this.players),
-      actions: [...this.actions.values()],
+    if (!this.dirty && this.output) return this.output
+    const previous = this.output
+    const home = teamSnapshot(this.teams.home, previous?.teams.home)
+    const away = teamSnapshot(this.teams.away, previous?.teams.away)
+    let byPlayer = previous?.byPlayer
+    for (const key of this.changedPlayers) {
+      if (!samePlayer(this.players.get(key), byPlayer?.get(key))) {
+        byPlayer = undefined
+        break
+      }
+    }
+    this.changedPlayers.clear()
+    this.dirty = false
+    if (previous && home === previous.teams.home && away === previous.teams.away && byPlayer)
+      return previous
+    return (this.output = {
+      teams: previous && home === previous.teams.home && away === previous.teams.away
+        ? previous.teams
+        : { home, away },
+      byPlayer: byPlayer ?? new Map(this.players),
     })
+  }
+
+  actionDetails(): readonly PackingAction[] {
+    const actions: PackingAction[] = []
+    for (const { action } of this.entries.values()) {
+      if (action?.bypassed.length) actions.push(action)
+    }
+    return actions
   }
 
   exportState() {

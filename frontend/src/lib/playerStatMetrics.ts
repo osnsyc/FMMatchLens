@@ -1,4 +1,4 @@
-import { teamPackingValue, type PackingMetric, type PackingSnapshot } from "@/api/packing/packing"
+import type { PackingMetric, PackingSnapshot } from "@/api/packing/packing"
 import { playerKey, reliablePlayerId } from "@/api/possession/buildPossessions"
 import type { PlayerChainStats, PossessionSnapshot } from "@/api/possession/possessionTypes"
 import { playerStatPosition } from "@/lib/playerStatPosition"
@@ -118,7 +118,7 @@ function packingMetric(id: PackingMetric): PlayerMetric {
       const row = snapshot.byPlayer.get(playerKey(player.team, player.id))
       if (!row && !player.isStarter && !player.isOnPitch && player.status?.subbedOnMinute == null && player.status?.subbedOnTick == null) return undefined
       const team = snapshot.teams[player.team]
-      if (teamPackingValue(team, id === "packingReceiving" ? "packingPass" : id) == null) return undefined
+      if (team[id === "packingReceiving" ? "packingPass" : id] == null) return undefined
       return row?.[id] ?? 0
     },
   }

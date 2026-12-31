@@ -39,6 +39,7 @@ import {
 import { LanguageSelect } from "@/components/LanguageSelect"
 import { ScoreHeader } from "@/components/ScoreHeader"
 import { PlayerComparisonPopup, SquadPanel } from "@/components/SquadPanel"
+import { PackingContext } from "@/components/packingContext"
 import { PlayerMatchDetailsPopup } from "@/components/PlayerMatchDetailsPopup"
 import { useMatchKits } from "@/hooks/useMatchKits"
 import { MatchKitSymbols } from "@/components/PlayerShirt"
@@ -747,6 +748,7 @@ export function App() {
 
   return (
     <ConnectionContext.Provider value={connection}>
+    <PackingContext value={match.packing}>
     <main className="scrollbar-hidden h-svh w-full overflow-auto bg-background p-4 sm:p-6">
       <MatchKitSymbols kits={kits} />
       {exploreTour.Tour}
@@ -831,7 +833,6 @@ export function App() {
                   players={homePlayers}
                   allPlayers={match.players}
                   possessions={match.possessions}
-                  packing={match.packing}
                   events={match.events}
                   teamColor={match.home.color}
                   pinnedPlayerId={pinnedHomePlayer?.id}
@@ -1018,7 +1019,6 @@ export function App() {
                   players={awayPlayers}
                   allPlayers={match.players}
                   possessions={match.possessions}
-                  packing={match.packing}
                   events={match.events}
                   teamColor={match.away.color}
                   pinnedPlayerId={pinnedAwayPlayer?.id}
@@ -1102,6 +1102,7 @@ export function App() {
         )}
       </AnimatePresence>
     </main>
+    </PackingContext>
     </ConnectionContext.Provider>
   )
 }

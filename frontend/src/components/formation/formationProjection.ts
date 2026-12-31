@@ -134,8 +134,8 @@ export function playerFormation(
 }
 
 export function formationGoalkeeper(
-  frame: RealtimeFrame,
-  player: RealtimePlayer,
+  frame: Pick<RealtimeFrame, "tactics" | "legacyFormation">,
+  player: Pick<RealtimePlayer, "team" | "slot" | "playerId">,
   legacy?: Assignments & { position?: string }
 ) {
   const tactics = frame.legacyFormation ? undefined : frame.tactics

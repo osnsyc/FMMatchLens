@@ -4,11 +4,12 @@ import type { PossessionSnapshot } from "@/api/possession/possessionTypes"
 import { useStoredChoice, useStoredPreference } from "@/hooks/useStoredPreference"
 import type { PressureStats } from "@/components/tactical/shared/core/pressureStats"
 import { BrandIcon } from "@/components/BrandIcon"
+import { PackingContext } from "@/components/packingContext"
 import { pressureStatMetrics } from "@/lib/pressureStatMetrics"
 import { playerStatPosition } from "@/lib/playerStatPosition"
 import { defaultKeyStatOrder, defaultKeyStatSelection, keyStatColumns, packingStatMetrics, playerStatColumns, playerStatGroups, possessionStatMetrics, type PlayerMetric, type StatGroupId } from "@/lib/playerStatMetrics"
 import { parseChoice } from "@/lib/preferences"
-import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react"
+import { memo, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react"
 import { useTranslation } from "react-i18next"
 import { GripVerticalIcon, Pin02Icon, SidebarLeft01Icon, SlidersHorizontalIcon, StarIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
@@ -87,7 +88,6 @@ type SquadPanelProps = KeyStatPreferencesProps & {
   pressureStats?: PressureStats
   allPlayers?: MatchPlayer[]
   possessions?: PossessionSnapshot
-  packing?: PackingSnapshot
   events: MatchEvent[]
   teamColor?: string
   pinnedPlayerId?: number
@@ -248,7 +248,6 @@ export const SquadPanel = memo(function SquadPanel({
   pressureStats,
   allPlayers = players,
   possessions,
-  packing,
   events,
   teamColor,
   pinnedPlayerId,
@@ -684,7 +683,6 @@ export const SquadPanel = memo(function SquadPanel({
           pressureStats={pressureStats}
           allPlayers={allPlayers}
           possessions={possessions}
-          packing={packing}
           side={side}
           teamColor={resolvedTeamColor}
           rect={drawerRect}
@@ -723,7 +721,6 @@ function sameSquadPanelProps(previous: SquadPanelProps, next: SquadPanelProps) {
     && previous.tacticalSelectedPlayerIds === next.tacticalSelectedPlayerIds
     && previous.onTacticalPlayerToggle === next.onTacticalPlayerToggle
     && previous.possessions === next.possessions
-    && previous.packing === next.packing
     && previous.events === next.events
     && sameSquadPlayers(previous.players, next.players)
     && sameSquadPlayers(
@@ -1899,7 +1896,6 @@ function TeamStatsDrawer({
   pressureStats,
   allPlayers,
   possessions,
-  packing,
   side,
   teamColor,
   rect,
@@ -1915,13 +1911,13 @@ function TeamStatsDrawer({
   pressureStats?: PressureStats
   allPlayers: MatchPlayer[]
   possessions?: PossessionSnapshot
-  packing?: PackingSnapshot
   side: TeamSide
   teamColor: string
   rect: DOMRect
   onClose: () => void
 }) {
   const { t } = useTranslation()
+  const packing = useContext(PackingContext)
   const [activeGroup, setActiveGroup] = useStoredPreference<StatGroupId | "derived">(
     "squad.group",
     "key",

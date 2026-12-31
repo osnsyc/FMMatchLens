@@ -557,7 +557,6 @@ export function useRealtimeMatch(
         derived.appendFrame(frame, undefined, metadata.current)
       }
       motionSource?.ingestMovementFrames(frames)
-      historical = derived.snapshot(frames.at(-1)!.tick, isFullTime)
     }
     const stop = connectV1(v1, {
       reset(matchId) {
@@ -627,6 +626,8 @@ export function useRealtimeMatch(
       page(batch) {
         const { sealed, latest } = tail.push(batch, hydrate)
         commitHistory(sealed)
+        const lastSealed = sealed.at(-1)
+        if (lastSealed) historical = derived.snapshot(lastSealed.tick, isFullTime)
         if (!latest) return
         historyLastTick = latest.tick
         historyLastSequence = latest.sequence
@@ -642,6 +643,7 @@ export function useRealtimeMatch(
           const last = tail.finish()
           if (last) commitHistory([last])
           isFullTime = true
+          derived.finishPacking()
           if (current) historical = derived.snapshot(current.tick, true)
           reportDataReady = metadata.current?.matchId === current?.matchId
           motionSource?.setStatus("ended")

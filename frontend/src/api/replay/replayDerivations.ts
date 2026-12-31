@@ -250,9 +250,14 @@ export class HistoricalDerivations {
     this.previous = frame
   }
 
+  finishPacking() {
+    if (!this.tracker) return
+    this.packing.apply(this.tracker.finish())
+    this.tracker = undefined
+  }
+
   snapshot(currentTick: number, isFullTime = false): HistoricalDerivationSnapshot {
     if (isFullTime) this.pressure.finish()
-    if (isFullTime && this.tracker) this.packing.apply(this.tracker.finalChanges())
     const fullTimeTick = isFullTime ? currentTick : undefined
     if (!this.possessionOutput || this.possessionDirty || this.xgShotsDirty || fullTimeTick !== this.fullTimeTick) {
       const input = {

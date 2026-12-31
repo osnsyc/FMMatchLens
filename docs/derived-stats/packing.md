@@ -102,11 +102,13 @@ method is proprietary. [IMPECT metric definitions](https://github.com/ImpectAPI/
 ## Live matches and replay
 
 Live matches and replay imports use the same tracking rules. Replay imports
-process frames in batches of 400. A rolling window retains 512 frame references
-for delayed events. A change to an assist or key-pass flag reuses the existing
-measurement. If a correction requires frames that have expired from the
-window, that action becomes unmeasured. Replay stores changes by frame and
-restores them from checkpoints when seeking.
+process frames in batches of 400. A rolling window retains 512 ticks of pitch,
+ball and player tracking for delayed events. A change to an assist or key-pass
+flag reuses the existing measurement. If a correction requires frames that have expired from the
+window, that action becomes unmeasured. Replay stores measurement changes by
+frame and restores them from checkpoints when seeking. At full time, live
+capture settles the last carry and releases its tracking window. The dashboard
+receives team and player totals. Action details are collected on request.
 
 Run the focused tests from the frontend directory with
 `npm test -- tests/packing/packing.test.ts`.
