@@ -193,7 +193,7 @@ export class XtHistory {
       return
     this.observeControl()
     // Tracking coordinates are in metres, with longitudinal Y and lateral X.
-    const direction = homeAttackDirection(period) * (team === "home" ? 1 : -1)
+    const direction = (event.homeAttackDirection ?? homeAttackDirection(period)) * (team === "home" ? 1 : -1)
     const cell = ({ x, y }: typeof start) =>
       xtCell(
         50 * (1 + (direction * y) / halfPitchLength),

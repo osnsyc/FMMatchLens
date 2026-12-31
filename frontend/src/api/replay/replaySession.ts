@@ -295,6 +295,7 @@ function replaySnapshot(
   )
   return {
     ...snapshot,
+    firstHalfAttackDirection: historical.firstHalfAttackDirection,
     momentumPeriods: historical.momentumPeriods,
     pressureStats: historical.pressureStats,
     xt: historical.xt,

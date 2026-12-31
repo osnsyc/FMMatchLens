@@ -1,5 +1,6 @@
 import type { RealtimeFrame } from "@/api/realtimeMatch"
-import { homeAttackDirection, playingPeriod } from "@/api/matchPeriod"
+import { homeAttackDirection, MatchPeriodTimeline, playingPeriod, type AttackDirection } from "@/api/matchPeriod"
+import { passMapPosition } from "@/api/passMap"
 import type {
   HeatmapGrid,
   HeatmapPhase,
@@ -44,6 +45,7 @@ type RecentFrame = {
 const ranges: PositionHeatmapRange[] = ["full", "half", "recent15"]
 
 export type HeatmapDerivationsState = {
+  pendingDirection: RealtimeFrame[]
   stores: Array<
     [PositionHeatmapRange, Array<[string, Omit<Accumulator, "output">]>]
   >
@@ -57,6 +59,7 @@ export type HeatmapDerivationsState = {
  * frame exactly once; recent15 is maintained as a +1/-1 sliding window.
  */
 export class HeatmapDerivations {
+  private pendingDirection: RealtimeFrame[] = []
   private stores: Record<PositionHeatmapRange, Map<string, Accumulator>> = {
     full: new Map(),
     half: new Map(),
@@ -71,6 +74,7 @@ export class HeatmapDerivations {
   private snapshotRevision = -1
 
   reset() {
+    this.pendingDirection = []
     for (const range of ranges) this.stores[range].clear()
     this.recentFrames = []
     this.recentStart = 0
@@ -98,7 +102,17 @@ export class HeatmapDerivations {
   }
 
   appendFrame(frame: RealtimeFrame) {
-    this.processFrame(frame)
+    const direction = frame.firstHalfAttackDirection
+    if (direction === null) {
+      this.pendingDirection.push(frame)
+      return
+    }
+    if (this.pendingDirection.length) {
+      for (const pending of this.pendingDirection) this.processFrame(pending, direction)
+      this.revision += this.pendingDirection.length
+      this.pendingDirection = []
+    }
+    this.processFrame(frame, direction)
     this.revision += 1
   }
 
@@ -128,6 +142,7 @@ export class HeatmapDerivations {
 
   exportState(): HeatmapDerivationsState {
     return {
+      pendingDirection: this.pendingDirection.slice(),
       stores: ranges.map((range) => [
         range,
         [...this.stores[range]].map(([key, accumulator]) => [
@@ -149,6 +164,7 @@ export class HeatmapDerivations {
 
   restoreState(state: HeatmapDerivationsState) {
     this.reset()
+    this.pendingDirection = state.pendingDirection.slice()
     for (const [range, entries] of state.stores) {
       this.stores[range] = new Map(
         entries.map(([key, accumulator]) => [
@@ -165,7 +181,7 @@ export class HeatmapDerivations {
     this.indexDirty = true
   }
 
-  private processFrame(frame: RealtimeFrame) {
+  private processFrame(frame: RealtimeFrame, firstHalfDirection?: AttackDirection) {
     const minute = frameMinute(frame)
     // Stoppage time belongs to its actual period, even after minute 45/90.
     const nextHalfKey = playingPeriod(frame, this.halfKey)
@@ -181,7 +197,7 @@ export class HeatmapDerivations {
     const inPlayingPeriod = frame.matchPeriod === undefined ||
       (frame.matchPeriod != null && frame.matchPeriod >= 6 && frame.matchPeriod <= 9)
     if (inPlayingPeriod && frame.possessionTeam != null && halfWidth && halfLength) {
-      const homeDirection = homeAttackDirection(nextHalfKey)
+      const homeDirection = homeAttackDirection(nextHalfKey, firstHalfDirection)
       for (const player of frame.players) {
         if (
           !player.isOnPitch ||
@@ -189,17 +205,10 @@ export class HeatmapDerivations {
           !Number.isFinite(player.y)
         )
           continue
-        // Store own goal below and attack upwards for both teams.
-        const direction = player.team === "home" ? -homeDirection : homeDirection
-        const x = normalize(
-          direction * player.x,
-          -halfWidth,
-          halfWidth
-        )
-        const y = normalize(
-          -direction * player.y,
-          -halfLength,
-          halfLength
+        const { x, y } = passMapPosition(
+          normalize(homeDirection * player.y, -halfLength, halfLength),
+          normalize(homeDirection * player.x, -halfWidth, halfWidth),
+          player.team
         )
         const sample: Sample = {
           playerId: player.playerId,
@@ -477,7 +486,19 @@ export function buildHeatmapSnapshot(
 ): HeatmapSnapshot {
   const engine = new HeatmapDerivations()
   const end = Math.min(Math.max(throughIndex, -1), frames.length - 1)
-  if (end >= 0) engine.appendRange(frames, 0, end)
+  const timeline = new MatchPeriodTimeline()
+  for (let index = 0; index <= end; index += 1) {
+    const frame = frames[index]
+    timeline.append(frame)
+    if (timeline.firstHalfAttackDirection === null)
+      timeline.observeFirstEvent(frame.momentumEventUpdates ?? frame.momentumEvents.map(event => ({ event })), frame.tick)
+    engine.appendFrame({
+      ...frame,
+      firstHalfAttackDirection: frame.firstHalfAttackDirection === undefined
+        ? timeline.firstHalfAttackDirection
+        : frame.firstHalfAttackDirection,
+    })
+  }
   return engine.snapshot()
 }
 

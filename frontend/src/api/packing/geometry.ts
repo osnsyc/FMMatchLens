@@ -1,5 +1,5 @@
 import { carryEvent, type ControlledRun, type TrackingPlayer, type TrackingSample } from "@/api/carries"
-import { homeAttackDirection } from "@/api/matchPeriod"
+import { homeAttackDirection, type AttackDirection } from "@/api/matchPeriod"
 import { reliablePlayerId } from "@/api/possession/buildPossessions"
 import type { RealtimeFrame, RealtimeMatchMetadata, RealtimeMomentumEvent } from "@/api/realtimeMatch"
 import { formationGoalkeeper } from "@/components/formation/formationProjection"
@@ -25,7 +25,8 @@ function legacyKeepers(metadata: RealtimeMatchMetadata) {
 export function packingSample(
   frame: RealtimeFrame,
   period: number,
-  metadata?: RealtimeMatchMetadata | null
+  metadata?: RealtimeMatchMetadata | null,
+  firstHalfDirection?: AttackDirection
 ): TrackingSample {
   const players: TrackingPlayer[] = []
   const usesLegacyRoles = frame.tactics === undefined || (frame.tactics === null && frame.legacyFormation)
@@ -54,6 +55,7 @@ export function packingSample(
       players,
     },
     period,
+    homeAttackDirection: homeAttackDirection(period, firstHalfDirection),
     x: frame.ballXCentimeters / 100,
     y: frame.ballYCentimeters / 100,
     holder: frame.ballHolderPlayerId || undefined,
@@ -83,7 +85,7 @@ function distanceToGoal(
   point: { x: number; y: number } = sample
 ) {
   const direction =
-    homeAttackDirection(sample.period) * (team === "home" ? 1 : -1)
+    (sample.homeAttackDirection ?? homeAttackDirection(sample.period)) * (team === "home" ? 1 : -1)
   return squared(point.x, point.y - direction * sample.frame.halfPitchLength)
 }
 

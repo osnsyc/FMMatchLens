@@ -4,7 +4,7 @@ import { buildPossessions, reliablePlayerId } from "@/api/possession/buildPosses
 import { PossessionHistory } from "@/api/possession/possessionHistory"
 import { periodMode } from "@/api/possession/possessionRules"
 import type { PeriodBoundary, PitchLineup, PossessionSnapshot } from "@/api/possession/possessionTypes"
-import { playingPeriod } from "@/api/matchPeriod"
+import { eventHomeAttackDirection, MatchPeriodTimeline, playingPeriod } from "@/api/matchPeriod"
 import { initialMomentumPeriods, updateMomentumPeriods } from "@/api/replay/momentumPeriods"
 import { HeatmapDerivations, type HeatmapDerivationsState } from "@/api/heatmap"
 import {
@@ -69,6 +69,7 @@ const XG_EPSILON = 1e-5
 const SHOT_MATCH_WINDOW_TICKS = 96
 
 export type HistoricalDerivationsState = {
+  periodTimeline: ReturnType<MatchPeriodTimeline["exportState"]>
   xt: ReturnType<XtHistory["exportState"]>
   packing: PackingChange[]
   tracker?: ReturnType<PackingTracker["exportState"]>
@@ -96,6 +97,7 @@ export type HistoricalDerivationsState = {
 
 /** Shared incremental history engine used by both live capture and replay. */
 export class HistoricalDerivations {
+  private periodTimeline = new MatchPeriodTimeline()
   private xt = new XtHistory()
   private packing = new PackingHistory()
   private tracker?: PackingTracker
@@ -140,6 +142,7 @@ export class HistoricalDerivations {
   private momentumNextChangeTick = Number.NEGATIVE_INFINITY
 
   reset() {
+    this.periodTimeline = new MatchPeriodTimeline()
     this.xt = new XtHistory()
     this.packing = new PackingHistory()
     this.tracker = undefined
@@ -230,9 +233,17 @@ export class HistoricalDerivations {
       ),
     }
 
+    this.periodTimeline.append(frame)
+    if (frame.firstHalfAttackDirection === undefined)
+      this.periodTimeline.observeFirstEvent(streams.momentumEvents.tail, frame.tick)
+    else this.periodTimeline.firstHalfAttackDirection = frame.firstHalfAttackDirection
+    const oriented = frame.firstHalfAttackDirection === undefined
+      ? { ...frame, firstHalfAttackDirection: this.periodTimeline.firstHalfAttackDirection }
+      : frame
+
     // Replays use precomputed deltas. Live capture sees only immutable, sealed frames.
     const changes = revision?.packing ?? (this.tracker ??= this.createTracker()).append(
-      frame, streams.momentumEvents.tail, metadata
+      oriented, streams.momentumEvents.tail, metadata
     )
     this.packing.apply(changes)
     if (revision?.hasCarryControl || this.tracker?.activeRun) this.xt.observeControl()
@@ -252,7 +263,7 @@ export class HistoricalDerivations {
     }
     this.resolvePendingXg(frame.tick)
     this.expirePendingXg(frame.tick)
-    this.heatmaps.appendFrame(frame)
+    this.heatmaps.appendFrame(oriented)
     this.previous = frame
   }
 
@@ -332,6 +343,7 @@ export class HistoricalDerivations {
       this.rollingDirty = false
     }
     return {
+      firstHalfAttackDirection: this.periodTimeline.firstHalfAttackDirection,
       xt: this.xt.snapshot(),
       packing: this.packing.snapshot(),
       possessions: this.possessionOutput,
@@ -349,6 +361,7 @@ export class HistoricalDerivations {
 
   exportState(): HistoricalDerivationsState {
     return {
+      periodTimeline: this.periodTimeline.exportState(),
       xt: this.xt.exportState(),
       packing: this.packing.exportState(),
       tracker: this.tracker?.exportState(),
@@ -382,6 +395,7 @@ export class HistoricalDerivations {
   }
 
   restoreState(state: HistoricalDerivationsState) {
+    this.periodTimeline.restoreState(state.periodTimeline)
     this.xt = new XtHistory(state.xt)
     this.packing = new PackingHistory()
     this.packing.apply(state.packing)
@@ -498,7 +512,7 @@ export class HistoricalDerivations {
         || (oldType != null && (isShotEvent(oldType) || isShotAnnotation(oldType)))
       this.nativeEvents.set(sequenceIndex, { event, revision })
       if (!this.missingSequences) this.possessionHistory?.upsert(event, previousEvent)
-      const point = nativeMomentumEventToTacticalPoint(frame, event)
+      const point = nativeMomentumEventToTacticalPoint(frame, event, this.periodTimeline)
       // The display defaults missing positions to midfield. Scoring needs a real start.
       const validStart = (point?.trajectoryStartX != null && point.trajectoryStartY != null)
         || (Number.isFinite(event.longitudinalPosition) && Number.isFinite(event.lateralPosition))
@@ -529,7 +543,7 @@ export class HistoricalDerivations {
     if (event.eventType !== 20 && event.eventType !== 21) return
     const type = event.eventType === 20 ? "yellow_card" : "red_card"
     const id = `${frame.matchId}-native-${type}-${event.sequenceIndex}`
-    const displayTick = nativeMomentumEventDisplayTick(frame, event)
+    const displayTick = this.periodTimeline.displayTick(event.tick)
     const card: MatchEvent = {
       id,
       type,
@@ -946,13 +960,14 @@ function sameAnnotations(
 
 export function nativeMomentumEventToTacticalPoint(
   frame: RealtimeFrame,
-  item: RealtimeMomentumEvent
+  item: RealtimeMomentumEvent,
+  clock?: MatchPeriodTimeline
 ): TacticalEventPoint | undefined {
   const halfWidth = validPitchHalf(frame.halfPitchWidth)
   const halfLength = validPitchHalf(frame.halfPitchLength)
   const metricId = nativeMomentumEventMetric(item.eventType)
   if (!halfWidth || !halfLength || !metricId) return undefined
-  const rotate = nativeMomentumEventNeedsDisplayRotation(item)
+  const rotate = eventHomeAttackDirection(item) < 0
   const rotateValue = (value: number | null | undefined) => {
     const finite = finiteCoordinate(value)
     return finite == null ? undefined : rotate ? -finite : finite
@@ -967,7 +982,7 @@ export function nativeMomentumEventToTacticalPoint(
   )
   const endLateral = rotateValue(item.trajectoryEndLateralPosition)
   const endLongitudinal = rotateValue(item.trajectoryEndLongitudinalPosition)
-  const displayTick = nativeMomentumEventDisplayTick(frame, item)
+  const displayTick = clock?.displayTick(item.tick) ?? Math.max(0, item.tick)
   return {
     id: `${frame.matchId}-native-momentum-${item.sequenceIndex}`,
     metricId,
@@ -1010,22 +1025,6 @@ export function nativeMomentumEventToTacticalPoint(
     completionTick: item.completionTick,
     annotations: nativeMomentumEventAnnotations(item),
   }
-}
-
-function nativeMomentumEventNeedsDisplayRotation(item: RealtimeMomentumEvent) {
-  const reverseDirection = (item.flags & 0x100) !== 0
-  return item.team === "home" ? !reverseDirection : reverseDirection
-}
-
-function nativeMomentumEventDisplayTick(
-  frame: RealtimeFrame,
-  item: RealtimeMomentumEvent
-) {
-  const reverseDirection = (item.flags & 0x100) !== 0
-  const secondPeriodDirection =
-    item.team === "home" ? reverseDirection : !reverseDirection
-  if (!secondPeriodDirection || playingPeriod(frame) < 2) return Math.max(0, item.tick)
-  return Math.max(0, item.tick - Math.max(0, frame.tick - frame.displayTick))
 }
 
 function normalizeMomentumTrajectory(

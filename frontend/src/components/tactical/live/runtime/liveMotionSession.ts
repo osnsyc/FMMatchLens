@@ -176,7 +176,7 @@ export class LiveMotionSession {
     const project = (s: MotionSample) => {
       let frame = this.projections.get(s)
       if (!frame) {
-        const rotate = needsMotionDisplayRotation(s.period)
+        const rotate = needsMotionDisplayRotation(s.period, s)
         const position = (x: number, y: number) =>
           projectPositionToTacticalBoard(
             x,
@@ -254,7 +254,7 @@ export class LiveMotionSession {
       this.playerDetails = details
     }
     const frame =
-      !reduced && sampled.next
+      !reduced && sampled.next && current.firstHalfAttackDirection === sampled.next.firstHalfAttackDirection
         ? interpolateMotionFrame(
             project(current),
             project(sampled.next),

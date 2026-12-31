@@ -313,6 +313,7 @@ it.each([
 
 it("retracts a closed carry at an arriving stoppage and restores it when the event is corrected", async () => {
   const frames = [...boundaryFlight(), sample(4), sample(5), sample(6), sample(7)].map(({ frame }) => frame)
+  frames[0].momentumEvents = [event(10, 54, 101, "home", 0, frames[0].tick)]
   frames[3].executedStage = 2
   const foul = pass(0, 19)
   foul.event.tick = 2
@@ -424,6 +425,7 @@ it("keeps only tracking and revision fields and releases them when finishing", (
 
 it("settles the terminal carry once in live and only on the last replay frame", async () => {
   const frames = boundaryFlight().map(({ frame }) => frame)
+  frames[0].momentumEvents = [event(10, 54, 101, "home", 0, frames[0].tick)]
   frames[1].ballHolderPlayerId = undefined
   const last = frames[2]
   const live = new HistoricalDerivations()

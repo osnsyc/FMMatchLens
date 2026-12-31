@@ -1,4 +1,5 @@
 import { formationGoalkeeper } from "@/components/formation/formationProjection"
+import { eventHomeAttackDirection } from "@/api/matchPeriod"
 import {
   projectPositionToTacticalBoard,
   validPitchHalf,
@@ -277,8 +278,7 @@ export function projectBallToTacticalBoard(
 }
 
 export function needsDisplayRotation(event: TacticalEventPoint) {
-  const reverseDirection = (event.flags & 0x100) !== 0
-  return event.team === "home" ? !reverseDirection : reverseDirection
+  return eventHomeAttackDirection(event) < 0
 }
 
 export {

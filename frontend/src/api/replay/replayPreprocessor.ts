@@ -1,4 +1,5 @@
 import { PackingTracker } from "@/api/packing/packing"
+import { MatchPeriodTimeline } from "@/api/matchPeriod"
 import { FormationTimeline } from "@/components/formation/formationProjection"
 import { metadataAtTick } from "@/api/archiveMetadata"
 import { toPitchDimensions } from "@/api/realtimeMatch"
@@ -61,6 +62,7 @@ export async function preprocessReplayArchive(
   const streamRevisions: ReplayStreamRevision[] = new Array(input.frames.length)
   const ticks = new Int32Array(input.frames.length)
   const eventReconciler = new MomentumEventReconciler()
+  const periodTimeline = new MatchPeriodTimeline()
   let previousMomentum: readonly RealtimeMomentumPoint[] = []
   let previousRolling: readonly RealtimeMomentumPoint[] = []
   const ratingInputsBySlot = new Map<number, ReplayRatingPlayer>()
@@ -99,6 +101,8 @@ export async function preprocessReplayArchive(
       const logicalUpdates =
         source.momentumEventUpdates ??
         eventReconciler.apply(source.momentumEvents)
+      periodTimeline.append(source)
+      periodTimeline.observeFirstEvent(logicalUpdates, source.tick)
       const momentumEvents = { commonLength: 0, tail: logicalUpdates }
       const momentum = streamRevision(
         previousMomentum,
@@ -110,7 +114,16 @@ export async function preprocessReplayArchive(
         source.rollingMomentum,
         sameMomentumPoint
       )
-      const changes = packing.append(source, logicalUpdates, metadata)
+      const replayFrame: ReplayFrame = {
+        ...source,
+        firstHalfAttackDirection: periodTimeline.firstHalfAttackDirection,
+        players,
+        momentumEvents: [],
+        momentumEventUpdates: [],
+        momentum: [],
+        rollingMomentum: [],
+      }
+      const changes = packing.append(replayFrame, logicalUpdates, metadata)
       const hasCarryControl = !!packing.activeRun
       const packingChanges = input.summary.ended && index === input.frames.length - 1
         ? [...changes, ...packing.finish()]
@@ -125,14 +138,7 @@ export async function preprocessReplayArchive(
       previousMomentum = source.momentum
       previousRolling = source.rollingMomentum
       ticks[index] = source.tick
-      frames[index] = {
-        ...source,
-        players,
-        momentumEvents: [],
-        momentumEventUpdates: [],
-        momentum: [],
-        rollingMomentum: [],
-      }
+      frames[index] = replayFrame
     }
     options.onProgress?.(end / Math.max(1, input.frames.length))
     if (end < input.frames.length) await yieldToMainThread()

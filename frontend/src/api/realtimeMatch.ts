@@ -5,7 +5,7 @@ import {
   formationMetadata,
 } from "@/components/formation/formationProjection"
 import { connectV1, LiveTail } from "./liveClient"
-import { playingPeriod } from "./matchPeriod"
+import { eventHomeAttackDirection, MatchPeriodTimeline, playingPeriod, type MatchDirection } from "./matchPeriod"
 import type { V1Client } from "./v1Client"
 import type { LiveMotionSource } from "@/api/liveMotionSource"
 import { startTransition, useEffect, useRef, useState } from "react"
@@ -286,7 +286,7 @@ export type RatingContributionTerm = {
   confidence: string
 }
 
-export type RealtimeFrame = {
+export type RealtimeFrame = MatchDirection & {
   legacyFormation?: boolean
   tactics?: TacticalSnapshot | null
   tacticsUnchangedFrom?: number
@@ -482,6 +482,11 @@ export function useRealtimeMatch(
     let publishedSnapshot: MatchSnapshot | undefined
     let derived = new HistoricalDerivations()
     let historical = derived.snapshot(0)
+    const publishMotion = (frame: RealtimeFrame, anchor: boolean, missingIds?: ReadonlySet<number>) =>
+      motionSource?.publish({
+        ...frame,
+        firstHalfAttackDirection: historical.firstHalfAttackDirection,
+      }, anchor, undefined, missingIds)
     const publish = (frame: RealtimeFrame | null, lowPriority: boolean) => {
       if (disposed || !enabledRef.current || !frame) return
       const commit = () => {
@@ -508,6 +513,7 @@ export function useRealtimeMatch(
         )
         publishedSnapshot = {
           ...publishedSnapshot,
+          firstHalfAttackDirection: historical.firstHalfAttackDirection,
           xt: historical.xt,
           packing: historical.packing,
           possessions: historical.possessions,
@@ -572,13 +578,13 @@ export function useRealtimeMatch(
         metadata.current = value
         if (current) {
           current = hydratePitchDimensions(current, value)
-          motionSource?.publish(current, false)
+          publishMotion(current, false)
           publish(current, true)
         }
       },
       current(frame) {
         current = hydrate(frame)
-        motionSource?.publish(current, false)
+        publishMotion(current, false)
         publish(current, false)
       },
       motion(message) {
@@ -621,7 +627,7 @@ export function useRealtimeMatch(
             } : player
           }),
         }
-        motionSource?.publish(current, true, performance.now(), missingPositions)
+        publishMotion(current, true, missingPositions)
         publish(current, false)
       },
       page(batch) {
@@ -635,7 +641,7 @@ export function useRealtimeMatch(
         if (!current || latest.tick > current.tick ||
           (latest.tick === current.tick && latest.sequence >= current.sequence)) current = latest
         if (batch.last || !publishedSnapshot) {
-          motionSource?.publish(current, false)
+          publishMotion(current, false)
           publish(current, true)
         }
       },
@@ -1084,7 +1090,9 @@ export function buildMatchEvents(
 
   const events: MatchEvent[] = []
   const nativeCards = new Set<number>()
+  const clock = new MatchPeriodTimeline()
   const appendNativeCards = (frame: RealtimeFrame) => {
+    clock.append(frame)
     for (const item of frame.momentumEvents) {
       if (
         (item.eventType !== 20 && item.eventType !== 21) ||
@@ -1092,7 +1100,7 @@ export function buildMatchEvents(
       )
         continue
       nativeCards.add(item.sequenceIndex)
-      const displayTick = nativeMomentumEventDisplayTick(frame, item)
+      const displayTick = clock.displayTick(item.tick)
       const type = item.eventType === 20 ? "yellow_card" : "red_card"
       events.push({
         id: `${frame.matchId}-native-${type}-${item.sequenceIndex}`,
@@ -1207,8 +1215,10 @@ export function buildTacticalEvents(
 
   const events = new Map<number, TacticalEventPoint>()
   const nativeEvents = new Map<number, RealtimeMomentumEvent>()
+  const clock = new MatchPeriodTimeline()
   for (let index = 0; index <= end; index += 1) {
     const frame = frames[index]
+    clock.append(frame)
     const halfWidth = validPitchHalf(frame.halfPitchWidth)
     const halfLength = validPitchHalf(frame.halfPitchLength)
     if (!halfWidth || !halfLength) continue
@@ -1225,7 +1235,7 @@ export function buildTacticalEvents(
       const metricId = nativeMomentumEventMetric(item.eventType)
       if (!metricId) continue
       const metricIds = nativeMomentumEventMetricIds(item, metricId)
-      const rotateForDisplay = nativeMomentumEventNeedsDisplayRotation(item)
+      const rotateForDisplay = eventHomeAttackDirection(item) < 0
       const rawStartLateral = finiteCoordinate(
         item.trajectoryStartLateralPosition
       )
@@ -1272,7 +1282,7 @@ export function buildTacticalEvents(
         halfWidth,
         halfLength
       )
-      const displayTick = nativeMomentumEventDisplayTick(frame, item)
+      const displayTick = clock.displayTick(item.tick)
       events.set(item.sequenceIndex, {
         id: `${frame.matchId}-native-momentum-${item.sequenceIndex}`,
         metricId,
@@ -1315,30 +1325,6 @@ export function buildTacticalEvents(
 
   attachAuxiliaryEventAnnotations(events, [...nativeEvents.values()])
   return [...events.values()].sort((left, right) => left.tick - right.tick)
-}
-
-function nativeMomentumEventNeedsDisplayRotation(
-  item: RealtimeMomentumEvent
-): boolean {
-  const reverseDirection = (item.flags & 0x100) !== 0
-  return item.team === "home" ? !reverseDirection : reverseDirection
-}
-
-function nativeMomentumEventDisplayTick(
-  frame: RealtimeFrame,
-  item: RealtimeMomentumEvent
-): number {
-  const reverseDirection = (item.flags & 0x100) !== 0
-  const usesSecondPeriodDirection =
-    item.team === "home" ? reverseDirection : !reverseDirection
-  if (!usesSecondPeriodDirection || playingPeriod(frame) < 2)
-    return Math.max(0, item.tick)
-
-  // Native event ticks retain first-half stoppage time; displayTick removes it
-  // once the second half starts. A replayed historical second-half event uses
-  // the same stable engine/display delta as the current capture frame.
-  const displayOffset = Math.max(0, frame.tick - frame.displayTick)
-  return Math.max(0, item.tick - displayOffset)
 }
 
 function validPitchHalf(value: number): number | undefined {

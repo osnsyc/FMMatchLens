@@ -1,14 +1,15 @@
 import { describe, expect, it } from "vitest"
 import type { RealtimeFrame } from "@/api/realtimeMatch"
 import type { MotionSample } from "@/api/liveMotionSource"
+import type { AttackDirection } from "@/api/matchPeriod"
 import type { MatchPlayer } from "@/types/match"
 import { LiveMotionSession } from "@/components/tactical/live/runtime/liveMotionSession"
 import { ArchiveMotionSession } from "@/components/tactical/archive/runtime/archiveMotionSession"
 import { calculatePitchControl } from "@/components/tactical/shared/core/pitchControl"
 import { motionVelocity } from "@/components/tactical/shared/core/motionVelocity"
 
-function sample(period: number): MotionSample {
-  const direction = period === 1 || period === 3 ? -1 : 1
+function sample(period: number, firstHalf: AttackDirection): MotionSample {
+  const direction = period === 1 || period === 3 ? firstHalf : -firstHalf
   const positions = [
     [-45, 0],
     [-30, -10],
@@ -28,6 +29,7 @@ function sample(period: number): MotionSample {
     displayTick: 10,
     sequence: 1,
     period,
+    firstHalfAttackDirection: firstHalf,
     receivedAtMs: 0,
     anchor: true,
     halfPitchLength: 50,
@@ -45,13 +47,17 @@ function sample(period: number): MotionSample {
 }
 
 describe("fixed home-left-to-right motion display", () => {
-  it.each([
+  const phases = [
     [1, undefined], [2, undefined], [3, undefined], [4, undefined],
     [1, 6], [2, 7], [3, 8], [4, 9],
-  ])(
-    "normalizes players, ball, heading, velocity and pitch control in half %s (phase %s)",
-    (period, matchPeriod) => {
-      const input = { ...sample(period), matchPeriod }
+  ] as const
+  const cases = phases.flatMap(([period, phase]) =>
+    ([-1, 1] as const).map(firstHalf => [period, phase, firstHalf] as const)
+  )
+  it.each(cases)(
+    "normalizes live and archive motion in half %s (phase %s, starting direction %s)",
+    (period, matchPeriod, firstHalf) => {
+      const input = { ...sample(period, firstHalf), matchPeriod }
       const details = new Map<number, MatchPlayer & { isGoalkeeper: boolean }>([
         [
           1,

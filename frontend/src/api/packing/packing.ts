@@ -7,7 +7,7 @@ import {
   type TrackingSample,
 } from "@/api/carries"
 import { carryBoundaryTick, isBallReleaseEvent, isCompletedPassOrCross, THROW_IN_FLAG } from "@/api/momentumEventSemantics"
-import { playingPeriod } from "@/api/matchPeriod"
+import { playingPeriod, type AttackDirection } from "@/api/matchPeriod"
 import { playerKey, reliablePlayerId } from "@/api/possession/buildPossessions"
 import { periodMode } from "@/api/possession/possessionRules"
 import type {
@@ -68,8 +68,14 @@ type PassRevision = PackingPass & { revision: number }
 type CarryRevisionListener = (id: number, event?: CarryEvent) => void
 
 type CarryTick = { tick: number; before: CarryState; changeIds?: number[] }
+type PendingDirectionFrame = {
+  frame: RealtimeFrame
+  updates: readonly RealtimeMomentumEventUpdate[]
+  metadata?: RealtimeMatchMetadata | null
+}
 type CarryRelease = { tick: number; completionTick: number; playerId: number; team: TeamSide }
 type TrackerState = {
+  pendingDirection: PendingDirectionFrame[]
   frames: (TrackingSample | undefined)[]
   pending: Map<number, PackingPass>
   latest: Map<number, number | PassRevision>
@@ -102,6 +108,7 @@ function samePass(a: PackingPass, b: PackingPass) {
 // Used once during replay preprocessing, or incrementally on sealed live frames.
 // Keep 128s of tracking coordinates for delayed events.
 export class PackingTracker {
+  private pendingDirection: PendingDirectionFrame[] = []
   private frames: TrackerState["frames"] = new Array(historyLength)
   private pending: TrackerState["pending"] = new Map()
   private latest: TrackerState["latest"] = new Map()
@@ -137,11 +144,33 @@ export class PackingTracker {
     updates: readonly RealtimeMomentumEventUpdate[],
     metadata?: RealtimeMatchMetadata | null
   ) {
+    const direction = frame.firstHalfAttackDirection
+    if (direction === null) {
+      this.pendingDirection.push({ frame, updates, metadata })
+      return noChanges
+    }
+    if (!this.pendingDirection.length)
+      return this.appendOriented(frame, updates, metadata, direction)
+    const pending = this.pendingDirection
+    this.pendingDirection = []
+    const changes: PackingChange[] = []
+    for (const entry of pending)
+      changes.push(...this.appendOriented(entry.frame, entry.updates, entry.metadata, direction))
+    changes.push(...this.appendOriented(frame, updates, metadata, direction))
+    return changes
+  }
+
+  private appendOriented(
+    frame: RealtimeFrame,
+    updates: readonly RealtimeMomentumEventUpdate[],
+    metadata: RealtimeMatchMetadata | null | undefined,
+    direction: AttackDirection | undefined
+  ) {
     this.period = playingPeriod(frame, this.period)
     this.mode = periodMode(frame.matchPeriod, this.mode)
     const { tick } = frame
     const sample = this.mode === "playing" && frame.halfPitchLength > 0
-      ? packingSample(frame, this.period, metadata)
+      ? packingSample(frame, this.period, metadata, direction)
       : undefined
     this.frames[tick % historyLength] = sample
     let rebuildFrom = tick
@@ -368,6 +397,7 @@ export class PackingTracker {
   }
 
   finish(): readonly PackingChange[] {
+    this.pendingDirection = []
     for (const carry of this.carries.append()) this.recordCarry(carry)
     this.pending.clear()
     this.latest.clear()
@@ -385,6 +415,7 @@ export class PackingTracker {
 
   exportState(): TrackerState {
     return {
+      pendingDirection: this.pendingDirection.slice(),
       frames: this.frames.slice(),
       pending: new Map(this.pending),
       latest: new Map(this.latest),
@@ -399,6 +430,7 @@ export class PackingTracker {
     }
   }
   restoreState(state: TrackerState) {
+    this.pendingDirection = state.pendingDirection.slice()
     this.frames = state.frames.slice()
     this.pending = new Map(state.pending)
     this.latest = new Map(state.latest)

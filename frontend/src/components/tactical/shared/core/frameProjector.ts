@@ -1,9 +1,10 @@
 import type { RealtimeFrame } from "@/api/realtimeMatch"
-import { homeAttackDirection, playingPeriod } from "@/api/matchPeriod"
+import { homeAttackDirection, matchHomeAttackDirection, playingPeriod, type MatchDirection } from "@/api/matchPeriod"
 
 /** Keep home attacking left-to-right across normal and extra-time halves. */
-export function needsMotionDisplayRotation(period: number) {
-  return homeAttackDirection(period) < 0
+export function needsMotionDisplayRotation(period: number, match: MatchDirection) {
+  if (match.firstHalfAttackDirection === undefined) return homeAttackDirection(period) < 0
+  return matchHomeAttackDirection(match, period) === -1
 }
 
 /** Physical coordinates must remain unclipped for distance-based analysis. */

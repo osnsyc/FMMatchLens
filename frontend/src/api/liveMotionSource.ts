@@ -1,6 +1,6 @@
 import { motionObservation, validPitchHalf } from "@/components/tactical/shared/core/frameProjector"
 import type { RealtimeFrame } from "@/api/realtimeMatch"
-import { playingPeriod } from "@/api/matchPeriod"
+import { playingPeriod, type MatchDirection } from "@/api/matchPeriod"
 import {
   PlayerMovementTracker,
   type PlayerMovementAnalysis,
@@ -8,7 +8,7 @@ import {
 import type { TeamSide } from "@/types/match"
 export type LiveMotionStatus =
   "buffering" | "playing" | "waiting" | "disconnected" | "ended" | "suspended"
-export type MotionSample = {
+export type MotionSample = MatchDirection & {
   missingPositions?: readonly { playerId: number; team: TeamSide }[]
   generation: number
   matchId: string
@@ -122,6 +122,7 @@ export class LiveMotionSource {
       displayTick: frame.displayTick,
       sequence: frame.sequence,
       period,
+      firstHalfAttackDirection: frame.firstHalfAttackDirection,
       matchPeriod: frame.matchPeriod,
       executedStage: frame.executedStage,
       playingPeriod: period,

@@ -26,8 +26,8 @@ function frameAt(normalizedX: number, normalizedY: number, minute = 0) {
         playerId: 7,
         team: "home",
         isOnPitch: true,
-        x: normalizedX - 50,
-        y: 50 - normalizedY,
+        x: 50 - normalizedX,
+        y: normalizedY - 50,
       },
     ],
   } as RealtimeFrame
@@ -45,8 +45,8 @@ function keeperFrame(period: number, direction: number, minute: number) {
   const frame = frameAt(50, 50, minute)
   frame.period = period
   frame.players = [
-    { ...frame.players[0], slot: 11, x: -5 * direction, y: 40 * direction },
-    { ...frame.players[0], playerId: 8, slot: 37, team: "away", x: 5 * direction, y: -40 * direction },
+    { ...frame.players[0], slot: 11, x: -5 * direction, y: -40 * direction },
+    { ...frame.players[0], playerId: 8, slot: 37, team: "away", x: 5 * direction, y: 40 * direction },
   ]
   return frame
 }
@@ -220,13 +220,13 @@ describe("heatmap density", () => {
         const frame = frameAt(20, 10, period === 1 ? 10 : 50)
         frame.period = period
         frame.players = [
-          { ...frame.players[0], x: -30 * direction, y: 40 * direction },
+          { ...frame.players[0], x: 30 * direction, y: -40 * direction },
           {
             ...frame.players[0],
             playerId: 8,
             team: "away",
-            x: 30 * direction,
-            y: -40 * direction,
+            x: -30 * direction,
+            y: 40 * direction,
           },
         ]
         // Populate both possession phases at the same physical positions.

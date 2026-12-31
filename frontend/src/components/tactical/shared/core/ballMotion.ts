@@ -177,7 +177,7 @@ function project(
   const { x, y } = projectPositionToTacticalBoard(
     ball.x,
     ball.y,
-    needsMotionDisplayRotation(playingPeriod(sample)),
+    needsMotionDisplayRotation(playingPeriod(sample), sample),
     sample.halfPitchWidth,
     sample.halfPitchLength
   )
@@ -196,6 +196,7 @@ function continuous(a: Sample, b: Sample, config: BallRenderConfig) {
   return (
     a.matchId === b.matchId &&
     playingPeriod(a) === playingPeriod(b) &&
+    a.firstHalfAttackDirection === b.firstHalfAttackDirection &&
     ticks > 0 &&
     ticks * 0.25 <= config.maxRotationGapSec
   )

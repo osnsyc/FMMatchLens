@@ -4,6 +4,7 @@ import type {
 } from "./realtimeMatch"
 import { reliablePlayerId } from "./possession/buildPossessions"
 import type { TeamSide } from "@/types/match"
+import type { AttackDirection } from "@/api/matchPeriod"
 
 export type TrackingPlayer = Pick<RealtimePlayer, "playerId" | "team" | "x" | "y"> & {
   isOnPitch?: boolean
@@ -15,6 +16,7 @@ export type TrackingSample = {
     players: readonly TrackingPlayer[]
   }
   period: number
+  homeAttackDirection?: AttackDirection
   x: number
   y: number
   holder?: number
@@ -36,6 +38,7 @@ export type CarryEvent = {
   endTick: number
   displayTick: number
   period: number
+  homeAttackDirection?: AttackDirection
   start: { x: number; y: number }
   end: { x: number; y: number }
   halfPitchWidth: number
@@ -68,6 +71,7 @@ export function carryEvent(run?: ControlledRun): CarryEvent | undefined {
     endTick: end.frame.tick,
     displayTick: start.frame.displayTick,
     period: start.period,
+    homeAttackDirection: start.homeAttackDirection,
     start: { x: start.x, y: start.y },
     end: { x: end.x, y: end.y },
     halfPitchWidth: start.frame.halfPitchWidth,

@@ -49,7 +49,7 @@ export type ReplayArchive = {
   ratingConfiguration?: RatingWeightConfiguration
 }
 
-export type HistoricalDerivationSnapshot = {
+export type HistoricalDerivationSnapshot = import("@/api/matchPeriod").MatchDirection & {
   pressureStats: PressureStats
   xt: import("@/api/xt/expectedThreat").XtSnapshot
   packing: import("@/api/packing/packing").PackingSnapshot

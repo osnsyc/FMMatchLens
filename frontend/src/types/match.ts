@@ -570,7 +570,7 @@ export type TeamThemeColors = {
   dark: string
 }
 
-export type MatchSnapshot = {
+export type MatchSnapshot = import("@/api/matchPeriod").MatchDirection & {
   competition?: { uid?: number; name?: string; logoUrl?: string }
   isFullTime?: boolean
   /** Live history and final metadata have been synchronized for report export. */

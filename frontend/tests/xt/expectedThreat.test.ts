@@ -180,6 +180,7 @@ it.each([-1, 1])("flushes the last controlled run exactly once in direction %i",
   const history = new HistoricalDerivations()
   for (let i = 0; i <= 8; i++) {
     const f = frame(10 + i)
+    if (i === 0) f.momentumEvents = [{ ...pass, eventType: 54, tick: f.tick }]
     f.executedStage = 1
     f.possessionTeam = "home"
     f.ballYCentimeters = direction * 200 * i

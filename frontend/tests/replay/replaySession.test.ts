@@ -7,7 +7,9 @@ vi.mock("@/lib/teamColors", () => ({
   }),
 }))
 
-import { buildHeatmapSnapshot } from "@/api/heatmap"
+import { buildHeatmapSnapshot, getHeatmap } from "@/api/heatmap"
+import { matchHomeAttackDirection } from "@/api/matchPeriod"
+import { HistoricalDerivations } from "@/api/replay/replayDerivations"
 import {
   buildMatchEvents,
   buildMomentumTimeline,
@@ -44,6 +46,44 @@ function wireRatingInputs(overrides: Partial<RealtimeRatingInputs> = {}): Realti
 }
 
 describe("ReplaySession", () => {
+  it("locks to the opening away event and times delayed events by their own half", async () => {
+    const fixture = replayFixture()
+    const base = fixture.frames[1].momentumEvents[0]
+    const opening = { ...base, eventType: 54, team: "away" as const, flags: 0, tick: 11_000 }
+    const delayed = { ...base, sequenceIndex: 2, eventType: 20, flags: 0x100, tick: 11_100 }
+    const secondHalf = { ...base, sequenceIndex: 3, eventType: 54, flags: 0, tick: 12_000 }
+    const frames = [
+      { ...frame(11_000), matchPeriod: 6 },
+      { ...frame(11_100, { momentumEvents: [opening] }), matchPeriod: 6 },
+      { ...frame(12_000, { displayTick: 10_800, momentumEvents: [delayed, secondHalf] }), matchPeriod: 7 },
+    ]
+    for (const [index, sample] of frames.entries()) {
+      sample.possessionTeam = "home"
+      sample.players[0].y = index === 2 ? 60 : -60
+    }
+    const archive = await preprocessReplayArchive({ ...fixture, frames })
+    const replay = new ReplaySession(archive, { checkpointInterval: 1 })
+    const live = new HistoricalDerivations()
+    const keeper = { scope: { type: "player", playerId: 101 }, phase: "all", range: "full" } as const
+
+    for (const [index, sample] of frames.entries()) {
+      live.appendFrame(sample)
+      const snapshot = replay.advanceTo(index)
+      expect(matchHomeAttackDirection(snapshot, snapshot.period)).toBe([null, 1, -1][index])
+      const heat = getHeatmap(snapshot.heatmaps, keeper)
+      expect(heat.sampleCount).toBe([0, 2, 3][index])
+      if (index > 0) expect(heat.averageY).toBeCloseTo(90)
+      expect(heat).toEqual(getHeatmap(live.snapshot(sample.tick).heatmaps, keeper))
+    }
+
+    const final = replay.seek(2)
+    expect(final.events.find(event => event.tick === 11_100)?.minute).toBe(46)
+    expect(final.tacticalEvents.find(event => event.tick === 12_000)?.displayTick).toBe(10_800)
+    expect(replay.seek(0).firstHalfAttackDirection).toBeNull()
+    expect(getHeatmap(replay.seek(2).heatmaps, keeper).sampleCount).toBe(3)
+    replay.dispose()
+  })
+
   it("updates backend image URLs without moving or replaying the current frame", async () => {
     const fixture = replayFixture()
     const logoPath = "https://img.osnsyc.top/home.png"
@@ -469,7 +509,8 @@ describe("ReplaySession", () => {
 
   it("preserves render-facing references until their values change", async () => {
     const fixture = replayFixture()
-    fixture.frames = [frame(0), frame(1), frame(2, { homeXg: 0.1 })]
+    const opening = { ...fixture.frames[1].momentumEvents[0], eventType: 54, tick: 0 }
+    fixture.frames = [frame(0, { momentumEvents: [opening] }), frame(1), frame(2, { homeXg: 0.1 })]
     fixture.summary = {
       ...fixture.summary,
       frameCount: fixture.frames.length,

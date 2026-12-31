@@ -95,6 +95,7 @@ export class ArchiveMotionSession {
       (!snapshot.skipDeadBallTime || (hasPlayingStage(current) && hasPlayingStage(next))) &&
       current.matchId === next.matchId &&
       playingPeriod(current) === playingPeriod(next) &&
+      current.firstHalfAttackDirection === next.firstHalfAttackDirection &&
       next.tick > current.tick &&
       next.tick - current.tick <= 4
     const frame =
@@ -129,7 +130,7 @@ export class ArchiveMotionSession {
     const halfWidth = validPitchHalf(raw.halfPitchWidth),
       halfLength = validPitchHalf(raw.halfPitchLength)
     if (!halfWidth || !halfLength) return undefined
-    const rotate = needsMotionDisplayRotation(playingPeriod(raw))
+    const rotate = needsMotionDisplayRotation(playingPeriod(raw), raw)
     const project = (x: number, y: number) =>
       projectPositionToTacticalBoard(x, y, rotate, halfWidth, halfLength)
     const frame: TacticalMotionFrame = {
